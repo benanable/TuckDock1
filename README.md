@@ -8,7 +8,7 @@ TuckDock 是一个 Windows 桌面小工具：在屏幕底部常驻一条 macOS �
 把常用的应用、文件夹、Office 文件都放进去，支持手机式文件夹（可嵌套）、
 桌面 Office 文件搜索、真实图标提取与丝滑动画。
 
-![TuckDock 第一版运行截图](docs/verify-dock.png)
+![TuckDock 第一版窗口](docs/dock-window.png)
 
 ## 当前状态（v0.1.0 开发中）
 

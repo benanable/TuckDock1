@@ -1,23 +1,16 @@
-# Verify: launch TuckDock, wait, screenshot the whole screen, close it.
+# Verify: launch TuckDock, ask it to render only its own window to PNG, then exit.
+# This never captures the screen or the desktop, so there is no privacy leakage.
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
 
 $exe = 'D:\deepseek_harness\desktop\tuckdock\bin\TuckDock.exe'
-$shot = 'D:\deepseek_harness\desktop\tuckdock\docs\verify-dock.png'
-$docs = Split-Path -Parent $shot
-New-Item -ItemType Directory -Path $docs -Force | Out-Null
+$shot = 'D:\deepseek_harness\desktop\tuckdock\docs\dock-window.png'
 
-$p = Start-Process $exe -PassThru
-Start-Sleep -Seconds 6
-
-$bmp = New-Object System.Drawing.Bitmap(2560, 1440)
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.CopyFromScreen(0, 0, 0, 0, (New-Object System.Drawing.Size(2560, 1440)))
-$bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
-$g.Dispose()
-$bmp.Dispose()
-Write-Output "SHOT SAVED: $shot"
-
-if (-not $p.HasExited) { $p.Kill() }
-Write-Output "closed"
+$p = Start-Process $exe -ArgumentList '--screenshot', $shot -PassThru
+if (-not $p.WaitForExit(30000)) {
+    $p.Kill()
+    throw 'TuckDock did not exit after rendering the screenshot'
+}
+if (-not (Test-Path $shot)) {
+    throw "screenshot was not produced: $shot"
+}
+Write-Output "SHOT SAVED: $shot ($((Get-Item $shot).Length) bytes)"
