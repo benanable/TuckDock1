@@ -3,6 +3,13 @@ name: CI
 on:
   push:
     branches: [main]
+    # 只有影响程序的改动才跑 CI；纯文档（README、CHANGELOG、docs/）不触发。
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'build.ps1'
+      - 'verify.ps1'
+      - '.github/workflows/**'
   pull_request:
   workflow_dispatch:
 
