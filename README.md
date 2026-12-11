@@ -3,49 +3,79 @@
 > 桌面下方的一条「指挥台」——常用软件、文件夹、Office 文件随手可取。
 
 TuckDock 是一个 Windows 桌面小工具：在屏幕底部常驻一条 macOS 风格的悬浮 Dock，
-把常用的应用、文件夹、Office 文件都放进去；支持手机式文件夹（可嵌套）、
-桌面 Office 文件搜索、真实图标提取、丝滑动画。
+把常用的应用、文件夹、Office 文件都放进去，支持手机式文件夹（可嵌套）、
+桌面 Office 文件搜索、真实图标提取与丝滑动画。
 
-- 平台：Windows 10 / 11
-- 技术栈：**C# + WPF（.NET 8）**（前端 XAML，后端 C#）
-- 协议：MIT
-- 分发：GitHub Release（v1 未签名）
+![TuckDock 第一版运行截图](docs/verify-dock.png)
 
-## 功能（v0.1.0 目标）
+## 当前状态（v0.1.0 开发中）
 
-- [ ] Dock 常驻屏幕底部：透明、圆角、毛玻璃、置顶、不抢焦点
-- [ ] 多类型入口：应用（.lnk/.exe）、文件夹、Office 文件，可添加/移除/拖拽排序
-- [ ] 手机式文件夹：拖入归类，点击展开网格，支持嵌套
-- [ ] 桌面 Office 文件搜索（.docx/.xlsx/.pptx）
-- [ ] 图标悬停弹性放大、相邻挤压、布局平滑过渡
-- [ ] 系统托盘 + 独立设置窗口（通用/外观/行为/关于）
+第一步「Dock 骨架」已完成并通过验证（见 [验证档案](docs/VERIFICATION.md)）：
+
+- ✅ 底部常驻 Dock：透明、圆角、半透明面板、置顶、不出现在任务栏
+- ✅ 真实图标提取：从 exe / 文件夹读取系统图标
+- ✅ 点击图标打开程序 / 文件夹 / 文件
+- ✅ 拖拽文件到 Dock 添加、右键点图标移除
+- ✅ 悬停弹性放大动画
+- ✅ 配置持久化（`%APPDATA%\TuckDock\dock.txt`）
+
+### 计划中
+
+- [ ] 手机式文件夹：拖入归类、点击展开网格、支持嵌套
+- [ ] 桌面 Office 文件搜索（.docx / .xlsx / .pptx）
+- [ ] 系统托盘 + 设置窗口（通用 / 外观 / 行为 / 关于）
 - [ ] 中英文界面（zh-CN / en-US）
 - [ ] 桌面图标隐藏 / 恢复
+- [ ] Dock 自动隐藏
+- [ ] 打包分发（GitHub Release）
 
-## 开发
+## 技术栈
+
+| 层 | 技术 | 说明 |
+|---|---|---|
+| UI | **WPF（XAML）** | 圆角 / 半透明 / 阴影 / 动画原生支持 |
+| 逻辑 | **C#（.NET Framework 4.8）** | Windows 10/11 系统自带运行时，零安装 |
+| 编译 | 系统自带 `csc` | 不需要 .NET SDK |
+| 系统集成 | Win32 API | 图标提取（Shell32）、DPI、控制台隐藏 |
+
+> 为什么不是 Electron / Tauri：本机 Electron 与 WebView2 控件均在启动时崩溃（详见验证档案）。
+> 详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+
+## 构建与运行
 
 ```powershell
-# 构建
-dotnet build
-
-# 测试
-dotnet test
+# 编译（无需 .NET SDK，使用系统自带 csc）
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 # 运行
-dotnet run --project src/TuckDock.App
+.\bin\TuckDock.exe
+
+# 验证（编译 + 运行 + 截图）
+powershell -ExecutionPolicy Bypass -File .\verify.ps1
 ```
 
 ## 目录结构
 
 ```
-TuckDock.sln
+build.ps1            # 编译脚本（csc）
+verify.ps1           # 验证脚本（运行 + 截图）
 src/
-  TuckDock.App/        # WPF 主程序（XAML UI + C# 逻辑）
-tests/
-  TuckDock.Tests/      # xUnit 单元测试
+  Program.cs         # 入口：隐藏控制台 + DPI 感知
+  AppHost.cs         # WPF 应用启动
+  Models/            # 数据模型
+  Services/          # 图标提取、配置读写
+  Views/             # Dock 窗口
+docs/
+  verify-dock.png    # 运行截图
+  VERIFICATION.md    # 验证过程档案
+probe/               # 技术选型验证程序（保留作证据）
 ```
 
 ## 路线图
 
-- v0.1.0：Dock + 入口管理 + 嵌套文件夹 + 桌面搜索 + 托盘 + 设置 + i18n + 打包
+- **v0.1.0**：Dock + 入口管理 + 嵌套文件夹 + 桌面搜索 + 托盘 + 设置 + i18n + 打包
 - 后续：Dock 自动隐藏、更多外观选项、文件夹内快捷操作、拖拽排序增强
+
+## 协议
+
+[MIT](LICENSE)
