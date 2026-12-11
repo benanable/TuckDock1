@@ -141,16 +141,34 @@ public class DockConfigService
         }
 
         string temp = _file + ".tmp";
-        File.WriteAllLines(temp, lines, Encoding.UTF8);
+        try
+        {
+            File.WriteAllLines(temp, lines, Encoding.UTF8);
 
-        if (File.Exists(_file))
-        {
-            // File.Replace 在同一磁盘上是原子替换，并把旧文件保留为 .bak。
-            File.Replace(temp, _file, BackupPath, ignoreMetadataErrors: true);
+            if (File.Exists(_file))
+            {
+                // File.Replace 在同一磁盘上是原子替换，并把旧文件保留为 .bak。
+                File.Replace(temp, _file, BackupPath, ignoreMetadataErrors: true);
+            }
+            else
+            {
+                File.Move(temp, _file);
+            }
         }
-        else
+        finally
         {
-            File.Move(temp, _file);
+            // 替换或移动失败时，临时文件不能留在磁盘上。
+            if (File.Exists(temp))
+            {
+                try
+                {
+                    File.Delete(temp);
+                }
+                catch
+                {
+                    // 删不掉也不影响下一次写入（会被覆盖）。
+                }
+            }
         }
 
         LogService.Info($"已保存 {lines.Count} 个条目");
@@ -227,22 +245,5 @@ public class DockConfigService
         }
 
         return list;
-    }
-}
-
-internal static class DockItemExtensions
-{
-    /// <summary>统计暂不可用的条目数量（用于日志）。</summary>
-    public static int CountMissing(this List<DockItem> items)
-    {
-        int count = 0;
-        foreach (DockItem item in items)
-        {
-            if (item.IsMissing)
-            {
-                count++;
-            }
-        }
-        return count;
     }
 }

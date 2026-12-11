@@ -7,11 +7,17 @@ namespace TuckDock;
 
 internal static class Program
 {
-    /// <summary>单实例互斥体名称（Global\ 前缀保证跨会话唯一）。</summary>
-    private const string MutexName = @"Global\TuckDock.SingleInstance";
+    /// <summary>
+    /// 单实例互斥体名称。使用 <c>Local\</c> 前缀：该命名空间任何登录用户都可创建，
+    /// 而 <c>Global\</c> 需要额外权限，普通用户下会抛异常。
+    /// </summary>
+    private const string MutexName = @"Local\TuckDock.SingleInstance";
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetConsoleWindow();
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetConsoleProcessList(uint[] processList, uint processCount);
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
@@ -19,22 +25,31 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        // 本产物使用控制台子系统（GUI 子系统在本机无法启动），
-        // 启动后立刻隐藏控制台窗口。
-        IntPtr console = GetConsoleWindow();
-        if (console != IntPtr.Zero)
-        {
-            ShowWindow(console, 0 /* SW_HIDE */);
-        }
+        HideOwnConsole();
 
         LogService.Initialize();
         LogService.Info("===== TuckDock 启动 =====");
 
-        // 单实例：双开会互相覆盖同一份配置，必须阻止。
-        using var mutex = new Mutex(initiallyOwned: true, MutexName, out bool createdNew);
-        if (!createdNew)
+        Mutex? mutex = null;
+        bool createdNew = false;
+        bool ownsMutex = false;
+
+        try
+        {
+            mutex = new Mutex(initiallyOwned: false, MutexName, out createdNew);
+            ownsMutex = createdNew && mutex.WaitOne(0);
+        }
+        catch (Exception ex)
+        {
+            // 命令行、共享会话等场景创建一个新的互斥体也可能失败。
+            // 单实例保护失败不应导致程序无法运行，只记录日志。
+            LogService.Warn("创建单实例互斥体失败，跳过单实例检查：" + ex.Message);
+        }
+
+        if (mutex is not null && !ownsMutex)
         {
             LogService.Warn("检测到已有实例在运行，本次启动退出");
+            mutex.Dispose();
             return 0;
         }
 
@@ -50,14 +65,48 @@ internal static class Program
         finally
         {
             LogService.Info("===== TuckDock 退出 =====");
-            try
+            if (mutex is not null)
             {
-                mutex.ReleaseMutex();
-            }
-            catch
-            {
-                // 忽略释放失败。
+                try
+                {
+                    if (ownsMutex)
+                    {
+                        mutex.ReleaseMutex();
+                    }
+                }
+                catch
+                {
+                    // 忽略释放失败。
+                }
+                mutex.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// 隐藏控制台窗口，但仅当控制台只属于本进程时。
+    ///
+    /// 本程序使用控制台子系统（GUI 子系统在部分 Windows 版本上无法启动），
+    /// 双击运行时系统会为它分配独立控制台，隐藏它是安全的；
+    /// 但从 CMD / PowerShell 调用时会继承对方的控制台，
+    /// 此时隐藏窗口会连带隐藏用户自己的终端，必须保持原样。
+    /// </summary>
+    private static void HideOwnConsole()
+    {
+        IntPtr console = GetConsoleWindow();
+        if (console == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var processes = new uint[8];
+        uint count = GetConsoleProcessList(processes, (uint)processes.Length);
+        if (count != 1)
+        {
+            // 控制台被多个进程共享，说明是外部终端提供的，不要动。
+            return;
+        }
+
+        ShowWindow(console, 0 /* SW_HIDE */);
     }
 }

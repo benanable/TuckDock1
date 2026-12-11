@@ -17,12 +17,10 @@ internal static class AppHost
     /// </summary>
     public static int Run(string[] args)
     {
-        bool screenshotMode = args.Length >= 2
-            && string.Equals(args[0], "--screenshot", StringComparison.OrdinalIgnoreCase);
-        string? screenshotPath = screenshotMode ? args[1] : null;
-
-        // --once：启动后 3 秒自动退出，用于验证常驻路径而不必手动结束进程。
-        bool onceMode = Array.IndexOf(args, "--once") >= 0;
+        // 参数与位置无关：--screenshot <路径> 取截图模式，--once 取自退出模式。
+        string? screenshotPath = GetOptionValue(args, "--screenshot");
+        bool screenshotMode = screenshotPath is not null;
+        bool onceMode = HasFlag(args, "--once");
 
         var app = new Application
         {
@@ -70,6 +68,23 @@ internal static class AppHost
         app.Run(window);
         return 0;
     }
+
+    /// <summary>读取形如 <c>--name value</c> 的参数值，与参数位置无关。</summary>
+    private static string? GetOptionValue(string[] args, string option)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], option, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[i + 1];
+            }
+        }
+        return null;
+    }
+
+    /// <summary>判断是否包含某个开关参数。</summary>
+    private static bool HasFlag(string[] args, string flag)
+        => Array.Exists(args, a => string.Equals(a, flag, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>把窗口自身内容渲染为 PNG（不使用屏幕捕获）。</summary>
     private static void SaveWindowRender(Window window, string path)

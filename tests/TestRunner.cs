@@ -19,6 +19,11 @@ internal static class TestRunner
         Run("DockItem_IsFolder_TrueForDirectory", IsFolderTrueForDirectory);
         Run("DockItem_IsFolder_FalseForFile", IsFolderFalseForFile);
         Run("DockItem_CommandName_NotMarkedMissing", CommandNameNotMissing);
+        Run("DockItem_CommandName_IsNotPathLike", CommandNameIsNotPathLike);
+        Run("DockItem_AbsolutePath_IsPathLike", AbsolutePathIsPathLike);
+        Run("DockItem_ContainsPath_DetectsDuplicate", ContainsPathDetectsDuplicate);
+        Run("DockItem_ContainsPath_IgnoresCase", ContainsPathIgnoresCase);
+        Run("DockItem_ContainsPath_FalseForNew", ContainsPathFalseForNew);
         Run("P0-1 DockItem_MissingPath_KeptButFlagged", MissingPathKeptButFlagged);
         Run("P0-2 DockConfig_EmptyList_StaysEmpty", EmptyListStaysEmpty);
         Run("DockConfig_NoFile_ReturnsDefaults", NoFileReturnsDefaults);
@@ -121,6 +126,84 @@ internal static class TestRunner
 
         Assert(!item.IsMissing, "system command names must not be flagged missing");
         Assert(!item.IsFolder, "command name is not a folder");
+    }
+
+    private static void CommandNameIsNotPathLike()
+    {
+        var item = new DockItem { Name = "explorer", Path = "explorer.exe" };
+        Assert(!item.IsPathLike, "bare command name must not be treated as a path");
+    }
+
+    private static void AbsolutePathIsPathLike()
+    {
+        string rooted = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "anything.txt");
+        var item = new DockItem { Name = "x", Path = rooted };
+        Assert(item.IsPathLike, "rooted path must be treated as a path");
+    }
+
+    private static void ContainsPathDetectsDuplicate()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string file = Path.Combine(dir, "a.txt");
+            File.WriteAllText(file, "x");
+
+            var items = new List<DockItem>
+            {
+                new() { Name = "a", Path = file },
+            };
+
+            Assert(items.ContainsPath(file), "existing path must be detected as duplicate");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    private static void ContainsPathIgnoresCase()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string file = Path.Combine(dir, "Case.txt");
+            File.WriteAllText(file, "x");
+
+            var items = new List<DockItem>
+            {
+                new() { Name = "case", Path = file },
+            };
+
+            Assert(
+                items.ContainsPath(file.ToUpperInvariant()),
+                "duplicate detection must ignore path case");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    private static void ContainsPathFalseForNew()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string file = Path.Combine(dir, "new.txt");
+            File.WriteAllText(file, "x");
+
+            var items = new List<DockItem>
+            {
+                new() { Name = "other", Path = Path.Combine(dir, "other.txt") },
+            };
+
+            Assert(!items.ContainsPath(file), "new path must not be reported as duplicate");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
     }
 
     // ---------------- P0-1：不丢数据 ----------------

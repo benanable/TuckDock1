@@ -70,11 +70,11 @@ public class DockWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        PositionAtBottom();
         Render();
         LogService.Info($"Dock 已显示，共 {_items.Count} 个条目");
     }
 
+    /// <summary>把窗口放到工作区底部居中；内容变化后必须重新调用。</summary>
     private void PositionAtBottom()
     {
         UpdateLayout();
@@ -90,6 +90,10 @@ public class DockWindow : Window
         {
             _panel.Children.Add(CreateTile(item));
         }
+
+        // 条目增删会改变窗口尺寸（SizeToContent），必须重新居中并贴底。
+        UpdateLayout();
+        PositionAtBottom();
     }
 
     private FrameworkElement CreateTile(DockItem item)
@@ -125,7 +129,8 @@ public class DockWindow : Window
         {
             tile.Child = new TextBlock
             {
-                Text = string.IsNullOrEmpty(item.Icon) ? "📄" : item.Icon,
+                // 提取不到真实图标时：文件夹用文件夹占位，其余用文件占位。
+                Text = item.Icon ?? (item.IsFolder ? "📁" : "📄"),
                 FontSize = 26,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -159,6 +164,19 @@ public class DockWindow : Window
         var tile = (FrameworkElement)sender;
         var item = (DockItem)tile.Tag;
         e.Handled = true;
+
+        MessageBoxResult choice = MessageBox.Show(
+            this,
+            $"确定从 Dock 移除「{item.Name}」吗？",
+            "TuckDock",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Question,
+            MessageBoxResult.Cancel);
+
+        if (choice != MessageBoxResult.OK)
+        {
+            return;
+        }
 
         _items.Remove(item);
         Persist();
@@ -227,6 +245,18 @@ public class DockWindow : Window
 
         foreach (string path in files)
         {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                continue;
+            }
+
+            // 同一个目标重复拖入时不再添加第二个图标。
+            if (_items.ContainsPath(path))
+            {
+                LogService.Warn($"条目已存在，跳过：{path}");
+                continue;
+            }
+
             string name = Path.GetFileNameWithoutExtension(path);
             if (string.IsNullOrEmpty(name))
             {

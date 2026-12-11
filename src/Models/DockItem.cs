@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace TuckDock.Models;
@@ -26,10 +28,9 @@ public class DockItem
     /// <summary>是否为真实文件夹（不可用的条目不参与判断）。</summary>
     public bool IsFolder => !IsMissing && IsPathLike && Directory.Exists(Path);
 
-    /// <summary>路径形态（含分隔符）才做存在性检查；纯命令名跳过。</summary>
+    /// <summary>路径形态（根路径）才做存在性检查；纯命令名跳过。</summary>
     public bool IsPathLike =>
-        !string.IsNullOrWhiteSpace(Path)
-        && (Path!.IndexOf('\\') >= 0 || Path.IndexOf('/') >= 0 || Path.IndexOf(':') >= 0);
+        !string.IsNullOrWhiteSpace(Path) && System.IO.Path.IsPathRooted(Path);
 
     /// <summary>重新计算 <see cref="IsMissing"/>。</summary>
     public void RefreshAvailability()
@@ -48,5 +49,36 @@ public class DockItem
         }
 
         IsMissing = !File.Exists(Path) && !Directory.Exists(Path);
+    }
+}
+
+/// <summary>Dock 条目集合的辅助操作。</summary>
+public static class DockItemExtensions
+{
+    /// <summary>集合里是否已有同一个目标（忽略大小写，避免重复添加）。</summary>
+    public static bool ContainsPath(this IEnumerable<DockItem> items, string path)
+    {
+        foreach (DockItem item in items)
+        {
+            if (string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>统计暂不可用的条目数量（用于日志）。</summary>
+    public static int CountMissing(this IEnumerable<DockItem> items)
+    {
+        int count = 0;
+        foreach (DockItem item in items)
+        {
+            if (item.IsMissing)
+            {
+                count++;
+            }
+        }
+        return count;
     }
 }
