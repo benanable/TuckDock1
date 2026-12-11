@@ -117,12 +117,15 @@ CI 红灯时立即修复，不能以「本地是好的」为由跳过。
 
 ## 六、代码约定
 
-- 语言：C#（.NET Framework 4.8 语法，兼容系统自带 csc）
-- 不使用 C# 6 及以上语法（如 `?.`、`=>` 表达式成员、字符串插值 `$""`、`nameof`）
-- 源文件使用 UTF-8 编码；编译时需带 `/codepage:65001`
+- 语言：C# 12，目标框架 `net48`（产物在使用者机器上零依赖）
+- 构建：.NET SDK 10 + `dotnet build`，不再手写 csc 命令
+- 可用现代语法（`?.`、`$""`、`nameof`、集合表达式、`switch` 表达式等）
+- 注意 WPF 与 WinForms 存在同名类型（`MouseEventArgs`、`DragEventArgs`、`DataFormats`），
+  主程序不启用 `UseWindowsForms`，需要时用 using 别名隔离
+- 源文件使用 UTF-8 编码
 - 中文注释与界面文案直接用中文，不额外做转义处理
 - 公共方法写明用途与参数含义
-- 不提交 `bin/`、`obj/`、测试临时目录
+- 不提交 `bin/`、`obj/`、`data/`、测试临时目录与任何 exe 产物
 
 ## 七、目录说明
 

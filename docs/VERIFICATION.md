@@ -3,34 +3,63 @@
 ## 环境
 
 - Windows 10 / 11（x64）
-- .NET Framework 4.8（系统自带，无需安装）
-- 编译器：系统自带 `csc`
+- 构建机：.NET SDK 10（`dotnet --version` → 10.0.405）
+- 目标框架：net48（使用者机器只需系统自带的 .NET Framework 4.8）
 
 ## 构建
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
-# BUILD OK: bin\TuckDock.exe
+# BUILD OK: bin\TuckDock.exe (22016 bytes)
 ```
 
 ## 单元测试
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
-# PASSED: 5  FAILED: 0
+# PASSED: 9  FAILED: 0
 ```
+
+覆盖的行为：
+
+| 测试 | 验证点 |
+|---|---|
+| DockItem_IsFolder_TrueForDirectory | 目录识别为文件夹 |
+| DockItem_IsFolder_FalseForFile | 文件不识别为文件夹 |
+| DockItem_CommandName_NotMarkedMissing | 系统命令名不做存在性检查 |
+| P0-1 DockItem_MissingPath_KeptButFlagged | 路径失联的条目保留并标记 |
+| P0-2 DockConfig_EmptyList_StaysEmpty | 空 Dock 持久化后仍为空 |
+| DockConfig_NoFile_ReturnsDefaults | 首次运行给出默认项 |
+| P0-5 DockConfig_ReSave_CreatesBackup | 二次保存生成 .bak |
+| P0-5 DockConfig_CorruptFile_FallsBackToBackup | 内容损坏回退备份 |
+| P0-5 DockConfig_Save_LeavesNoTempFile | 原子写不留 .tmp 残留 |
 
 ## 运行验证
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\verify.ps1
-# 程序以 --screenshot 模式把自己的窗口渲染成 docs/dock-window.png
-# （只渲染窗口本身，不截取屏幕，无隐私内容）
+# SHOT SAVED: docs\dock-window.png
 ```
+
+截图由程序自身渲染窗口生成（`--screenshot` 模式），不截取屏幕，不会包含桌面内容。
+
+## 单实例验证
+
+同时启动两个进程，第二个应在 1 秒内退出：
+
+```powershell
+# 第二个实例实测 56ms 退出，日志记录「检测到已有实例在运行，本次启动退出」
+```
+
+## 日志
+
+- 首选位置：`%APPDATA%\TuckDock\logs\tuckdock.log`
+- 该位置不可写时回退到：`<程序目录>\data\logs\tuckdock.log`
+- 单文件超过 2MB 自动轮转为 `.1`
 
 ## CI
 
-每次 push 自动执行：编译 → 单元测试 → 产物上传（`TuckDock-exe` artifact）。
+每次 push 自动执行：setup-dotnet 10.0.x → 构建 → 单元测试 → 产物上传。
 结果见 https://github.com/theGu218/TuckDock/actions
 
 ## 证据

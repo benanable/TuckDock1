@@ -12,7 +12,16 @@ TuckDock 是一个 Windows 桌面小工具：在屏幕底部常驻一条 macOS �
 
 ## 当前状态（v0.1.0 开发中）
 
-第一步「Dock 骨架」已完成并通过验证（见 [验证档案](docs/VERIFICATION.md)）：
+### c1 配置安全与基础加固（已完成）
+
+- 路径暂不可用的图标（U 盘拔出、网络盘断开）会被标记而不是丢掉，配置不再静默丢数据
+- 允许保存空 Dock，删光图标后重启不会冒出默认项
+- 单实例互斥：重复启动只会保留一个进程
+- 原子写入 + `.bak` 备份，配置损坏时自动从备份恢复
+- 滚动日志（`%APPDATA%\TuckDock\logs`，该位置不可写时回退到程序目录 `data\logs`）
+- 异常不再被空 catch 吞掉，全部落到日志
+
+### 第一步「Dock 骨架」已完成并通过验证
 
 - ✅ 底部常驻 Dock：透明、圆角、半透明面板、置顶、不出现在任务栏
 - ✅ 真实图标提取：从 exe / 文件夹读取系统图标
@@ -35,13 +44,17 @@ TuckDock 是一个 Windows 桌面小工具：在屏幕底部常驻一条 macOS �
 
 | 层 | 技术 | 说明 |
 |---|---|---|
-| UI | **WPF（XAML）** | 圆角 / 半透明 / 阴影 / 动画原生支持 |
-| 逻辑 | **C#（.NET Framework 4.8）** | Windows 10/11 系统自带运行时，零安装 |
-| 编译 | 系统自带 `csc` | 不需要 .NET SDK |
-| 系统集成 | Win32 API | 图标提取（Shell32）、DPI、控制台隐藏 |
+| UI | **WPF（纯代码控件树）** | 圆角 / 半透明 / 阴影 / 动画原生支持 |
+| 逻辑 | **C# 12（目标框架 .NET Framework 4.8）** | 目标机系统自带运行时，零安装 |
+| 构建 | **.NET SDK 10** | 需要 SDK 才能构建；产物仍是 net48，使用者无需安装任何运行时 |
+| 系统集成 | Win32 API | 图标提取（Shell32）、DPI、单实例 |
 
-> 为什么不是 Electron / Tauri：本机 Electron 与 WebView2 控件均在启动时崩溃（详见验证档案）。
-> 详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+> 为什么不是 Electron / Tauri：本机 Electron 与 WebView2 控件均在启动时崩溃。
+
+## 构建要求
+
+- 开发/构建机器：.NET SDK 10（`dotnet --version` 应输出 10.x）
+- 使用者的机器：Windows 10/11 自带的 .NET Framework 4.8，**无需安装任何东西**
 
 ## 构建与运行
 
