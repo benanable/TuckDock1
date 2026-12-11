@@ -10,14 +10,14 @@
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
-# BUILD OK: bin\TuckDock.exe (22016 bytes)
+# BUILD OK: bin\TuckDock.exe (23552 bytes)
 ```
 
 ## 单元测试
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
-# PASSED: 9  FAILED: 0
+# PASSED: 14  FAILED: 0
 ```
 
 覆盖的行为：
@@ -27,6 +27,11 @@ powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
 | DockItem_IsFolder_TrueForDirectory | 目录识别为文件夹 |
 | DockItem_IsFolder_FalseForFile | 文件不识别为文件夹 |
 | DockItem_CommandName_NotMarkedMissing | 系统命令名不做存在性检查 |
+| DockItem_CommandName_IsNotPathLike | 命令名不当作路径 |
+| DockItem_AbsolutePath_IsPathLike | 绝对路径被识别为路径 |
+| DockItem_ContainsPath_DetectsDuplicate | 重复目标可被检出 |
+| DockItem_ContainsPath_IgnoresCase | 重复判定忽略大小写 |
+| DockItem_ContainsPath_FalseForNew | 新目标不误判为重复 |
 | P0-1 DockItem_MissingPath_KeptButFlagged | 路径失联的条目保留并标记 |
 | P0-2 DockConfig_EmptyList_StaysEmpty | 空 Dock 持久化后仍为空 |
 | DockConfig_NoFile_ReturnsDefaults | 首次运行给出默认项 |
