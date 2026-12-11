@@ -1,5 +1,4 @@
 using System;
-using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -29,7 +28,7 @@ namespace TuckDock.Services
         private const uint SHGFI_ICON = 0x000000100;
         private const uint SHGFI_LARGEICON = 0x000000000;
 
-        public static ImageSource GetIcon(string path)
+        public static ImageSource? GetIcon(string path)
         {
             try
             {

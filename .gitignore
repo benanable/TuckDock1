@@ -1,22 +1,27 @@
-# ---------- .NET ----------
+# ---------- .NET build output ----------
 bin/
 obj/
 *.user
 *.suo
 .vs/
-*.swp
 
-# ---------- build output ----------
+# ---------- publisher output ----------
 publish/
 artifacts/
 
-# ---------- tests ----------
-tests/TestRunner.exe
-tests/test-tmp-*/
-
-# ---------- local data ----------
+# ---------- local runtime data ----------
 data/
 *.log
+
+# ---------- tests ----------
+tests/test-tmp-*/
+tests/*.exe
+
+# ---------- probe binaries (source stays, binaries do not) ----------
+probe/*.exe
+probe/*.pdb
+probe/*.log
+probe/*.png
 
 # ---------- archived legacy ----------
 .archive/

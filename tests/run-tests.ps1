@@ -2,20 +2,25 @@
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$proj = Split-Path -Parent $root
-$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$exe = Join-Path $root 'TestRunner.exe'
+Push-Location $root
+try {
+    dotnet build TuckDock.Tests.csproj -c Release -v minimal
+    if ($LASTEXITCODE -ne 0) {
+        throw "test build failed with exit code $LASTEXITCODE"
+    }
 
-& $csc /nologo /platform:x64 /target:exe /codepage:65001 "/out:$exe" `
-    (Join-Path $proj 'src\Models\DockItem.cs') `
-    (Join-Path $proj 'src\Services\DockConfigService.cs') `
-    (Join-Path $root 'TestRunner.cs')
-if ($LASTEXITCODE -ne 0) {
-    throw "test compile failed with exit code $LASTEXITCODE"
-}
+    $exe = Join-Path $root 'bin\TuckDock.Tests.exe'
+    if (-not (Test-Path $exe)) {
+        throw "test runner not found at $exe"
+    }
 
-& $exe
-if ($LASTEXITCODE -ne 0) {
-    throw "tests failed with exit code $LASTEXITCODE"
+    & $exe
+    if ($LASTEXITCODE -ne 0) {
+        throw "tests failed with exit code $LASTEXITCODE"
+    }
+
+    Write-Output 'TESTS OK'
 }
-Write-Output 'TESTS OK'
+finally {
+    Pop-Location
+}

@@ -9,6 +9,8 @@ on:
       - 'tests/**'
       - 'build.ps1'
       - 'verify.ps1'
+      - 'TuckDock.csproj'
+      - 'tests/TuckDock.Tests.csproj'
       - '.github/workflows/**'
   pull_request:
   workflow_dispatch:
@@ -21,13 +23,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
       - name: Show environment
         shell: powershell
         run: |
-          $PSVersionTable.PSVersion
-          (Get-Item 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe').VersionInfo.ProductVersion
+          dotnet --version
+          dotnet --list-sdks
 
-      - name: Build (csc, .NET Framework 4.8)
+      - name: Build
         shell: powershell
         run: |
           powershell -ExecutionPolicy Bypass -File .\build.ps1

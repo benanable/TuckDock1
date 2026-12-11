@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>TuckDock.Tests</AssemblyName>
+    <RootNamespace>TuckDock.Tests</RootNamespace>
+    <!-- Compile only what this project lists, so the app sources are shared by link. -->
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <OutputPath>bin\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="TestRunner.cs" />
+    <Compile Include="..\src\Models\DockItem.cs" Link="Shared\DockItem.cs" />
+    <Compile Include="..\src\Services\LogService.cs" Link="Shared\LogService.cs" />
+    <Compile Include="..\src\Services\DockConfigService.cs" Link="Shared\DockConfigService.cs" />
+  </ItemGroup>
+
+</Project>

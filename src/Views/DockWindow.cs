@@ -11,205 +11,253 @@ using System.Windows.Media.Effects;
 using TuckDock.Models;
 using TuckDock.Services;
 
-namespace TuckDock.Views
+// WinForms and WPF both define these names; the Dock is a WPF window.
+using DragEventArgs = System.Windows.DragEventArgs;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
+
+namespace TuckDock.Views;
+
+/// <summary>屏幕底部常驻的 Dock 面板。</summary>
+public class DockWindow : Window
 {
-    public class DockWindow : Window
+    private readonly StackPanel _panel;
+    private readonly DockConfigService _config;
+    private readonly List<DockItem> _items;
+
+    public DockWindow()
     {
-        private readonly StackPanel _panel;
-        private readonly DockConfigService _config;
-        private readonly List<DockItem> _items;
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        Background = Brushes.Transparent;
+        Topmost = true;
+        ShowInTaskbar = false;
+        SizeToContent = SizeToContent.WidthAndHeight;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        AllowDrop = true;
 
-        public DockWindow()
+        _config = new DockConfigService();
+        _items = _config.Load();
+
+        var border = new Border
         {
-            WindowStyle = WindowStyle.None;
-            AllowsTransparency = true;
-            Background = Brushes.Transparent;
-            Topmost = true;
-            ShowInTaskbar = false;
-            SizeToContent = SizeToContent.WidthAndHeight;
-            ResizeMode = ResizeMode.NoResize;
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            AllowDrop = true;
-
-            _config = new DockConfigService();
-            _items = _config.Load();
-
-            Border border = new Border();
-            border.CornerRadius = new CornerRadius(26);
-            border.Background = new SolidColorBrush(Color.FromArgb(235, 14, 18, 26));
-            border.BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255));
-            border.BorderThickness = new Thickness(1);
-            border.Effect = new DropShadowEffect
+            CornerRadius = new CornerRadius(26),
+            Background = new SolidColorBrush(Color.FromArgb(235, 14, 18, 26)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            Effect = new DropShadowEffect
             {
                 BlurRadius = 40,
                 ShadowDepth = 0,
                 Opacity = 0.6,
-                Color = Colors.Black
+                Color = Colors.Black,
+            },
+        };
+
+        _panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(16, 12, 16, 12),
+        };
+        border.Child = _panel;
+        Content = border;
+
+        Loaded += OnLoaded;
+        Drop += OnDrop;
+        DragEnter += OnDragEnter;
+        Closed += (_, _) => LogService.Info("Dock 窗口已关闭");
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        PositionAtBottom();
+        Render();
+        LogService.Info($"Dock 已显示，共 {_items.Count} 个条目");
+    }
+
+    private void PositionAtBottom()
+    {
+        UpdateLayout();
+        Rect workArea = SystemParameters.WorkArea;
+        Left = workArea.Left + (workArea.Width - ActualWidth) / 2;
+        Top = workArea.Bottom - ActualHeight - 12;
+    }
+
+    private void Render()
+    {
+        _panel.Children.Clear();
+        foreach (DockItem item in _items)
+        {
+            _panel.Children.Add(CreateTile(item));
+        }
+    }
+
+    private FrameworkElement CreateTile(DockItem item)
+    {
+        var tile = new Border
+        {
+            Width = 58,
+            Height = 58,
+            CornerRadius = new CornerRadius(14),
+            Background = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)),
+            Margin = new Thickness(5, 0, 5, 0),
+            Cursor = Cursors.Hand,
+            ToolTip = item.IsMissing ? $"{item.Name}（目标不可用）" : item.Name,
+            Tag = item,
+            // 目标不可用时整格淡出，明确区分「不可点」。
+            Opacity = item.IsMissing ? 0.35 : 1.0,
+        };
+
+        ImageSource? icon = item.IsMissing ? null : IconService.GetIcon(item.Path);
+        if (icon is not null)
+        {
+            tile.Child = new Image
+            {
+                Source = icon,
+                Width = 32,
+                Height = 32,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
             };
-
-            _panel = new StackPanel();
-            _panel.Orientation = Orientation.Horizontal;
-            _panel.Margin = new Thickness(16, 12, 16, 12);
-            border.Child = _panel;
-            Content = border;
-
-            Loaded += OnLoaded;
-            Drop += OnDrop;
-            DragEnter += OnDragEnter;
         }
-
-        private void OnLoaded(object sender, RoutedEventArgs e)
+        else
         {
-            UpdateLayout();
-            Rect wa = SystemParameters.WorkArea;
-            Left = wa.Left + (wa.Width - ActualWidth) / 2;
-            Top = wa.Bottom - ActualHeight - 12;
-            Render();
-        }
-
-        private void Render()
-        {
-            _panel.Children.Clear();
-            foreach (DockItem item in _items)
+            tile.Child = new TextBlock
             {
-                _panel.Children.Add(CreateTile(item));
-            }
+                Text = string.IsNullOrEmpty(item.Icon) ? "📄" : item.Icon,
+                FontSize = 26,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
         }
 
-        private FrameworkElement CreateTile(DockItem item)
-        {
-            Border tile = new Border();
-            tile.Width = 58;
-            tile.Height = 58;
-            tile.CornerRadius = new CornerRadius(14);
-            tile.Background = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255));
-            tile.Margin = new Thickness(5, 0, 5, 0);
-            tile.Cursor = Cursors.Hand;
-            tile.ToolTip = item.Name;
-            tile.Tag = item;
+        tile.MouseLeftButtonUp += OnTileClick;
+        tile.MouseRightButtonUp += OnTileRightClick;
+        tile.MouseEnter += OnTileEnter;
+        tile.MouseLeave += OnTileLeave;
+        return tile;
+    }
 
-            ImageSource icon = IconService.GetIcon(item.Path);
-            if (icon != null)
+    private void OnTileClick(object sender, MouseButtonEventArgs e)
+    {
+        var tile = (FrameworkElement)sender;
+        var item = (DockItem)tile.Tag;
+        e.Handled = true;
+
+        if (item.IsMissing)
+        {
+            LogService.Warn($"条目目标不可用，已跳过打开：{item.Name} -> {item.Path}");
+            return;
+        }
+
+        OpenItem(item);
+    }
+
+    private void OnTileRightClick(object sender, MouseButtonEventArgs e)
+    {
+        var tile = (FrameworkElement)sender;
+        var item = (DockItem)tile.Tag;
+        e.Handled = true;
+
+        _items.Remove(item);
+        Persist();
+        Render();
+        LogService.Info($"已移除条目：{item.Name}");
+    }
+
+    private void OnTileEnter(object sender, MouseEventArgs e)
+        => AnimateScale((FrameworkElement)sender, 1.18);
+
+    private void OnTileLeave(object sender, MouseEventArgs e)
+        => AnimateScale((FrameworkElement)sender, 1.0);
+
+    private static void AnimateScale(FrameworkElement element, double target)
+    {
+        if (element.RenderTransform is not ScaleTransform transform)
+        {
+            transform = new ScaleTransform(1, 1);
+            element.RenderTransform = transform;
+            element.RenderTransformOrigin = new Point(0.5, 1.0);
+        }
+
+        var animation = new DoubleAnimation(target, TimeSpan.FromMilliseconds(160))
+        {
+            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 },
+        };
+
+        transform.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
+        transform.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
+    }
+
+    private void OpenItem(DockItem item)
+    {
+        try
+        {
+            if (item.IsFolder)
             {
-                Image img = new Image();
-                img.Source = icon;
-                img.Width = 32;
-                img.Height = 32;
-                img.Stretch = Stretch.Uniform;
-                img.HorizontalAlignment = HorizontalAlignment.Center;
-                img.VerticalAlignment = VerticalAlignment.Center;
-                tile.Child = img;
-            }
-            else
-            {
-                TextBlock tb = new TextBlock();
-                tb.Text = string.IsNullOrEmpty(item.Icon) ? "\uD83D\uDCC4" : item.Icon;
-                tb.FontSize = 26;
-                tb.HorizontalAlignment = HorizontalAlignment.Center;
-                tb.VerticalAlignment = VerticalAlignment.Center;
-                tile.Child = tb;
-            }
-
-            tile.MouseLeftButtonUp += OnTileClick;
-            tile.MouseRightButtonUp += OnTileRightClick;
-            tile.MouseEnter += OnTileEnter;
-            tile.MouseLeave += OnTileLeave;
-            return tile;
-        }
-
-        private void OnTileClick(object sender, MouseButtonEventArgs e)
-        {
-            FrameworkElement tile = (FrameworkElement)sender;
-            DockItem item = (DockItem)tile.Tag;
-            OpenItem(item);
-            e.Handled = true;
-        }
-
-        private void OnTileRightClick(object sender, MouseButtonEventArgs e)
-        {
-            FrameworkElement tile = (FrameworkElement)sender;
-            DockItem item = (DockItem)tile.Tag;
-            _items.Remove(item);
-            _config.Save(_items);
-            Render();
-            e.Handled = true;
-        }
-
-        private void OnTileEnter(object sender, MouseEventArgs e)
-        {
-            AnimateScale((FrameworkElement)sender, 1.18);
-        }
-
-        private void OnTileLeave(object sender, MouseEventArgs e)
-        {
-            AnimateScale((FrameworkElement)sender, 1.0);
-        }
-
-        private void AnimateScale(FrameworkElement element, double target)
-        {
-            ScaleTransform transform = element.RenderTransform as ScaleTransform;
-            if (transform == null)
-            {
-                transform = new ScaleTransform(1, 1);
-                element.RenderTransform = transform;
-                element.RenderTransformOrigin = new Point(0.5, 1.0);
-            }
-            DoubleAnimation anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(160));
-            anim.EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 };
-            transform.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
-            transform.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
-        }
-
-        private void OpenItem(DockItem item)
-        {
-            try
-            {
-                if (item.IsFolder)
-                {
-                    Process.Start("explorer.exe", "\"" + item.Path + "\"");
-                }
-                else if (!string.IsNullOrEmpty(item.Path))
-                {
-                    Process.Start(item.Path);
-                }
-            }
-            catch
-            {
-                // 打开失败静默忽略（后续版本加提示）。
-            }
-        }
-
-        private void OnDragEnter(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                e.Effects = DragDropEffects.Copy;
+                Process.Start("explorer.exe", "\"" + item.Path + "\"");
             }
             else
             {
-                e.Effects = DragDropEffects.None;
+                Process.Start(item.Path);
             }
-            e.Handled = true;
+            LogService.Info($"已打开：{item.Name}");
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"打开失败：{item.Name} -> {item.Path}", ex);
+        }
+    }
+
+    private void OnDragEnter(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop)
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files)
+        {
+            return;
         }
 
-        private void OnDrop(object sender, DragEventArgs e)
+        foreach (string path in files)
         {
-            string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
-            if (files == null) return;
-            foreach (string path in files)
+            string name = Path.GetFileNameWithoutExtension(path);
+            if (string.IsNullOrEmpty(name))
             {
-                DockItem item = new DockItem();
-                item.Path = path;
-                item.Name = Path.GetFileNameWithoutExtension(path);
-                if (string.IsNullOrEmpty(item.Name))
-                {
-                    item.Name = Path.GetFileName(path);
-                }
-                item.Icon = Directory.Exists(path) ? "\uD83D\uDCC1" : "\uD83D\uDCC4";
-                _items.Add(item);
+                name = Path.GetFileName(path);
             }
+
+            var item = new DockItem
+            {
+                Name = name,
+                Path = path,
+                Icon = Directory.Exists(path) ? "📁" : "📄",
+            };
+            item.RefreshAvailability();
+            _items.Add(item);
+            LogService.Info($"已添加条目：{name} -> {path}");
+        }
+
+        Persist();
+        Render();
+    }
+
+    /// <summary>保存配置；失败只记录日志，不影响界面。</summary>
+    private void Persist()
+    {
+        try
+        {
             _config.Save(_items);
-            Render();
+        }
+        catch (Exception ex)
+        {
+            LogService.Error("保存配置失败", ex);
         }
     }
 }

@@ -4,80 +4,245 @@ using System.IO;
 using System.Text;
 using TuckDock.Models;
 
-namespace TuckDock.Services
+namespace TuckDock.Services;
+
+/// <summary>
+/// Dock 配置读写。
+///
+/// 存储位置：%APPDATA%\TuckDock\dock.txt，每行 <c>名称 TAB 路径</c>。
+///
+/// 数据安全约定：
+/// <list type="bullet">
+/// <item>加载时绝不丢弃路径暂不可用的条目，只标记 <see cref="DockItem.IsMissing"/>。</item>
+/// <item>保存空列表是合法操作，下次启动仍然是空 Dock，不回落默认项。</item>
+/// <item>写入是原子的：先写临时文件，再替换正式文件，并把旧内容留一份 .bak。</item>
+/// </list>
+/// </summary>
+public class DockConfigService
 {
-    /// <summary>Dock 配置：每行 name TAB path，存于 %APPDATA%\TuckDock\dock.txt。</summary>
-    public class DockConfigService
+    private const string FileName = "dock.txt";
+
+    private readonly string _dir;
+    private readonly string _file;
+
+    public DockConfigService() : this(null)
     {
-        private readonly string _dir;
-        private readonly string _file;
+    }
 
-        public DockConfigService() : this(null)
+    public DockConfigService(string? baseDir)
+    {
+        _dir = ResolveDirectory(baseDir);
+        _file = Path.Combine(_dir, FileName);
+    }
+
+    /// <summary>
+    /// 优先使用 %APPDATA%\TuckDock；该位置不可写时（受限环境、便携使用）
+    /// 回退到程序目录下的 data 子目录，保证配置一定能落盘。
+    /// </summary>
+    private static string ResolveDirectory(string? baseDir)
+    {
+        if (!string.IsNullOrEmpty(baseDir))
         {
+            return baseDir!;
         }
 
-        public DockConfigService(string baseDir)
+        string preferred = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "TuckDock");
+
+        if (IsWritable(preferred))
         {
-            _dir = string.IsNullOrEmpty(baseDir)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TuckDock")
-                : baseDir;
-            _file = Path.Combine(_dir, "dock.txt");
+            return preferred;
         }
 
-        public string FilePath
+        string fallback = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
+        LogService.Warn("配置目录不可写，改用程序目录：" + fallback);
+        return fallback;
+    }
+
+    private static bool IsWritable(string dir)
+    {
+        try
         {
-            get { return _file; }
+            Directory.CreateDirectory(dir);
+            string probe = Path.Combine(dir, ".write-probe");
+            File.WriteAllText(probe, string.Empty);
+            File.Delete(probe);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>配置文件完整路径。</summary>
+    public string FilePath => _file;
+
+    /// <summary>备份文件路径（写入时自动生成）。</summary>
+    public string BackupPath => _file + ".bak";
+
+    /// <summary>配置是否存在（区分「首次运行」与「用户主动清空」）。</summary>
+    public bool Exists => File.Exists(_file);
+
+    /// <summary>
+    /// 读取配置。文件不存在时返回默认项；文件存在但内容为空时返回空列表
+    /// （表示用户删光了，不能自作主张塞回默认项）。
+    /// </summary>
+    public List<DockItem> Load()
+    {
+        if (!File.Exists(_file))
+        {
+            LogService.Info("配置文件不存在，使用默认项");
+            return CreateDefaults();
         }
 
-        public List<DockItem> Load()
+        try
         {
-            var items = new List<DockItem>();
-            if (!File.Exists(_file))
+            string[] lines = File.ReadAllLines(_file, Encoding.UTF8);
+            var items = ParseFile(lines);
+
+            // 文件里有内容却解析不出任何条目 —— 说明内容损坏。
+            // 用户主动清空时文件是 0 字节（Save 写入空数组），两种情形必须区分开。
+            if (lines.Length > 0 && items.Count == 0)
             {
-                return Defaults();
+                LogService.Error("配置文件内容无法解析，尝试从备份恢复");
+                List<DockItem>? recovered = TryLoadBackup();
+                return recovered ?? CreateDefaults();
             }
-            try
-            {
-                foreach (string line in File.ReadAllLines(_file, Encoding.UTF8))
-                {
-                    if (string.IsNullOrWhiteSpace(line)) continue;
-                    string[] parts = line.Split('\t');
-                    if (parts.Length < 2) continue;
-                    if (!File.Exists(parts[1]) && !Directory.Exists(parts[1])) continue;
-                    items.Add(new DockItem { Name = parts[0], Path = parts[1] });
-                }
-            }
-            catch
-            {
-                // 配置文件损坏时退回默认。
-                return Defaults();
-            }
-            return items.Count > 0 ? items : Defaults();
-        }
 
-        public void Save(IEnumerable<DockItem> items)
-        {
-            Directory.CreateDirectory(_dir);
-            var lines = new List<string>();
             foreach (DockItem item in items)
             {
-                lines.Add(item.Name + "\t" + item.Path);
+                item.RefreshAvailability();
             }
-            File.WriteAllLines(_file, lines, Encoding.UTF8);
+            LogService.Info($"已加载 {items.Count} 个条目（{items.CountMissing()} 个暂不可用）");
+            return items;
+        }
+        catch (Exception ex)
+        {
+            LogService.Error("读取配置失败，尝试备用文件", ex);
+            return TryLoadBackup() ?? CreateDefaults();
+        }
+    }
+
+    /// <summary>
+    /// 保存配置（原子写入）。允许空列表。
+    /// </summary>
+    public void Save(IEnumerable<DockItem> items)
+    {
+        Directory.CreateDirectory(_dir);
+
+        var lines = new List<string>();
+        foreach (DockItem item in items)
+        {
+            string name = (item.Name ?? string.Empty).Replace("\t", " ");
+            string path = (item.Path ?? string.Empty).Replace("\t", " ");
+            lines.Add(name + "\t" + path);
         }
 
-        private List<DockItem> Defaults()
+        string temp = _file + ".tmp";
+        File.WriteAllLines(temp, lines, Encoding.UTF8);
+
+        if (File.Exists(_file))
         {
-            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-            var list = new List<DockItem>();
-            list.Add(new DockItem { Name = "资源管理器", Path = "explorer.exe", Icon = "\uD83D\uDCC1" });
-            list.Add(new DockItem { Name = "浏览器", Path = "msedge.exe", Icon = "\uD83C\uDF10" });
-            list.Add(new DockItem { Name = "记事本", Path = "notepad.exe", Icon = "\uD83D\uDCDD" });
-            if (Directory.Exists(desktop))
-            {
-                list.Add(new DockItem { Name = "桌面", Path = desktop, Icon = "\uD83D\uDCC1" });
-            }
-            return list;
+            // File.Replace 在同一磁盘上是原子替换，并把旧文件保留为 .bak。
+            File.Replace(temp, _file, BackupPath, ignoreMetadataErrors: true);
         }
+        else
+        {
+            File.Move(temp, _file);
+        }
+
+        LogService.Info($"已保存 {lines.Count} 个条目");
+    }
+
+    private List<DockItem>? TryLoadBackup()
+    {
+        if (!File.Exists(BackupPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var items = ParseFile(File.ReadAllLines(BackupPath, Encoding.UTF8));
+            foreach (DockItem item in items)
+            {
+                item.RefreshAvailability();
+            }
+            LogService.Warn($"已从备份恢复 {items.Count} 个条目");
+            return items;
+        }
+        catch (Exception ex)
+        {
+            LogService.Error("备用文件同样无法读取", ex);
+            return null;
+        }
+    }
+
+    private static List<DockItem> ParseFile(string[] lines)
+    {
+        var items = new List<DockItem>();
+
+        foreach (string line in lines)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
+            string[] parts = line.Split('\t');
+            if (parts.Length < 2)
+            {
+                LogService.Warn("跳过格式不正确的配置行：" + line);
+                continue;
+            }
+
+            // 路径里可能含制表符替换后的内容，其余部分全部当路径。
+            string path = string.Join("\t", parts, 1, parts.Length - 1);
+
+            items.Add(new DockItem
+            {
+                Name = parts[0],
+                Path = path,
+            });
+        }
+
+        return items;
+    }
+
+    private static List<DockItem> CreateDefaults()
+    {
+        var list = new List<DockItem>
+        {
+            new() { Name = "资源管理器", Path = "explorer.exe", Icon = "📁" },
+            new() { Name = "浏览器", Path = "msedge.exe", Icon = "🌐" },
+            new() { Name = "记事本", Path = "notepad.exe", Icon = "📝" },
+        };
+
+        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (!string.IsNullOrEmpty(desktop) && Directory.Exists(desktop))
+        {
+            list.Add(new DockItem { Name = "桌面", Path = desktop, Icon = "📁" });
+        }
+
+        return list;
+    }
+}
+
+internal static class DockItemExtensions
+{
+    /// <summary>统计暂不可用的条目数量（用于日志）。</summary>
+    public static int CountMissing(this List<DockItem> items)
+    {
+        int count = 0;
+        foreach (DockItem item in items)
+        {
+            if (item.IsMissing)
+            {
+                count++;
+            }
+        }
+        return count;
     }
 }

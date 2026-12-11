@@ -4,129 +4,270 @@ using System.IO;
 using TuckDock.Models;
 using TuckDock.Services;
 
-namespace TuckDock.Tests
+namespace TuckDock.Tests;
+
+/// <summary>
+/// 无 UI 的单元测试运行器。覆盖配置读写的 P0 数据安全行为。
+/// </summary>
+internal static class TestRunner
 {
-    /// <summary>无 UI 的单元测试运行器：验证 DockItem 与 DockConfigService 的纯逻辑。</summary>
-    static class TestRunner
+    private static int _passed;
+    private static int _failed;
+
+    private static int Main()
     {
-        private static int _passed;
-        private static int _failed;
+        Run("DockItem_IsFolder_TrueForDirectory", IsFolderTrueForDirectory);
+        Run("DockItem_IsFolder_FalseForFile", IsFolderFalseForFile);
+        Run("DockItem_CommandName_NotMarkedMissing", CommandNameNotMissing);
+        Run("P0-1 DockItem_MissingPath_KeptButFlagged", MissingPathKeptButFlagged);
+        Run("P0-2 DockConfig_EmptyList_StaysEmpty", EmptyListStaysEmpty);
+        Run("DockConfig_NoFile_ReturnsDefaults", NoFileReturnsDefaults);
+        Run("P0-5 DockConfig_ReSave_CreatesBackup", ReSaveCreatesBackup);
+        Run("P0-5 DockConfig_CorruptFile_FallsBackToBackup", CorruptFileFallsBack);
+        Run("P0-5 DockConfig_Save_LeavesNoTempFile", SaveLeavesNoTempFile);
 
-        static int Main()
+        Console.WriteLine();
+        Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    private static void Run(string name, Action test)
+    {
+        try
         {
-            Run("DockItem_IsFolder_true_for_directory", TestIsFolderTrue);
-            Run("DockItem_IsFolder_false_for_file", TestIsFolderFalse);
-            Run("DockConfig_roundtrip", TestRoundtrip);
-            Run("DockConfig_filters_missing_paths", TestFiltersMissing);
-            Run("DockConfig_defaults_when_empty", TestDefaultsWhenEmpty);
-
-            Console.WriteLine();
-            Console.WriteLine("PASSED: " + _passed + "  FAILED: " + _failed);
-            return _failed == 0 ? 0 : 1;
+            test();
+            _passed++;
+            Console.WriteLine("PASS  " + name);
         }
-
-        private static void Run(string name, Action test)
+        catch (Exception ex)
         {
-            try
-            {
-                test();
-                _passed++;
-                Console.WriteLine("PASS  " + name);
-            }
-            catch (Exception ex)
-            {
-                _failed++;
-                Console.WriteLine("FAIL  " + name + " -> " + ex.Message);
-            }
+            _failed++;
+            Console.WriteLine("FAIL  " + name + " -> " + ex.Message);
         }
+    }
 
-        private static void Assert(bool condition, string message)
+    private static void Assert(bool condition, string message)
+    {
+        if (!condition)
         {
-            if (!condition)
-            {
-                throw new Exception(message);
-            }
+            throw new Exception(message);
         }
+    }
 
-        private static string NewTempDir()
+    private static string NewTempDir()
+    {
+        string dir = Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory,
+            "test-tmp-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static void Cleanup(string dir)
+    {
+        try
         {
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string dir = Path.Combine(baseDir, "test-tmp-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(dir);
-            return dir;
+            Directory.Delete(dir, true);
         }
-
-        private static void Cleanup(string dir)
+        catch
         {
-            try
-            {
-                Directory.Delete(dir, true);
-            }
-            catch
-            {
-                // Cleanup failures must not fail the test run.
-            }
+            // 清理失败不影响测试结论。
         }
+    }
 
-        private static void TestIsFolderTrue()
+    // ---------------- DockItem ----------------
+
+    private static void IsFolderTrueForDirectory()
+    {
+        string dir = NewTempDir();
+        try
         {
-            string dir = NewTempDir();
             var item = new DockItem { Name = "dir", Path = dir };
+            item.RefreshAvailability();
+
+            Assert(!item.IsMissing, "directory should not be flagged missing");
             Assert(item.IsFolder, "directory should be detected as folder");
+        }
+        finally
+        {
             Cleanup(dir);
         }
+    }
 
-        private static void TestIsFolderFalse()
+    private static void IsFolderFalseForFile()
+    {
+        string dir = NewTempDir();
+        try
         {
-            string dir = NewTempDir();
             string file = Path.Combine(dir, "a.txt");
             File.WriteAllText(file, "x");
+
             var item = new DockItem { Name = "file", Path = file };
+            item.RefreshAvailability();
+
+            Assert(!item.IsMissing, "existing file should not be flagged missing");
             Assert(!item.IsFolder, "file must not be detected as folder");
+        }
+        finally
+        {
             Cleanup(dir);
         }
+    }
 
-        private static void TestRoundtrip()
+    private static void CommandNameNotMissing()
+    {
+        var item = new DockItem { Name = "explorer", Path = "explorer.exe" };
+        item.RefreshAvailability();
+
+        Assert(!item.IsMissing, "system command names must not be flagged missing");
+        Assert(!item.IsFolder, "command name is not a folder");
+    }
+
+    // ---------------- P0-1：不丢数据 ----------------
+
+    private static void MissingPathKeptButFlagged()
+    {
+        string dir = NewTempDir();
+        try
         {
-            string dir = NewTempDir();
-            string file = Path.Combine(dir, "b.txt");
+            File.WriteAllText(Path.Combine(dir, "present.txt"), "x");
+            string missing = Path.Combine(dir, "gone.txt");
+
+            File.WriteAllLines(
+                Path.Combine(dir, "dock.txt"),
+                new[]
+                {
+                    "present\t" + Path.Combine(dir, "present.txt"),
+                    "gone\t" + missing,
+                });
+
+            var service = new DockConfigService(dir);
+            List<DockItem> loaded = service.Load();
+
+            Assert(loaded.Count == 2, $"both entries must be kept, got {loaded.Count}");
+
+            DockItem goneItem = loaded.Find(i => i.Name == "gone")
+                ?? throw new Exception("missing entry was dropped from config");
+            Assert(goneItem.IsMissing, "unavailable entry must be flagged IsMissing");
+
+            DockItem presentItem = loaded.Find(i => i.Name == "present")
+                ?? throw new Exception("present entry was lost");
+            Assert(!presentItem.IsMissing, "available entry must not be flagged");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    // ---------------- P0-2：允许空 Dock ----------------
+
+    private static void EmptyListStaysEmpty()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            var service = new DockConfigService(dir);
+            service.Save(Array.Empty<DockItem>());
+
+            List<DockItem> loaded = service.Load();
+            Assert(loaded.Count == 0, $"empty dock must stay empty, got {loaded.Count} entries");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    private static void NoFileReturnsDefaults()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            var service = new DockConfigService(dir);
+            Assert(!service.Exists, "config should not exist yet");
+
+            List<DockItem> loaded = service.Load();
+            Assert(loaded.Count > 0, "first run must provide default entries");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    // ---------------- P0-5：原子写与备份 ----------------
+
+    private static void ReSaveCreatesBackup()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string file = Path.Combine(dir, "a.txt");
             File.WriteAllText(file, "x");
 
             var service = new DockConfigService(dir);
-            var items = new List<DockItem>();
-            items.Add(new DockItem { Name = "b", Path = file });
-            service.Save(items);
+            service.Save(new[] { new DockItem { Name = "first", Path = file } });
+            Assert(!File.Exists(service.BackupPath), "no backup expected on first save");
 
-            var loaded = service.Load();
-            Assert(loaded.Count == 1, "expected 1 item, got " + loaded.Count);
-            Assert(loaded[0].Name == "b", "name mismatch");
-            Assert(loaded[0].Path == file, "path mismatch");
+            service.Save(new[] { new DockItem { Name = "second", Path = file } });
+            Assert(File.Exists(service.BackupPath), "second save must leave a .bak copy");
+
+            string backupText = File.ReadAllText(service.BackupPath);
+            Assert(backupText.Contains("first"), "backup must hold the previous content");
+        }
+        finally
+        {
             Cleanup(dir);
         }
+    }
 
-        private static void TestFiltersMissing()
+    private static void CorruptFileFallsBack()
+    {
+        string dir = NewTempDir();
+        try
         {
-            string dir = NewTempDir();
-            File.WriteAllLines(Path.Combine(dir, "dock.txt"), new string[]
-            {
-                "gone\t" + Path.Combine(dir, "does-not-exist.txt"),
-                "fine\t" + Path.Combine(dir, "fine.txt")
-            });
-            File.WriteAllText(Path.Combine(dir, "fine.txt"), "x");
+            string file = Path.Combine(dir, "a.txt");
+            File.WriteAllText(file, "x");
 
             var service = new DockConfigService(dir);
-            var loaded = service.Load();
-            Assert(loaded.Count == 1, "missing path should be filtered, got " + loaded.Count);
-            Assert(loaded[0].Name == "fine", "wrong item kept");
+            service.Save(new[] { new DockItem { Name = "one", Path = file } });
+            service.Save(new[] { new DockItem { Name = "two", Path = file } });
+
+            // 模拟写入中断造成的损坏：文件有内容但解析不出条目。
+            File.WriteAllText(service.FilePath, "\0\0\0");
+
+            List<DockItem> loaded = service.Load();
+
+            // 第二次保存时 .bak 保存的是第一次的内容（one），应从备份恢复出来。
+            Assert(loaded.Count > 0, "corrupt config must fall back to backup instead of returning nothing");
+            Assert(
+                loaded.Exists(i => i.Name == "one"),
+                "backup must be used to recover the previous entries");
+        }
+        finally
+        {
             Cleanup(dir);
         }
+    }
 
-        private static void TestDefaultsWhenEmpty()
+    private static void SaveLeavesNoTempFile()
+    {
+        string dir = NewTempDir();
+        try
         {
-            string dir = NewTempDir();
+            string file = Path.Combine(dir, "a.txt");
+            File.WriteAllText(file, "x");
+
             var service = new DockConfigService(dir);
-            var loaded = service.Load();
-            Assert(loaded.Count > 0, "empty config should fall back to defaults");
+            service.Save(new[] { new DockItem { Name = "only", Path = file } });
+
+            string temp = service.FilePath + ".tmp";
+            Assert(!File.Exists(temp), "atomic save must not leave a .tmp file behind");
+            Assert(File.Exists(service.FilePath), "config file must exist after save");
+        }
+        finally
+        {
             Cleanup(dir);
         }
     }

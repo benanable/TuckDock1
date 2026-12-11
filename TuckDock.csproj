@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Console subsystem is required: GUI-subsystem binaries do not start on some
+         Windows builds. The console window is hidden at startup in Program.cs. -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>TuckDock</AssemblyName>
+    <RootNamespace>TuckDock</RootNamespace>
+    <Version>0.1.0</Version>
+    <AssemblyTitle>TuckDock</AssemblyTitle>
+    <Product>TuckDock</Product>
+    <Company>theGu218</Company>
+    <Copyright>MIT</Copyright>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <ApplicationManifest>src\app.manifest</ApplicationManifest>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Keep output layout predictable for build.ps1 / verify.ps1. -->
+    <OutputPath>bin\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Provides .NET Framework 4.8 reference assemblies without installing the
+         Developer Pack, so the build works on machines that only have the runtime. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Keep the app build free of the throwaway probe programs, the test runner
+         (it has its own Main) and archived code. -->
+    <Compile Remove="probe\**" />
+    <Compile Remove="tests\**" />
+    <Compile Remove=".archive\**" />
+    <None Remove="probe\**" />
+    <None Remove="tests\**" />
+    <None Remove=".archive\**" />
+  </ItemGroup>
+
+</Project>
