@@ -10,6 +10,10 @@ obj/
 publish/
 artifacts/
 
+# ---------- tests ----------
+tests/TestRunner.exe
+tests/test-tmp-*/
+
 # ---------- local data ----------
 data/
 *.log

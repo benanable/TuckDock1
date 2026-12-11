@@ -12,11 +12,15 @@ namespace TuckDock.Services
         private readonly string _dir;
         private readonly string _file;
 
-        public DockConfigService()
+        public DockConfigService() : this(null)
         {
-            _dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "TuckDock");
+        }
+
+        public DockConfigService(string baseDir)
+        {
+            _dir = string.IsNullOrEmpty(baseDir)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TuckDock")
+                : baseDir;
             _file = Path.Combine(_dir, "dock.txt");
         }
 

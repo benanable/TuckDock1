@@ -1,5 +1,7 @@
 # TuckDock
 
+[![CI](https://github.com/theGu218/TuckDock/actions/workflows/ci.yml/badge.svg)](https://github.com/theGu218/TuckDock/actions/workflows/ci.yml)
+
 > 桌面下方的一条「指挥台」——常用软件、文件夹、Office 文件随手可取。
 
 TuckDock 是一个 Windows 桌面小工具：在屏幕底部常驻一条 macOS 风格的悬浮 Dock，
@@ -49,6 +51,9 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 # 运行
 .\bin\TuckDock.exe
+
+# 单元测试（无 UI，CI 安全）
+powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
 
 # 验证（编译 + 运行 + 截图）
 powershell -ExecutionPolicy Bypass -File .\verify.ps1

@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show environment
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion
+          (Get-Item 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe').VersionInfo.ProductVersion
+
+      - name: Build (csc, .NET Framework 4.8)
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\build.ps1
+          if (-not (Test-Path '.\bin\TuckDock.exe')) { throw 'TuckDock.exe was not produced' }
+          $size = (Get-Item '.\bin\TuckDock.exe').Length
+          if ($size -le 0) { throw 'TuckDock.exe is empty' }
+          Write-Host "BUILD OK: TuckDock.exe = $size bytes"
+
+      - name: Unit tests (headless)
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TuckDock-exe
+          path: bin/TuckDock.exe
+          if-no-files-found: error
