@@ -59,7 +59,7 @@ TuckDock 是一个 Windows 桌面小工具：在屏幕底部常驻一条 macOS �
 ## 构建与运行
 
 ```powershell
-# 编译（无需 .NET SDK，使用系统自带 csc）
+# 编译（需要 .NET SDK 10；产物为 net48，使用者无需安装运行时）
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 # 运行
@@ -75,7 +75,7 @@ powershell -ExecutionPolicy Bypass -File .\verify.ps1
 ## 目录结构
 
 ```
-build.ps1            # 编译脚本（csc）
+build.ps1            # 编译脚本（dotnet build）
 verify.ps1           # 验证脚本（运行 + 截图）
 src/
   Program.cs         # 入口：隐藏控制台 + DPI 感知
@@ -84,7 +84,7 @@ src/
   Services/          # 图标提取、配置读写
   Views/             # Dock 窗口
 docs/
-  verify-dock.png    # 运行截图
+  dock-window.png    # 运行截图（程序自渲染）
   VERIFICATION.md    # 验证过程档案
 probe/               # 技术选型验证程序（保留作证据）
 ```

@@ -1,7 +1,7 @@
 # TuckDock 交接文档
 
 > 写给下一个接手这个项目的 AI。读完这一份就能继续干活。
-> 更新时间：2026-12-12 02:15 ｜ 仓库：https://github.com/theGu218/TuckDock
+> 更新时间：2026-12-12 ｜ 仓库：https://github.com/theGu218/TuckDock
 
 ---
 
@@ -54,7 +54,7 @@ Windows 10/11 桌面底部常驻一条 macOS 风格的 Dock，把常用应用、
 | **c1** | 配置安全与基础加固（P0 全部修复）+ 迁移到 .NET SDK 构建 |
 | 额外 | 一次完整代码审查，修复 8 个问题（控制台误伤、互斥体权限、居中、临时文件、去重、删除确认等） |
 
-**当前提交**：`fad9f5a`（最新）｜测试 **14/14 通过**｜CI 绿
+**当前提交**：`30d2040`（最新）｜测试 **14/14 通过**｜CI 绿
 
 ### ⏭️ 待做（按顺序）
 
@@ -131,9 +131,12 @@ tuckdock/
 │   ├── PLAN.md                  # 完整计划（10 个块 + 问题清单）
 │   ├── VERIFICATION.md          # 验证记录
 │   └── dock-window.png          # 程序自渲染截图
-├── probe/                       # 早期技术验证程序（保留作记录，不参与构建）
-└── .archive/                    # 旧 Electron 工程（509MB，被 gitignore）
+└── probe/                       # 早期技术验证程序（保留作记录，不参与构建）
 ```
+
+> **2026-12-12 清理记录**：旧 Electron 工程备份 `.archive/`（534MB / 3792 文件，从未进 git）、
+> 根目录的 WebView2 试验 DLL 与搜狗输入法 `debug.log`、编译产物与测试临时目录均已删除。
+> 删除后重新编译 `BUILD OK`、单测 `PASSED: 14  FAILED: 0`、`git status` 干净（见 `docs/VERIFICATION.md`）。
 
 ### 配置与数据位置
 

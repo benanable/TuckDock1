@@ -62,6 +62,22 @@ powershell -ExecutionPolicy Bypass -File .\verify.ps1
 - 该位置不可写时回退到：`<程序目录>\data\logs\tuckdock.log`
 - 单文件超过 2MB 自动轮转为 `.1`
 
+## 目录清理复验（2026-12-12）
+
+删除以下与项目无关的残留后，重新编译与测试仍全部通过：
+
+| 已删除 | 内容 |
+|---|---|
+| `debug.log` | 搜狗输入法日志，与项目无关 |
+| 根目录 `Microsoft.Web.WebView2.*.dll` | 早期 WebView2 试验 DLL（该方案已废弃） |
+| `.archive/` | 旧 Electron 工程备份，534MB / 3792 个文件，未进 git |
+| `bin/`、`obj/`、`tests/bin/`、`tests/obj/` | 编译产物，已由本次构建重新生成 |
+| `tests/test-tmp-*/` | 测试残留临时目录 |
+
+复验结果：`BUILD OK`（0 个警告 0 个错误）、`PASSED: 14  FAILED: 0`、`git status` 工作区干净。
+
+保留项：`probe/`（技术选型验证程序，PLAN 要求留作记录）。
+
 ## CI
 
 每次 push 自动执行：setup-dotnet 10.0.x → 构建 → 单元测试 → 产物上传。
