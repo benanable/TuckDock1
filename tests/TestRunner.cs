@@ -35,6 +35,9 @@ internal static class TestRunner
         Run("IconController_RecoverStale_WithoutFlag_NoOp", RecoverStaleWithoutFlagIsNoOp);
         Run("c7 DockConfig_NestedGroups_Parse", NestedGroupsParse);
         Run("c7 DockConfig_NestedGroups_RoundTrip", NestedGroupsRoundTrip);
+        Run("c8 Search_IsOfficeFile_TrueForOffice", SearchIsOfficeFileTrue);
+        Run("c8 Search_IsOfficeFile_FalseForOther", SearchIsOfficeFileFalseForOther);
+        Run("c8 Search_Matches_IgnoresCase", SearchMatchesIgnoresCase);
 
         Console.WriteLine();
         Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
@@ -62,6 +65,29 @@ internal static class TestRunner
         {
             throw new Exception(message);
         }
+    }
+
+    /// <summary>c8：只有 docx/xlsx/pptx 才算 Office 文件。</summary>
+    private static void SearchIsOfficeFileTrue()
+    {
+        Assert(DesktopSearchService.IsOfficeFile(@"C:\a\报告.docx"), "docx 应被识别");
+        Assert(DesktopSearchService.IsOfficeFile(@"C:\a\表.XLSX"), "xlsx 应被识别（忽略大小写）");
+        Assert(DesktopSearchService.IsOfficeFile(@"C:\a\演示.pptx"), "pptx 应被识别");
+    }
+
+    private static void SearchIsOfficeFileFalseForOther()
+    {
+        Assert(!DesktopSearchService.IsOfficeFile(@"C:\a\说明.txt"), "txt 不应被识别");
+        Assert(!DesktopSearchService.IsOfficeFile(@"C:\a\旧版.doc"), "doc 不在范围内");
+        Assert(!DesktopSearchService.IsOfficeFile(string.Empty), "空路径不应被识别");
+    }
+
+    private static void SearchMatchesIgnoresCase()
+    {
+        Assert(DesktopSearchService.Matches(@"C:\a\年度报告.docx", "报告"), "中文关键字应匹配");
+        Assert(DesktopSearchService.Matches(@"C:\a\Report.docx", "report"), "英文应忽略大小写");
+        Assert(!DesktopSearchService.Matches(@"C:\a\Report.docx", "预算"), "不匹配的关键字应被排除");
+        Assert(DesktopSearchService.Matches(@"C:\a\任意.docx", ""), "空关键字应匹配全部");
     }
 
     /// <summary>嵌套文件夹组：缩进 + [g] 前缀应解析成两层结构。</summary>

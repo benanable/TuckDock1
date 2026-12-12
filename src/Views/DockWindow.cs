@@ -140,6 +140,7 @@ public class DockWindow : Window
     {
         _panel.Children.Clear();
         _panel.Children.Add(CreateIconToggle());
+        _panel.Children.Add(CreateSearchButton());
         foreach (DockItem item in _items)
         {
             _panel.Children.Add(CreateTile(item));
@@ -148,6 +149,45 @@ public class DockWindow : Window
         // 条目增删会改变窗口尺寸（SizeToContent），必须重新居中并贴底。
         UpdateLayout();
         PositionAtBottom();
+    }
+
+    /// <summary>「搜索桌面 Office 文件」按钮（Dock 第二个固定按钮）。</summary>
+    private FrameworkElement CreateSearchButton()
+    {
+        var tile = new Border
+        {
+            CornerRadius = new CornerRadius(14),
+            Background = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)),
+            Cursor = Cursors.Hand,
+            ToolTip = "搜索桌面 Office 文件",
+            Child = new Viewbox
+            {
+                Stretch = Stretch.Uniform,
+                Child = new Grid
+                {
+                    Width = 58,
+                    Height = 58,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = "🔍",
+                            FontSize = 26,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                        },
+                    },
+                },
+            },
+        };
+
+        tile.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            new SearchWindow().Show();
+        };
+
+        return tile;
     }
 
     /// <summary>桌面图标控制器（Dock 开关与托盘菜单共用同一个实例）。</summary>
