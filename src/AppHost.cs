@@ -14,9 +14,21 @@ internal static class AppHost
     /// <summary>
     /// 启动应用。<c>--screenshot &lt;path&gt;</c> 用于验证：把窗口自身渲染成图片后退出，
     /// 不截取屏幕，因此不会带入桌面等隐私内容。
+    /// <c>--icons state|hide|show</c> 用于桌面图标控制（hide 需配合 <c>--hold 秒</c>）。
     /// </summary>
     public static int Run(string[] args)
     {
+        // 图标控制命令不需要 UI，先处理掉。
+        string? iconCommand = GetOptionValue(args, "--icons");
+        if (iconCommand is not null)
+        {
+            return RunIconCommand(iconCommand, args);
+        }
+
+        // 正常启动前的兜底：上次若崩溃/被强杀，桌面图标可能还是隐藏状态。
+        string dataDir = new DockConfigService().DataDirectory;
+        IconVisibilityController.RecoverStaleState(dataDir);
+
         // 参数与位置无关：--screenshot <路径> 取截图模式，--once 取自退出模式。
         string? screenshotPath = GetOptionValue(args, "--screenshot");
         bool screenshotMode = screenshotPath is not null;
@@ -80,6 +92,72 @@ internal static class AppHost
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// 桌面图标控制命令（供验证脚本与手动排查使用）。
+    /// <list type="bullet">
+    /// <item><c>--icons state</c>：输出 visible / hidden / unavailable。</item>
+    /// <item><c>--icons hide --hold 5</c>：隐藏 5 秒后自动恢复并退出（安全，不会留下无图标的桌面）。</item>
+    /// <item><c>--icons show</c>：恢复图标并退出。</item>
+    /// </list>
+    /// </summary>
+    private static int RunIconCommand(string command, string[] args)
+    {
+        switch (command.ToLowerInvariant())
+        {
+            case "state":
+                // 位数与完整性级别打到 stderr：桌面图标控制依赖这两个前提。
+                Console.Error.WriteLine(
+                    "bitness=" + (Environment.Is64BitProcess ? "x64" : "x86")
+                    + " integrity=" + DesktopIconService.GetProcessIntegrityLevel());
+                if (DesktopIconService.TryGetVisible(out bool visible))
+                {
+                    Console.WriteLine(visible ? "visible" : "hidden");
+                    return 0;
+                }
+                Console.WriteLine("unavailable");
+                return 2;
+
+            case "show":
+                if (!DesktopIconService.TrySetVisible(true, out string showError))
+                {
+                    Console.WriteLine("FAILED: " + showError);
+                    return 1;
+                }
+                Console.WriteLine("visible");
+                return 0;
+
+            case "hide":
+                if (!int.TryParse(GetOptionValue(args, "--hold"), out int holdSeconds) || holdSeconds <= 0)
+                {
+                    Console.WriteLine("用法：--icons hide --hold <秒数>（必须带 --hold，避免桌面图标永久消失）");
+                    return 1;
+                }
+
+                if (!DesktopIconService.TrySetVisible(false, out string hideError))
+                {
+                    Console.WriteLine("FAILED: " + hideError);
+                    return 1;
+                }
+
+                Console.WriteLine("hidden");
+                LogService.Info($"桌面图标已隐藏，{holdSeconds} 秒后自动恢复");
+
+                System.Threading.Thread.Sleep(holdSeconds * 1000);
+
+                if (!DesktopIconService.TrySetVisible(true, out string restoreError))
+                {
+                    Console.WriteLine("FAILED(restore): " + restoreError);
+                    return 1;
+                }
+                Console.WriteLine("restored");
+                return 0;
+
+            default:
+                Console.WriteLine("未知参数：--icons " + command + "（可用：state / hide / show）");
+                return 1;
+        }
     }
 
     /// <summary>判断是否包含某个开关参数。</summary>

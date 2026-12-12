@@ -30,6 +30,8 @@ internal static class TestRunner
         Run("P0-5 DockConfig_ReSave_CreatesBackup", ReSaveCreatesBackup);
         Run("P0-5 DockConfig_CorruptFile_FallsBackToBackup", CorruptFileFallsBack);
         Run("P0-5 DockConfig_Save_LeavesNoTempFile", SaveLeavesNoTempFile);
+        Run("IconController_DesiredVisible_DefaultsTrue", IconControllerDefaultsVisible);
+        Run("IconController_RecoverStale_WithoutFlag_NoOp", RecoverStaleWithoutFlagIsNoOp);
 
         Console.WriteLine();
         Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
@@ -56,6 +58,38 @@ internal static class TestRunner
         if (!condition)
         {
             throw new Exception(message);
+        }
+    }
+
+    /// <summary>新控制器的期望状态默认是「图标可见」，不能一启动就把用户图标藏起来。</summary>
+    private static void IconControllerDefaultsVisible()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            var controller = new IconVisibilityController(dir);
+            Assert(controller.DesiredVisible, "新控制器的期望状态应为可见");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    /// <summary>没有残留标记时，启动兜底逻辑不应改动任何东西（不能碰真实桌面）。</summary>
+    private static void RecoverStaleWithoutFlagIsNoOp()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            IconVisibilityController.RecoverStaleState(dir);
+            Assert(
+                !File.Exists(Path.Combine(dir, "icons-hidden.flag")),
+                "无标记时不应产生标记文件");
+        }
+        finally
+        {
+            Cleanup(dir);
         }
     }
 

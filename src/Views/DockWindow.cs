@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using System.Windows.Threading;
 using TuckDock.Models;
 using TuckDock.Services;
 
@@ -20,9 +21,14 @@ namespace TuckDock.Views;
 /// <summary>屏幕底部常驻的 Dock 面板。</summary>
 public class DockWindow : Window
 {
+    /// <summary>「隐藏/显示桌面图标」按钮的 Tag 标记。</summary>
+    private const string IconToggleTag = "__icon-toggle__";
+
     private readonly StackPanel _panel;
     private readonly DockConfigService _config;
     private readonly List<DockItem> _items;
+    private readonly IconVisibilityController _icons;
+    private readonly DispatcherTimer _iconSyncTimer;
 
     public DockWindow()
     {
@@ -38,6 +44,12 @@ public class DockWindow : Window
 
         _config = new DockConfigService();
         _items = _config.Load();
+        _icons = new IconVisibilityController(_config.DataDirectory);
+
+        // 每 2 秒校正一次：explorer 重启后图标会重新出现，这里重新隐藏。
+        _iconSyncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _iconSyncTimer.Tick += (_, _) => _icons.SyncToDesired();
+        _iconSyncTimer.Start();
 
         var border = new Border
         {
@@ -65,7 +77,13 @@ public class DockWindow : Window
         Loaded += OnLoaded;
         Drop += OnDrop;
         DragEnter += OnDragEnter;
-        Closed += (_, _) => LogService.Info("Dock 窗口已关闭");
+        Closed += (_, _) =>
+        {
+            // Dock 退出后不能再替用户维持隐藏状态，必须恢复。
+            _iconSyncTimer.Stop();
+            _icons.RestoreOnExit();
+            LogService.Info("Dock 窗口已关闭");
+        };
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -86,6 +104,7 @@ public class DockWindow : Window
     private void Render()
     {
         _panel.Children.Clear();
+        _panel.Children.Add(CreateIconToggle());
         foreach (DockItem item in _items)
         {
             _panel.Children.Add(CreateTile(item));
@@ -94,6 +113,55 @@ public class DockWindow : Window
         // 条目增删会改变窗口尺寸（SizeToContent），必须重新居中并贴底。
         UpdateLayout();
         PositionAtBottom();
+    }
+
+    /// <summary>「隐藏 / 显示桌面图标」开关（Dock 最左侧固定按钮）。</summary>
+    private FrameworkElement CreateIconToggle()
+    {
+        bool hidden = !_icons.DesiredVisible;
+
+        var tile = new Border
+        {
+            Width = 58,
+            Height = 58,
+            CornerRadius = new CornerRadius(14),
+            Background = new SolidColorBrush(Color.FromArgb((byte)(hidden ? 60 : 26), 255, 255, 255)),
+            Margin = new Thickness(5, 0, 5, 0),
+            Cursor = Cursors.Hand,
+            ToolTip = hidden ? "显示桌面图标" : "隐藏桌面图标",
+            Tag = IconToggleTag,
+        };
+
+        tile.Child = new TextBlock
+        {
+            Text = hidden ? "🙈" : "👁",
+            FontSize = 26,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        tile.MouseLeftButtonUp += OnIconToggleClick;
+        return tile;
+    }
+
+    private void OnIconToggleClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+
+        bool target = !_icons.DesiredVisible;
+        if (_icons.SetVisible(target, out string error))
+        {
+            Render();
+            return;
+        }
+
+        LogService.Warn("切换桌面图标失败：" + error);
+        MessageBox.Show(
+            this,
+            "切换桌面图标失败：" + Environment.NewLine + error,
+            "TuckDock",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
     }
 
     private FrameworkElement CreateTile(DockItem item)

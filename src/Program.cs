@@ -65,6 +65,18 @@ internal static class Program
         finally
         {
             LogService.Info("===== TuckDock 退出 =====");
+
+            // 万一窗口没走正常关闭路径（异常、强退流程），这里再兜一次：
+            // 只有存在「图标已隐藏」标记时才会动手，正常退出时无副作用。
+            try
+            {
+                IconVisibilityController.RecoverStaleState(new DockConfigService().DataDirectory);
+            }
+            catch (Exception ex)
+            {
+                LogService.Warn("退出兜底恢复桌面图标失败：" + ex.Message);
+            }
+
             if (mutex is not null)
             {
                 try

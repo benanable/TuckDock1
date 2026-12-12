@@ -22,6 +22,8 @@
     <Compile Include="..\src\Models\DockItem.cs" Link="Shared\DockItem.cs" />
     <Compile Include="..\src\Services\LogService.cs" Link="Shared\LogService.cs" />
     <Compile Include="..\src\Services\DockConfigService.cs" Link="Shared\DockConfigService.cs" />
+    <Compile Include="..\src\Services\DesktopIconService.cs" Link="Shared\DesktopIconService.cs" />
+    <Compile Include="..\src\Services\IconVisibilityController.cs" Link="Shared\IconVisibilityController.cs" />
   </ItemGroup>
 
 </Project>

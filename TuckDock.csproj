@@ -11,6 +11,13 @@
     <LangVersion>12</LangVersion>
     <AssemblyName>TuckDock</AssemblyName>
     <RootNamespace>TuckDock</RootNamespace>
+    <!--
+      必须与 explorer 同位数，否则跨位数的 ShowWindow 不生效
+      （桌面图标控制依赖操作 explorer 的 SysListView32）。
+      Prefer32Bit=false 让 AnyCPU 在 64 位系统上以 64 位运行，
+      在 32 位系统上仍以 32 位运行，两边都与 explorer 一致。
+    -->
+    <Prefer32Bit>false</Prefer32Bit>
     <Version>0.1.0</Version>
     <AssemblyTitle>TuckDock</AssemblyTitle>
     <Product>TuckDock</Product>

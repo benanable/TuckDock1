@@ -79,6 +79,9 @@ public class DockConfigService
     /// <summary>配置文件完整路径。</summary>
     public string FilePath => _file;
 
+    /// <summary>配置所在目录（图标状态标记等旁挂文件也放这里）。</summary>
+    public string DataDirectory => _dir;
+
     /// <summary>备份文件路径（写入时自动生成）。</summary>
     public string BackupPath => _file + ".bak";
 
