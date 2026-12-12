@@ -36,7 +36,9 @@ internal static class AppHost
 
         var app = new Application
         {
-            ShutdownMode = ShutdownMode.OnMainWindowClose,
+            // 托盘是唯一退出入口：关闭 Dock 窗口不等于退出程序，
+            // 必须由托盘菜单显式 Shutdown（窗口关闭后托盘仍可把它叫回来）。
+            ShutdownMode = ShutdownMode.OnExplicitShutdown,
         };
 
         app.DispatcherUnhandledException += (_, e) =>
@@ -45,6 +47,22 @@ internal static class AppHost
         };
 
         var window = new DockWindow();
+
+        // 托盘只在正常运行时创建；--screenshot / --once 是验证脚本用的短命模式。
+        TrayIcon? tray = null;
+        if (!screenshotMode && !onceMode)
+        {
+            try
+            {
+                tray = new TrayIcon(window, window.Icons);
+            }
+            catch (Exception ex)
+            {
+                // 托盘建不起来不影响 Dock 显示，但要留下记录（此时只能靠任务管理器退出）。
+                Console.Error.WriteLine("tray: FAILED " + ex.GetType().Name + ": " + ex.Message);
+                LogService.Error("创建托盘图标失败，将无法从托盘退出", ex);
+            }
+        }
 
         if (onceMode && !screenshotMode)
         {
@@ -78,6 +96,7 @@ internal static class AppHost
         }
 
         app.Run(window);
+        tray?.Dispose();
         return 0;
     }
 

@@ -115,6 +115,12 @@ public class DockWindow : Window
         PositionAtBottom();
     }
 
+    /// <summary>桌面图标控制器（Dock 开关与托盘菜单共用同一个实例）。</summary>
+    public IconVisibilityController Icons => _icons;
+
+    /// <summary>托盘改了图标状态后，刷新 Dock 上的开关按钮。</summary>
+    public void RefreshIconToggle() => Render();
+
     /// <summary>「隐藏 / 显示桌面图标」开关（Dock 最左侧固定按钮）。</summary>
     private FrameworkElement CreateIconToggle()
     {

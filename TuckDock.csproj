@@ -34,8 +34,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Provides .NET Framework 4.8 reference assemblies without installing the
-         Developer Pack, so the build works on machines that only have the runtime. -->
+    <!-- 托盘图标：WPF 没有原生托盘控件，用 WinForms 的 NotifyIcon。
+         只引用程序集（不开 UseWindowsForms），避免与 WPF 的类型（Application/MessageBox 等）冲突。 -->
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 提供 net48 参考程序集，无需安装 Developer Pack。 -->
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
 
