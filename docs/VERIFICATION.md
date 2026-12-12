@@ -62,6 +62,39 @@ powershell -ExecutionPolicy Bypass -File .\verify.ps1
 - 该位置不可写时回退到：`<程序目录>\data\logs\tuckdock.log`
 - 单文件超过 2MB 自动轮转为 `.1`
 
+## 桌面图标隐藏 / 恢复（c3）
+
+实现：
+
+- `src/Services/DesktopIconService.cs`：定位 `Progman → SHELLDLL_DefView → SysListView32`（找不到时回退遍历 `WorkerW`），用 `SetWindowPos` + `ShowWindow` 控制可见性。**不注入 explorer、不改注册表、不结束 explorer。**
+- `src/Services/IconVisibilityController.cs`：期望状态管理 + `icons-hidden.flag` 崩溃恢复标记。
+- `src/Views/DockWindow.cs`：Dock 最左侧「👁 / 🙈」开关；每 2 秒校正一次（覆盖 explorer 重启、或用户右键「显示桌面图标」后再次隐藏）。
+- 退出即恢复；崩溃/被强杀时下次启动检测残留标记并恢复。
+- 命令行（供验证脚本与排查）：`--icons state|hide|show`，`hide` 必须带 `--hold <秒>`。
+
+单元测试：**16/16 通过**（新增 2 项：控制器默认可见、无标记时兜底不动作）。
+
+### 一个必须记录的环境事实
+
+在 AI 会话（受本地沙箱限制）里启动的 TuckDock 会被降为 **Low 完整性**，
+而 explorer 是 **Medium**；Windows 的 UIPI 会**静默忽略** Low 进程对 Medium 窗口的
+`ShowWindow` / `SetWindowPos`（表现为「调用成功但图标没变」）。
+
+实测证据：
+
+| 进程 | 完整性 | 隐藏是否生效 |
+|---|---|---|
+| AI 会话里启动的 TuckDock | Low | ❌（style 位不变） |
+| AI 会话自身的 pwsh 内联调用 | Medium | ✅（立即生效） |
+
+因此 c3 的真实验收必须**在桌面上双击运行 `verify-icons.ps1`**（Medium 完整性）：
+
+```powershell
+# 资源管理器里双击，或在普通 PowerShell 窗口运行
+powershell -ExecutionPolicy Bypass -File .\verify-icons.ps1
+# 产物：docs\desktop-hidden.png（无图标）、docs\desktop-restored.png（图标恢复）
+```
+
 ## 毛玻璃验证（c2）
 
 在真机上对比 11 种窗口配置，结论：`AllowsTransparency=true` + `DwmEnableBlurBehindWindow`（模糊区域用 `CreateRoundRectRgn` 裁圆角）可用；
