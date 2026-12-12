@@ -55,6 +55,12 @@ Windows 10/11 桌面底部常驻一条 macOS 风格的 Dock，把常用应用、
 | **c2** | 毛玻璃验证（probe）：11 变体实测，定下 `DwmEnableBlurBehindWindow` + 圆角区域方案；报告 `docs/GLASS.md`，证据 `docs/glass/` |
 | **c3** | 桌面图标隐藏/恢复：`DesktopIconService` + `IconVisibilityController` + Dock「眼睛」开关；退出恢复、崩溃兜底、explorer 重启自动校正；单测 16/16。真实截图验收需在桌面双击 `verify-icons.ps1`（AI 沙箱子进程为 Low 完整性，无法操作 explorer） |
 | **c4** | 托盘与退出入口：`TrayIcon`（程序内绘制图标）+ 右键菜单（显示/隐藏 Dock、隐藏/显示桌面图标、退出）；`ShutdownMode` 改为 OnExplicitShutdown；退出先恢复图标再 `Shutdown` |
+| **c5** | Dock 自动隐藏：全局光标轮询，触底滑出、离开 700ms 收起，4px 提示条 + 鼠标穿透 |
+| **c6** | 图标 256px + 缓存；`DockPanel` 相邻挤压；`WS_EX_NOACTIVATE` 不抢焦点 |
+| **c7** | 手机式嵌套文件夹：任意层嵌套、展开网格、拖入归类、移出到 Dock；配置格式向后兼容 |
+| **c8** | 桌面 Office 搜索：docx/xlsx/pptx，输入即过滤，双击打开 |
+| **c9** | 设置窗口四页 + 开机自启开关（默认关闭）+ 自动隐藏开关 + 语言切换（部分 key 化） |
+| **c10** | 打包：`publish.ps1`（免安装 + zip，已验证）；`installer.iss` 就绪，**Inno Setup 未安装，安装包未编译** |
 | 额外 | 一次完整代码审查，修复 8 个问题（控制台误伤、互斥体权限、居中、临时文件、去重、删除确认等） |
 
 **测试状态**：**14/14 通过**｜CI 绿｜最新提交用 `git log -1` 查看（本文档不写死 hash，避免每次提交后过期）
