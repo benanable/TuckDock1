@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    c2 毛玻璃验证程序（独立于主程序，不参与 TuckDock 构建）。
+    目的：实测 DWM 模糊（Acrylic / BlurBehind / Win11 SystemBackdrop）
+    能否与 WPF 的 AllowsTransparency 共存。
+
+    控制台子系统（Exe）而非 GUI 子系统：这台机器上 WinExe 无法启动，
+    主程序 TuckDock 也因此使用 Exe + 隐藏控制台。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>GlassProbe</AssemblyName>
+    <RootNamespace>GlassProbe</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <OutputPath>bin\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 提供 net48 参考程序集，无需安装 Developer Pack。 -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 截屏用 Graphics.CopyFromScreen（System.Drawing）。 -->
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+</Project>

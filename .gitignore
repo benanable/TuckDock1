@@ -23,5 +23,8 @@ probe/*.pdb
 probe/*.log
 probe/*.png
 
+# ---------- c2 毛玻璃验证的运行产物（归档副本在 docs/glass/） ----------
+probe/glass/out/
+
 # ---------- archived legacy ----------
 .archive/
