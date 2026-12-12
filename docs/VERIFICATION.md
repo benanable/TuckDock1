@@ -62,6 +62,32 @@ powershell -ExecutionPolicy Bypass -File .\verify.ps1
 - 该位置不可写时回退到：`<程序目录>\data\logs\tuckdock.log`
 - 单文件超过 2MB 自动轮转为 `.1`
 
+## 托盘与退出入口（c4）
+
+实现：`src/Views/TrayIcon.cs`
+
+- 托盘图标由程序**内部绘制**（深色圆角面板 + 四个亮点），不依赖外部 `.ico`，发布时无需附带资源。
+- 右键菜单 4 项：显示/隐藏 Dock、隐藏/显示桌面图标、分隔线、退出 TuckDock。
+- 双击托盘图标 = 显示/隐藏 Dock。
+- `ShutdownMode` 改为 `OnExplicitShutdown`：关闭 Dock 窗口不退出程序，托盘可把它叫回来；只有「退出」真正结束进程。
+- 退出路径：先 `RestoreOnExit()` 恢复桌面图标 → 关闭 Dock 窗口 → `Application.Shutdown()`。
+- 「设置」菜单项留到 c9（设置窗口那时才存在，不放灰项占位）。
+
+验证记录：
+
+```
+BUILD OK: bin\TuckDock.exe (34816 bytes)
+PASSED: 16  FAILED: 0
+SHOT SAVED: docs\dock-window.png (11101 bytes)
+启动后 stderr: tray: created, item count=4     ← 托盘创建成功
+进程正常常驻；结束后无残留进程
+```
+
+受限环境说明：日志目录（`%APPDATA%` 与程序目录）在 Low 完整性沙箱内均不可写，
+因此托盘状态改用 stderr 输出验证；真实环境下日志会正常落到 `%APPDATA%\TuckDock\logs`。
+
+托盘菜单截图需要人工确认（托盘位于任务栏通知区，程序无法自渲染）。
+
 ## 桌面图标隐藏 / 恢复（c3）
 
 实现：

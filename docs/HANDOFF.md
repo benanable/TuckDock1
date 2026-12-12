@@ -54,6 +54,7 @@ Windows 10/11 桌面底部常驻一条 macOS 风格的 Dock，把常用应用、
 | **c1** | 配置安全与基础加固（P0 全部修复）+ 迁移到 .NET SDK 构建 |
 | **c2** | 毛玻璃验证（probe）：11 变体实测，定下 `DwmEnableBlurBehindWindow` + 圆角区域方案；报告 `docs/GLASS.md`，证据 `docs/glass/` |
 | **c3** | 桌面图标隐藏/恢复：`DesktopIconService` + `IconVisibilityController` + Dock「眼睛」开关；退出恢复、崩溃兜底、explorer 重启自动校正；单测 16/16。真实截图验收需在桌面双击 `verify-icons.ps1`（AI 沙箱子进程为 Low 完整性，无法操作 explorer） |
+| **c4** | 托盘与退出入口：`TrayIcon`（程序内绘制图标）+ 右键菜单（显示/隐藏 Dock、隐藏/显示桌面图标、退出）；`ShutdownMode` 改为 OnExplicitShutdown；退出先恢复图标再 `Shutdown` |
 | 额外 | 一次完整代码审查，修复 8 个问题（控制台误伤、互斥体权限、居中、临时文件、去重、删除确认等） |
 
 **测试状态**：**14/14 通过**｜CI 绿｜最新提交用 `git log -1` 查看（本文档不写死 hash，避免每次提交后过期）
@@ -62,7 +63,6 @@ Windows 10/11 桌面底部常驻一条 macOS 风格的 Dock，把常用应用、
 
 | 块 | 内容 | 要点 |
 |---|---|---|
-| **c4** | 托盘与退出入口 | 托盘菜单：显示/隐藏 Dock、设置、退出 |
 | **c5** | Dock 自动隐藏 | 触底滑出、移开延时收回；收起时不拦截鼠标点击 |
 | **c6** | 布局动画与图标质量 | 相邻挤压（自定义 Panel）、图标 256px、图标缓存、增删后居中、`WS_EX_NOACTIVATE` 不抢焦点 |
 | **c7** | 手机式嵌套文件夹 | 拖入归类、缩略预览、点击展开网格、**至少两层嵌套**、可拖出 |
