@@ -70,7 +70,15 @@ internal static class AppHost
         {
             try
             {
-                tray = new TrayIcon(window, window.Icons);
+                // 设置变更（语言/自动隐藏/自启）后刷新 Dock 与托盘菜单，让改动立即生效。
+                Action settingsChanged = () =>
+                {
+                    window.RenderDock();
+                    tray?.RebuildMenu();
+                };
+
+                tray = new TrayIcon(window, window.Icons, settingsChanged);
+                window.SettingsChanged = settingsChanged;
             }
             catch (Exception ex)
             {

@@ -19,27 +19,49 @@ public class TrayIcon : IDisposable
     private readonly WinForms.NotifyIcon _notifyIcon;
     private readonly DockWindow _dock;
     private readonly IconVisibilityController _icons;
+    private readonly Action _onSettingsChanged;
     private bool _disposed;
 
-    public TrayIcon(DockWindow dock, IconVisibilityController icons)
+    public TrayIcon(DockWindow dock, IconVisibilityController icons, Action onSettingsChanged)
     {
         _dock = dock;
         _icons = icons;
+        _onSettingsChanged = onSettingsChanged;
+
+        _notifyIcon = new WinForms.NotifyIcon
+        {
+            Icon = CreateIcon(),
+            Text = "TuckDock", // 托盘提示文字上限 63 字符
+            Visible = true,
+        };
+
+        RebuildMenu();
+        _notifyIcon.DoubleClick += OnToggleDock;
+
+        // 同时打到 stderr：受限环境下日志目录不可写时，验证脚本仍能确认托盘创建成功。
+        Console.Error.WriteLine("tray: created, item count=" + (_notifyIcon.ContextMenuStrip?.Items.Count ?? 0));
+        LogService.Info("托盘图标已创建");
+    }
+
+    /// <summary>语言切换后重建菜单，让文案立即生效。</summary>
+    public void RebuildMenu()
+    {
+        var old = _notifyIcon.ContextMenuStrip;
 
         var menu = new WinForms.ContextMenuStrip();
         menu.Items.Add(Strings.T("tray.showHide"), null, OnToggleDock);
 
         var autoHideItem = new WinForms.ToolStripMenuItem(Strings.T("tray.autohide"))
         {
-            Checked = dock.AutoHide.Enabled,
+            Checked = _dock.AutoHide.Enabled,
             CheckOnClick = true,
         };
         autoHideItem.CheckedChanged += (_, _) =>
         {
-            dock.AutoHide.Enabled = autoHideItem.Checked;
+            _dock.AutoHide.Enabled = autoHideItem.Checked;
             if (!autoHideItem.Checked)
             {
-                dock.AutoHide.Expand();
+                _dock.AutoHide.Expand();
             }
             LogService.Info("托盘：自动隐藏 " + (autoHideItem.Checked ? "开启" : "关闭"));
         };
@@ -50,30 +72,19 @@ public class TrayIcon : IDisposable
 
         menu.Items.Add(Strings.T("tray.settings"), null, (_, _) =>
         {
-            if (dock.Settings is null)
+            if (_dock.Settings is null)
             {
                 return;
             }
 
-            new SettingsWindow(dock.Settings, dock, () => { }).ShowDialog();
+            new SettingsWindow(_dock.Settings, _dock, _onSettingsChanged).ShowDialog();
         });
 
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add(Strings.T("tray.exit"), null, OnExit);
 
-        _notifyIcon = new WinForms.NotifyIcon
-        {
-            Icon = CreateIcon(),
-            Text = "TuckDock", // 托盘提示文字上限 63 字符
-            Visible = true,
-            ContextMenuStrip = menu,
-        };
-
-        _notifyIcon.DoubleClick += OnToggleDock;
-
-        // 同时打到 stderr：受限环境下日志目录不可写时，验证脚本仍能确认托盘创建成功。
-        Console.Error.WriteLine("tray: created, item count=" + menu.Items.Count);
-        LogService.Info("托盘图标已创建");
+        _notifyIcon.ContextMenuStrip = menu;
+        old?.Dispose();
     }
 
     private void OnToggleDock(object? sender, EventArgs e)

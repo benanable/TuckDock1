@@ -33,6 +33,14 @@ public static class Strings
         ["tray.exit"] = ("退出 TuckDock", "Exit TuckDock"),
         ["search.title"] = ("搜索桌面 Office 文件", "Search desktop Office files"),
         ["search.empty"] = ("没有匹配的 Office 文件（只搜索桌面及子目录）", "No matching Office files (desktop and subfolders only)"),
+        ["dock.icons.hide"] = ("隐藏桌面图标", "Hide desktop icons"),
+        ["dock.icons.show"] = ("显示桌面图标", "Show desktop icons"),
+        ["dock.search"] = ("搜索桌面 Office 文件", "Search desktop Office files"),
+        ["dock.remove.confirm"] = ("确定从 Dock 移除「{0}」吗？", "Remove \"{0}\" from the dock?"),
+        ["dock.group.tip"] = ("{0}（{1} 项，可把文件拖进来归类）", "{0} ({1} items, drop files here to group)"),
+        ["dock.group.empty"] = ("{0}（空文件夹）", "{0} (empty group)"),
+        ["folder.moveout.confirm"] = ("把「{0}」移出到 Dock？", "Move \"{0}\" out to the dock?"),
+        ["group.default"] = ("文件夹", "Group"),
     };
 
     public static string T(string key)

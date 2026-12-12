@@ -159,7 +159,7 @@ public class DockWindow : Window
             CornerRadius = new CornerRadius(14),
             Background = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)),
             Cursor = Cursors.Hand,
-            ToolTip = "搜索桌面 Office 文件",
+            ToolTip = Strings.T("dock.search"),
             Child = new Viewbox
             {
                 Stretch = Stretch.Uniform,
@@ -205,6 +205,9 @@ public class DockWindow : Window
     /// <summary>托盘改了图标状态后，刷新 Dock 上的开关按钮。</summary>
     public void RefreshIconToggle() => Render();
 
+    /// <summary>语言切换后刷新整个 Dock 文案。</summary>
+    public void RenderDock() => Render();
+
     /// <summary>「隐藏 / 显示桌面图标」开关（Dock 最左侧固定按钮）。</summary>
     private FrameworkElement CreateIconToggle()
     {
@@ -215,7 +218,7 @@ public class DockWindow : Window
             CornerRadius = new CornerRadius(14),
             Background = new SolidColorBrush(Color.FromArgb((byte)(hidden ? 60 : 26), 255, 255, 255)),
             Cursor = Cursors.Hand,
-            ToolTip = hidden ? "显示桌面图标" : "隐藏桌面图标",
+            ToolTip = hidden ? Strings.T("dock.icons.show") : Strings.T("dock.icons.hide"),
             Tag = IconToggleTag,
             Child = new Viewbox
             {
@@ -331,7 +334,9 @@ public class DockWindow : Window
 
         if (item.IsGroup)
         {
-            tile.ToolTip = $"{item.Name}（{item.Children!.Count} 项，可把文件拖进来归类）";
+            tile.ToolTip = item.Children!.Count > 0
+                ? string.Format(Strings.T("dock.group.tip"), item.Name, item.Children.Count)
+                : string.Format(Strings.T("dock.group.empty"), item.Name);
             tile.AllowDrop = true;
             tile.DragOver += (_, e) =>
             {
@@ -425,7 +430,7 @@ public class DockWindow : Window
 
         MessageBoxResult choice = MessageBox.Show(
             this,
-            $"确定从 Dock 移除「{item.Name}」吗？",
+            string.Format(Strings.T("dock.remove.confirm"), item.Name),
             "TuckDock",
             MessageBoxButton.OKCancel,
             MessageBoxImage.Question,

@@ -164,7 +164,7 @@ public class FolderWindow : Window
 
             MessageBoxResult choice = MessageBox.Show(
                 this,
-                $"把「{item.Name}」移出到 Dock？",
+                string.Format(Strings.T("folder.moveout.confirm"), item.Name),
                 "TuckDock",
                 MessageBoxButton.OKCancel,
                 MessageBoxImage.Question,

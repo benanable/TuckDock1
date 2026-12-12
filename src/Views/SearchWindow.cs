@@ -123,7 +123,7 @@ public class SearchWindow : Window
         }
 
         _status.Text = shown == 0
-            ? "没有匹配的 Office 文件（只搜索桌面及子目录）"
+            ? Strings.T("search.empty")
             : $"共 {shown} 个结果，双击打开";
     }
 
