@@ -196,6 +196,12 @@ public class DockWindow : Window
     /// <summary>自动隐藏控制器（托盘菜单可开关）。</summary>
     public AutoHideController AutoHide => _autoHide;
 
+    /// <summary>应用设置（由 AppHost 加载后注入，供设置窗口读写）。</summary>
+    public AppSettings? Settings { get; set; }
+
+    /// <summary>设置变更后的回调（托盘重建菜单等）。</summary>
+    public Action? SettingsChanged { get; set; }
+
     /// <summary>托盘改了图标状态后，刷新 Dock 上的开关按钮。</summary>
     public void RefreshIconToggle() => Render();
 

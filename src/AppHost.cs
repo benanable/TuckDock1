@@ -29,6 +29,11 @@ internal static class AppHost
         string dataDir = new DockConfigService().DataDirectory;
         IconVisibilityController.RecoverStaleState(dataDir);
 
+        // 用户设置（c9）：语言、自动隐藏、开机自启开关状态。
+        var settings = new AppSettings(dataDir);
+        settings.Load();
+        Strings.Language = settings.Language;
+
         // 参数与位置无关：--screenshot <路径> 取截图模式，--once 取自退出模式。
         string? screenshotPath = GetOptionValue(args, "--screenshot");
         bool screenshotMode = screenshotPath is not null;
@@ -47,6 +52,11 @@ internal static class AppHost
         };
 
         var window = new DockWindow();
+        window.Settings = settings;
+        if (!settings.AutoHide)
+        {
+            window.AutoHide.Enabled = false;
+        }
 
         // 截图/自退出模式：关掉自动隐藏，否则截图会拍到收起过程中的窗口。
         if (screenshotMode || onceMode)

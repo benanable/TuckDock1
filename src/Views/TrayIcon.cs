@@ -27,9 +27,9 @@ public class TrayIcon : IDisposable
         _icons = icons;
 
         var menu = new WinForms.ContextMenuStrip();
-        menu.Items.Add("显示 / 隐藏 Dock", null, OnToggleDock);
+        menu.Items.Add(Strings.T("tray.showHide"), null, OnToggleDock);
 
-        var autoHideItem = new WinForms.ToolStripMenuItem("自动隐藏 Dock")
+        var autoHideItem = new WinForms.ToolStripMenuItem(Strings.T("tray.autohide"))
         {
             Checked = dock.AutoHide.Enabled,
             CheckOnClick = true,
@@ -45,9 +45,21 @@ public class TrayIcon : IDisposable
         };
         menu.Items.Add(autoHideItem);
 
-        menu.Items.Add("隐藏 / 显示桌面图标", null, OnToggleIcons);
+        menu.Items.Add(Strings.T("tray.icons"), null, OnToggleIcons);
         menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("退出 TuckDock", null, OnExit);
+
+        menu.Items.Add(Strings.T("tray.settings"), null, (_, _) =>
+        {
+            if (dock.Settings is null)
+            {
+                return;
+            }
+
+            new SettingsWindow(dock.Settings, dock, () => { }).ShowDialog();
+        });
+
+        menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add(Strings.T("tray.exit"), null, OnExit);
 
         _notifyIcon = new WinForms.NotifyIcon
         {
