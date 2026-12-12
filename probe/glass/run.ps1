@@ -1,4 +1,4 @@
-# GlassProbe 一键复现脚本：编译 → 运行 → 输出路径
+﻿# GlassProbe 一键复现脚本：编译 → 运行 → 输出路径
 # 产物：probe\glass\out\report.txt 与 out\shots\*.png
 # 注意：运行时会短暂全屏置顶一块自绘背景画布（约 20 秒），截屏区域只在画布内部，不含桌面内容。
 $ErrorActionPreference = 'Stop'
