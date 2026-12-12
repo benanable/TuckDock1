@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using TuckDock.Models;
 using TuckDock.Services;
 
@@ -32,6 +33,8 @@ internal static class TestRunner
         Run("P0-5 DockConfig_Save_LeavesNoTempFile", SaveLeavesNoTempFile);
         Run("IconController_DesiredVisible_DefaultsTrue", IconControllerDefaultsVisible);
         Run("IconController_RecoverStale_WithoutFlag_NoOp", RecoverStaleWithoutFlagIsNoOp);
+        Run("c7 DockConfig_NestedGroups_Parse", NestedGroupsParse);
+        Run("c7 DockConfig_NestedGroups_RoundTrip", NestedGroupsRoundTrip);
 
         Console.WriteLine();
         Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
@@ -58,6 +61,84 @@ internal static class TestRunner
         if (!condition)
         {
             throw new Exception(message);
+        }
+    }
+
+    /// <summary>嵌套文件夹组：缩进 + [g] 前缀应解析成两层结构。</summary>
+    private static void NestedGroupsParse()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            var service = new DockConfigService(dir);
+            File.WriteAllLines(
+                service.FilePath,
+                new[]
+                {
+                    "资源管理器\texplorer.exe",
+                    "[g] 办公",
+                    "    记事本\tnotepad.exe",
+                    "    [g] 子组",
+                    "        计算器\tcalc.exe",
+                },
+                Encoding.UTF8);
+
+            List<DockItem> items = service.Load();
+
+            Assert(items.Count == 2, "顶层应有 2 项，实际 " + items.Count);
+            Assert(!items[0].IsGroup, "第一项应是普通条目");
+            Assert(items[1].IsGroup, "第二项应是文件夹组");
+            Assert(items[1].Children!.Count == 2, "组内应有 2 项，实际 " + items[1].Children!.Count);
+            Assert(items[1].Children![1].IsGroup, "组内第二项应是子组");
+            Assert(items[1].Children![1].Children!.Count == 1, "子组内应有 1 项");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    /// <summary>嵌套结构保存后再读回，层级与条目必须完全一致。</summary>
+    private static void NestedGroupsRoundTrip()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            var service = new DockConfigService(dir);
+
+            var root = new List<DockItem>
+            {
+                new() { Name = "浏览器", Path = "msedge.exe" },
+                new()
+                {
+                    Name = "工作",
+                    Children = new List<DockItem>
+                    {
+                        new() { Name = "文档", Path = @"C:\docs" },
+                        new()
+                        {
+                            Name = "深层",
+                            Children = new List<DockItem>
+                            {
+                                new() { Name = "计算器", Path = "calc.exe" },
+                            },
+                        },
+                    },
+                },
+            };
+
+            service.Save(root);
+            List<DockItem> loaded = service.Load();
+
+            Assert(loaded.Count == 2, "顶层数量不对");
+            Assert(loaded[1].IsGroup, "第二项应仍是组");
+            Assert(loaded[1].Children!.Count == 2, "组内数量不对");
+            Assert(loaded[1].Children![1].IsGroup, "嵌套子组丢失");
+            Assert(loaded[1].Children![1].Children![0].Path == "calc.exe", "深层条目路径不一致");
+        }
+        finally
+        {
+            Cleanup(dir);
         }
     }
 

@@ -222,26 +222,53 @@ public class DockWindow : Window
         // 这样悬停放大时图标与文字会一起等比放大。
         var content = new Grid { Width = 58, Height = 58 };
 
-        ImageSource? icon = item.IsMissing ? null : IconService.GetIcon(item.Path);
-        if (icon is not null)
+        if (item.IsGroup)
         {
-            content.Children.Add(new Image
+            // 文件夹组：缩略图用第一个子项的图标，没有就用文件夹占位。
+            ImageSource? thumbnail = item.Children!.Count > 0 ? IconService.GetIcon(item.Children[0].Path) : null;
+            if (thumbnail is not null)
             {
-                Source = icon,
-                Stretch = Stretch.Uniform,
-                Margin = new Thickness(9),
-            });
+                content.Children.Add(new Image
+                {
+                    Source = thumbnail,
+                    Stretch = Stretch.Uniform,
+                    Margin = new Thickness(9),
+                });
+            }
+            else
+            {
+                content.Children.Add(new TextBlock
+                {
+                    Text = item.Icon ?? "📁",
+                    FontSize = 26,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+            }
         }
         else
         {
-            content.Children.Add(new TextBlock
+            ImageSource? icon = item.IsMissing ? null : IconService.GetIcon(item.Path);
+            if (icon is not null)
             {
-                // 提取不到真实图标时：文件夹用文件夹占位，其余用文件占位。
-                Text = item.Icon ?? (item.IsFolder ? "📁" : "📄"),
-                FontSize = 26,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            });
+                content.Children.Add(new Image
+                {
+                    Source = icon,
+                    Stretch = Stretch.Uniform,
+                    Margin = new Thickness(9),
+                });
+            }
+            else
+            {
+                content.Children.Add(new TextBlock
+                {
+                    // 提取不到真实图标时：文件夹用文件夹占位，其余用文件占位。
+                    Text = item.Icon ?? (item.IsFolder ? "📁" : "📄"),
+                    FontSize = 26,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+            }
         }
 
         var tile = new Border
@@ -256,9 +283,66 @@ public class DockWindow : Window
             Child = new Viewbox { Child = content, Stretch = Stretch.Uniform },
         };
 
+        if (item.IsGroup)
+        {
+            tile.ToolTip = $"{item.Name}（{item.Children!.Count} 项，可把文件拖进来归类）";
+            tile.AllowDrop = true;
+            tile.DragOver += (_, e) =>
+            {
+                e.Effects = DragDropEffects.Copy;
+                e.Handled = true;
+            };
+            tile.Drop += OnGroupDrop;
+        }
+
         tile.MouseLeftButtonUp += OnTileClick;
         tile.MouseRightButtonUp += OnTileRightClick;
         return tile;
+    }
+
+    /// <summary>把文件拖到文件夹组图标上 → 归类进该组。</summary>
+    private void OnGroupDrop(object sender, DragEventArgs e)
+    {
+        if (sender is not FrameworkElement tile || tile.Tag is not DockItem group || !group.IsGroup)
+        {
+            return;
+        }
+
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            return;
+        }
+
+        string[] paths = (string[])e.Data.GetData(DataFormats.FileDrop);
+        int added = 0;
+
+        foreach (string path in paths)
+        {
+            if (string.IsNullOrWhiteSpace(path) || group.Children!.ContainsPath(path))
+            {
+                continue;
+            }
+
+            string name = Path.GetFileNameWithoutExtension(path);
+            if (string.IsNullOrEmpty(name))
+            {
+                name = Path.GetFileName(path);
+            }
+
+            var child = new DockItem { Name = name, Path = path };
+            child.RefreshAvailability();
+            group.Children!.Add(child);
+            added++;
+        }
+
+        if (added > 0)
+        {
+            LogService.Info($"已把 {added} 个条目加入文件夹组「{group.Name}」");
+            Persist();
+            Render();
+        }
+
+        e.Handled = true;
     }
 
     private void OnTileClick(object sender, MouseButtonEventArgs e)
@@ -266,6 +350,17 @@ public class DockWindow : Window
         var tile = (FrameworkElement)sender;
         var item = (DockItem)tile.Tag;
         e.Handled = true;
+
+        // 文件夹组：展开网格（手机式文件夹）。
+        if (item.IsGroup)
+        {
+            new FolderWindow(item.Name, item.Children!, () =>
+            {
+                Persist();
+                Render();
+            }).Show();
+            return;
+        }
 
         if (item.IsMissing)
         {

@@ -136,12 +136,7 @@ public class DockConfigService
         Directory.CreateDirectory(_dir);
 
         var lines = new List<string>();
-        foreach (DockItem item in items)
-        {
-            string name = (item.Name ?? string.Empty).Replace("\t", " ");
-            string path = (item.Path ?? string.Empty).Replace("\t", " ");
-            lines.Add(name + "\t" + path);
-        }
+        Serialize(items, 0, lines);
 
         string temp = _file + ".tmp";
         try
@@ -201,14 +196,50 @@ public class DockConfigService
         }
     }
 
+    /// <summary>
+    /// 解析配置行。支持嵌套文件夹组：
+    /// <code>
+    /// 资源管理器	explorer.exe
+    /// [g] 办公
+    ///     记事本	notepad.exe
+    ///     [g] 子组
+    ///         计算器	calc.exe
+    /// </code>
+    /// 旧版无缩进、无 [g] 的文件按普通顶层条目解析，向后兼容。
+    /// </summary>
     private static List<DockItem> ParseFile(string[] lines)
     {
-        var items = new List<DockItem>();
+        var roots = new List<DockItem>();
+        var groups = new Stack<(int Depth, DockItem Group)>();
 
-        foreach (string line in lines)
+        foreach (string raw in lines)
         {
-            if (string.IsNullOrWhiteSpace(line))
+            if (string.IsNullOrWhiteSpace(raw))
             {
+                continue;
+            }
+
+            int spaces = 0;
+            while (spaces < raw.Length && raw[spaces] == ' ')
+            {
+                spaces++;
+            }
+
+            int depth = spaces / 4;
+            string line = raw.Substring(spaces).TrimEnd();
+
+            if (line.StartsWith("[g]", StringComparison.Ordinal))
+            {
+                string name = line.Substring(3).Trim();
+                if (name.Length == 0)
+                {
+                    LogService.Warn("跳过没有名字的文件夹组行");
+                    continue;
+                }
+
+                var group = new DockItem { Name = name, Children = new List<DockItem>() };
+                Attach(roots, groups, depth, group);
+                groups.Push((depth, group));
                 continue;
             }
 
@@ -221,15 +252,48 @@ public class DockConfigService
 
             // 路径里可能含制表符替换后的内容，其余部分全部当路径。
             string path = string.Join("\t", parts, 1, parts.Length - 1);
-
-            items.Add(new DockItem
-            {
-                Name = parts[0],
-                Path = path,
-            });
+            var item = new DockItem { Name = parts[0], Path = path };
+            Attach(roots, groups, depth, item);
         }
 
-        return items;
+        return roots;
+    }
+
+    private static void Attach(List<DockItem> roots, Stack<(int Depth, DockItem Group)> groups, int depth, DockItem item)
+    {
+        while (groups.Count > 0 && groups.Peek().Depth >= depth)
+        {
+            groups.Pop();
+        }
+
+        if (groups.Count == 0)
+        {
+            roots.Add(item);
+        }
+        else
+        {
+            groups.Peek().Group.Children!.Add(item);
+        }
+    }
+
+    private static void Serialize(IEnumerable<DockItem> items, int depth, List<string> lines)
+    {
+        string indent = new string(' ', depth * 4);
+
+        foreach (DockItem item in items)
+        {
+            if (item.IsGroup)
+            {
+                string groupName = (item.Name ?? string.Empty).Replace("\t", " ");
+                lines.Add(indent + "[g] " + groupName);
+                Serialize(item.Children!, depth + 1, lines);
+                continue;
+            }
+
+            string name = (item.Name ?? string.Empty).Replace("\t", " ");
+            string path = (item.Path ?? string.Empty).Replace("\t", " ");
+            lines.Add(indent + name + "\t" + path);
+        }
     }
 
     private static List<DockItem> CreateDefaults()
