@@ -29,6 +29,7 @@ public class DockWindow : Window
     private readonly List<DockItem> _items;
     private readonly IconVisibilityController _icons;
     private readonly DispatcherTimer _iconSyncTimer;
+    private readonly AutoHideController _autoHide;
 
     public DockWindow()
     {
@@ -50,6 +51,9 @@ public class DockWindow : Window
         _iconSyncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _iconSyncTimer.Tick += (_, _) => _icons.SyncToDesired();
         _iconSyncTimer.Start();
+
+        // 自动隐藏：鼠标触底滑出、离开后收回，收起时鼠标穿透。
+        _autoHide = new AutoHideController(this);
 
         var border = new Border
         {
@@ -80,6 +84,7 @@ public class DockWindow : Window
         Closed += (_, _) =>
         {
             // Dock 退出后不能再替用户维持隐藏状态，必须恢复。
+            _autoHide.Dispose();
             _iconSyncTimer.Stop();
             _icons.RestoreOnExit();
             LogService.Info("Dock 窗口已关闭");
@@ -117,6 +122,9 @@ public class DockWindow : Window
 
     /// <summary>桌面图标控制器（Dock 开关与托盘菜单共用同一个实例）。</summary>
     public IconVisibilityController Icons => _icons;
+
+    /// <summary>自动隐藏控制器（托盘菜单可开关）。</summary>
+    public AutoHideController AutoHide => _autoHide;
 
     /// <summary>托盘改了图标状态后，刷新 Dock 上的开关按钮。</summary>
     public void RefreshIconToggle() => Render();

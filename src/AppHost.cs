@@ -48,6 +48,12 @@ internal static class AppHost
 
         var window = new DockWindow();
 
+        // 截图/自退出模式：关掉自动隐藏，否则截图会拍到收起过程中的窗口。
+        if (screenshotMode || onceMode)
+        {
+            window.AutoHide.Enabled = false;
+        }
+
         // 托盘只在正常运行时创建；--screenshot / --once 是验证脚本用的短命模式。
         TrayIcon? tray = null;
         if (!screenshotMode && !onceMode)

@@ -28,6 +28,23 @@ public class TrayIcon : IDisposable
 
         var menu = new WinForms.ContextMenuStrip();
         menu.Items.Add("显示 / 隐藏 Dock", null, OnToggleDock);
+
+        var autoHideItem = new WinForms.ToolStripMenuItem("自动隐藏 Dock")
+        {
+            Checked = dock.AutoHide.Enabled,
+            CheckOnClick = true,
+        };
+        autoHideItem.CheckedChanged += (_, _) =>
+        {
+            dock.AutoHide.Enabled = autoHideItem.Checked;
+            if (!autoHideItem.Checked)
+            {
+                dock.AutoHide.Expand();
+            }
+            LogService.Info("托盘：自动隐藏 " + (autoHideItem.Checked ? "开启" : "关闭"));
+        };
+        menu.Items.Add(autoHideItem);
+
         menu.Items.Add("隐藏 / 显示桌面图标", null, OnToggleIcons);
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add("退出 TuckDock", null, OnExit);
