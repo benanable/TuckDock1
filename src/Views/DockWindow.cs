@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -24,7 +25,7 @@ public class DockWindow : Window
     /// <summary>「隐藏/显示桌面图标」按钮的 Tag 标记。</summary>
     private const string IconToggleTag = "__icon-toggle__";
 
-    private readonly StackPanel _panel;
+    private readonly DockPanel _panel;
     private readonly DockConfigService _config;
     private readonly List<DockItem> _items;
     private readonly IconVisibilityController _icons;
@@ -70,13 +71,20 @@ public class DockWindow : Window
             },
         };
 
-        _panel = new StackPanel
+        // 自定义布局：悬停放大时相邻图标被推开（挤压），而不是只把图形画大。
+        _panel = new DockPanel
         {
-            Orientation = Orientation.Horizontal,
+            Background = Brushes.Transparent,
             Margin = new Thickness(16, 12, 16, 12),
         };
+        _panel.MouseMove += (_, e) => _panel.SetPointer(e.GetPosition(_panel).X);
+        _panel.MouseLeave += (_, _) => _panel.ClearPointer();
+
         border.Child = _panel;
         Content = border;
+
+        // 点击 Dock 不抢焦点：不加这两个样式，点图标会让前台窗口失去键盘焦点。
+        SourceInitialized += OnSourceInitialized;
 
         Loaded += OnLoaded;
         Drop += OnDrop;
@@ -96,6 +104,28 @@ public class DockWindow : Window
         Render();
         LogService.Info($"Dock 已显示，共 {_items.Count} 个条目");
     }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        int exStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
+        SetWindowLong(hwnd, GWL_EXSTYLE, exStyle | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+    }
+
+    private const int GWL_EXSTYLE = -20;
+    private const int WS_EX_TOOLWINDOW = 0x00000080;
+    private const int WS_EX_NOACTIVATE = 0x08000000;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
     /// <summary>把窗口放到工作区底部居中；内容变化后必须重新调用。</summary>
     private void PositionAtBottom()
@@ -136,22 +166,30 @@ public class DockWindow : Window
 
         var tile = new Border
         {
-            Width = 58,
-            Height = 58,
             CornerRadius = new CornerRadius(14),
             Background = new SolidColorBrush(Color.FromArgb((byte)(hidden ? 60 : 26), 255, 255, 255)),
-            Margin = new Thickness(5, 0, 5, 0),
             Cursor = Cursors.Hand,
             ToolTip = hidden ? "显示桌面图标" : "隐藏桌面图标",
             Tag = IconToggleTag,
-        };
-
-        tile.Child = new TextBlock
-        {
-            Text = hidden ? "🙈" : "👁",
-            FontSize = 26,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            Child = new Viewbox
+            {
+                Stretch = Stretch.Uniform,
+                Child = new Grid
+                {
+                    Width = 58,
+                    Height = 58,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = hidden ? "🙈" : "👁",
+                            FontSize = 26,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                        },
+                    },
+                },
+            },
         };
 
         tile.MouseLeftButtonUp += OnIconToggleClick;
@@ -180,49 +218,46 @@ public class DockWindow : Window
 
     private FrameworkElement CreateTile(DockItem item)
     {
-        var tile = new Border
-        {
-            Width = 58,
-            Height = 58,
-            CornerRadius = new CornerRadius(14),
-            Background = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)),
-            Margin = new Thickness(5, 0, 5, 0),
-            Cursor = Cursors.Hand,
-            ToolTip = item.IsMissing ? $"{item.Name}（目标不可用）" : item.Name,
-            Tag = item,
-            // 目标不可用时整格淡出，明确区分「不可点」。
-            Opacity = item.IsMissing ? 0.35 : 1.0,
-        };
+        // 内容按 58×58 设计，用 Viewbox 撑满 Panel 分配的尺寸，
+        // 这样悬停放大时图标与文字会一起等比放大。
+        var content = new Grid { Width = 58, Height = 58 };
 
         ImageSource? icon = item.IsMissing ? null : IconService.GetIcon(item.Path);
         if (icon is not null)
         {
-            tile.Child = new Image
+            content.Children.Add(new Image
             {
                 Source = icon,
-                Width = 32,
-                Height = 32,
                 Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
+                Margin = new Thickness(9),
+            });
         }
         else
         {
-            tile.Child = new TextBlock
+            content.Children.Add(new TextBlock
             {
                 // 提取不到真实图标时：文件夹用文件夹占位，其余用文件占位。
                 Text = item.Icon ?? (item.IsFolder ? "📁" : "📄"),
                 FontSize = 26,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-            };
+            });
         }
+
+        var tile = new Border
+        {
+            CornerRadius = new CornerRadius(14),
+            Background = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)),
+            Cursor = Cursors.Hand,
+            ToolTip = item.IsMissing ? $"{item.Name}（目标不可用）" : item.Name,
+            Tag = item,
+            // 目标不可用时整格淡出，明确区分「不可点」。
+            Opacity = item.IsMissing ? 0.35 : 1.0,
+            Child = new Viewbox { Child = content, Stretch = Stretch.Uniform },
+        };
 
         tile.MouseLeftButtonUp += OnTileClick;
         tile.MouseRightButtonUp += OnTileRightClick;
-        tile.MouseEnter += OnTileEnter;
-        tile.MouseLeave += OnTileLeave;
         return tile;
     }
 
