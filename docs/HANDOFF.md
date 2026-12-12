@@ -7,8 +7,9 @@
 
 ## 一、项目一句话
 
-Windows 10/11 桌面底部常驻一条 macOS 风格的 Dock，把常用应用、文件夹、Office 文件放进去。
-核心卖点：**一键隐藏桌面图标**（桌面只剩壁纸）+ 手机式文件夹（可嵌套）+ 桌面 Office 文件搜索。
+Windows 10/11 桌面底部一条 macOS 风格的 Dock（支持自动隐藏），把常用应用、文件夹、Office 文件放进去。
+核心卖点：**一键隐藏桌面图标**（桌面只剩壁纸）+ 手机式文件夹（可嵌套）+ 桌面 Office 文件搜索；
+c11 将加入**一键隐藏系统任务栏**与 Dock 显隐重做（待做）。
 
 **用户画像**：非专业程序员，要求严格验收（每步必须有证据），喜欢简洁中文汇报，讨厌啰嗦和擅自行动。
 
@@ -63,20 +64,16 @@ Windows 10/11 桌面底部常驻一条 macOS 风格的 Dock，把常用应用、
 | **c10** | 打包：`publish.ps1`（免安装 + zip，已验证）；`installer.iss` 已用 Inno Setup 7 编译出 `dist\TuckDock-0.1.0-setup.exe`（2.1MB）；安装/卸载流程需真实环境验证 |
 | 额外 | 一次完整代码审查，修复 8 个问题（控制台误伤、互斥体权限、居中、临时文件、去重、删除确认等） |
 
-**测试状态**：**14/14 通过**｜CI 绿｜最新提交用 `git log -1` 查看（本文档不写死 hash，避免每次提交后过期）
+**测试状态**：**21/21 通过**｜CI 绿｜最新提交用 `git log -1` 查看（本文档不写死 hash，避免每次提交后过期）
 
-### ⏭️ 待做（按顺序）
+### ⏭️ 待做
 
 | 块 | 内容 | 要点 |
 |---|---|---|
-| **c5** | Dock 自动隐藏 | 触底滑出、移开延时收回；收起时不拦截鼠标点击 |
-| **c6** | 布局动画与图标质量 | 相邻挤压（自定义 Panel）、图标 256px、图标缓存、增删后居中、`WS_EX_NOACTIVATE` 不抢焦点 |
-| **c7** | 手机式嵌套文件夹 | 拖入归类、缩略预览、点击展开网格、**至少两层嵌套**、可拖出 |
-| **c8** | 桌面 Office 搜索 | 只搜桌面（含子目录）的 .docx/.xlsx/.pptx，点击打开 |
-| **c9** | 设置窗口 + i18n | 四页（通用/外观/行为/关于）；zh-CN/en-US 切换即时生效 |
-| **c10** | 打包分发 | Inno Setup 安装包、tag v0.1.0、Release、README/CHANGELOG/版本口径一致 |
+| **c11** | 任务栏隐藏 + Dock 显隐重做（当前块） | Win32 切换任务栏可见性（不注入 explorer，与桌面图标共用三层保障）；Dock 贴物理底边、平时隐藏→触底弹出→60 秒无接触收回；图标逐个水滴入场；Dock 右键空白处入口（退出/任务栏/桌面图标/设置）。**方案待用户讨论定稿后开工** |
+| 正式发版 | c11 完成后 | 创建 GitHub Release、统一 CHANGELOG 版本段落与 tag v0.1.0 口径（tag 已指向 c10，Release 未建） |
 
-**c7 和 c8 是用户明确要求进 v0.1.0 的，不要推迟。**
+> c1–c10 均已完成（c3/c10 待真机验收）。c11 验收需真机取证：任务栏隐藏前后截图、60 秒空闲收回实测、强杀后重启兜底——AI 沙箱 Low 完整性无法操作 explorer。
 
 ---
 
@@ -117,31 +114,29 @@ Windows 10/11 桌面底部常驻一条 macOS 风格的 Dock，把常用应用、
 ```
 tuckdock/
 ├── TuckDock.csproj              # SDK 工程（net48 + WPF + C# 12）
-├── build.ps1                    # dotnet build → bin\TuckDock.exe
-├── verify.ps1                   # 运行 --screenshot 模式生成截图
+├── build.ps1 / verify.ps1       # 编译 / 自渲染截图验证
+├── publish.ps1 / installer.iss  # 免安装打包 / Inno Setup 安装包
 ├── src/
 │   ├── Program.cs               # 入口：隐藏控制台、单实例互斥、日志初始化
-│   ├── AppHost.cs               # WPF 应用启动、--screenshot / --once 参数
+│   ├── AppHost.cs               # WPF 启动、--screenshot / --once / --icons 参数
 │   ├── app.manifest             # DPI 感知（PerMonitorV2）
-│   ├── Models/DockItem.cs       # 条目模型 + ContainsPath/CountMissing 扩展
+│   ├── Models/DockItem.cs       # 条目模型 + 嵌套 Children + 失效标记
 │   ├── Services/
-│   │   ├── DockConfigService.cs # 配置读写（原子写 + .bak + 路径回退）
-│   │   ├── IconService.cs       # SHGetFileInfo 提取图标（当前 32px，c6 要提升）
-│   │   └── LogService.cs        # 滚动日志（2MB 轮转，双路径回退）
-│   └── Views/DockWindow.cs      # Dock 窗口（透明圆角、拖拽、右键菜单、动画）
-├── tests/
-│   ├── TuckDock.Tests.csproj    # 链接 src 源码编译，独立测试 exe
-│   ├── TestRunner.cs            # 14 个测试
-│   └── run-tests.ps1
-├── docs/
-│   ├── PLAN.md                  # 完整计划（10 个块 + 问题清单）
-│   ├── VERIFICATION.md          # 验证记录
-│   ├── GLASS.md                 # c2 毛玻璃验证报告（结论 + 集成参数）
-│   ├── glass/                   # c2 各变体截图与原始 report.txt
-│   └── dock-window.png          # 程序自渲染截图
-└── probe/                       # 技术验证程序（保留作记录，不参与构建）
-    ├── probe.cs                 # 早期 Dock 原型验证
-    └── glass/                   # c2 毛玻璃验证工程（独立 csproj，run.ps1 一键复现）
+│   │   ├── DockConfigService.cs # 配置读写（原子写 + .bak + 路径回退 + 嵌套解析）
+│   │   ├── IconService.cs       # 256px 图标提取 + 缓存
+│   │   ├── DesktopIconService.cs / IconVisibilityController.cs  # 桌面图标隐藏 + 三层保障
+│   │   ├── DesktopSearchService.cs  # 桌面 Office 搜索
+│   │   ├── AppSettings.cs / AutoStartService.cs  # 设置持久化 / 开机自启开关
+│   │   ├── Strings.cs           # i18n（zh-CN / en-US）
+│   │   └── ItemLauncher.cs / LogService.cs
+│   └── Views/
+│       ├── DockWindow.cs        # Dock 主窗口（透明圆角、拖拽、右键、动画）
+│       ├── DockPanel.cs         # 自定义布局（相邻挤压）
+│       ├── AutoHideController.cs# 自动隐藏（c5 时序，c11 将重做）
+│       └── FolderWindow.cs / SearchWindow.cs / SettingsWindow.cs / TrayIcon.cs
+├── tests/                       # 链接 src 编译的独立测试 exe（21 项）
+├── docs/                        # PLAN / HANDOFF / GLASS / VERIFICATION / 截图
+└── probe/                       # 技术验证（probe.cs 早期原型 + glass/ 毛玻璃工程）
 ```
 
 > **2026-12-12 清理记录**：旧 Electron 工程备份 `.archive/`（534MB / 3792 文件，从未进 git）、
@@ -156,16 +151,16 @@ tuckdock/
 
 ---
 
-## 七、已知遗留问题（留给 c6 或后续）
+## 七、已知遗留问题
 
-| 问题 | 位置 | 说明 |
+| 问题 | 位置 | 状态 |
 |---|---|---|
-| 图标只有 32px | `IconService.cs` | 高 DPI 模糊，应改 `SHGetImageList` 取 256px |
-| 网络路径图标提取阻塞 UI | `IconService.cs` | 同步调用 `SHGetFileInfo`，拖入 UNC 路径会卡 |
-| 每次增删全量重建控件 | `DockWindow.Render()` | 无缓存，项多会卡，动画被打断 |
-| 无相邻挤压 | `DockWindow` | 用 `StackPanel`，需自定义 `Panel.MeasureOverride` |
-| 点击 Dock 抢焦点 | `DockWindow` | 需加 `WS_EX_NOACTIVATE \| WS_EX_TOOLWINDOW` |
-| CHANGELOG 有 `[0.1.0]` 但仓库无 tag | `CHANGELOG.md` | c10 发版时统一 |
+| 网络路径图标提取阻塞 UI | `IconService.cs` | 未修：同步 `SHGetFileInfo`，拖入 UNC 路径会卡 |
+| 增删全量重建控件 | `DockWindow.Render()` | 未修：图标已缓存，但控件仍全量重建，项多会卡 |
+| 少量界面文案未 key 化 | `SearchWindow` / `DockWindow` / `FolderWindow` | 搜索标题/结果计数、「目标不可用」提示、图标切换错误框 |
+| 发版口径不一致 | `CHANGELOG.md` / tag | tag v0.1.0 指向 c10，但 CHANGELOG [0.1.0] 仅描述骨架、Release 未建；c11 完成后统一 |
+
+> 已修复（c6）：图标 32px→256px、相邻挤压（`DockPanel`）、点击抢焦点（`WS_EX_NOACTIVATE`）。
 
 ---
 
@@ -190,13 +185,16 @@ tuckdock/
 
 ## 十、下次开工的第一句话
 
-新窗口里，用户大概会说「继续」或「做 c3」。
+当前块是 **c11（任务栏隐藏 + Dock 显隐重做）**，但用户有几条意见要先讨论、定稿后再开工。
 
-此时应该：
-1. 先跑一次 `build.ps1` + `run-tests.ps1` 确认环境还正常
-2. 读 `docs/PLAN.md` 里 c3 的验收标准
-3. 按第五节的流程开工
+新窗口里用户大概会先讨论 c11 方案。此时应该：
+1. 先跑 `build.ps1` + `tests\run-tests.ps1` 确认环境正常（当前 21/21）
+2. 读 `docs/PLAN.md` §6 c11 的验收标准与 §8 待澄清点
+3. 听用户意见、讨论定稿，**不要急着写代码**
+4. 定稿后按第五节流程开工
 
-**c3 提示**：桌面图标隐藏 / 恢复（核心卖点）。用 Win32 方式切换，**不注入 explorer**；
-退出 / 崩溃必须自动恢复，explorer 重启后仍要正确。开工前先想清楚「进程被强杀时怎么兜底恢复」
-（例如启动时写入待恢复标记 + 托盘退出前恢复；只靠 `ProcessExit` 不够）。
+**c11 提示**：任务栏隐藏用 Win32 切换可见性，**不注入 explorer**，与桌面图标共用三层保障
+（运行期校正 / 退出恢复 / 崩溃残留标记 + 启动兜底）。Dock 贴屏幕**物理底边**（隐藏任务栏不改变
+`SystemParameters.WorkArea`，定位不能用 WorkArea.Bottom）；平时隐藏→触底弹出→60 秒无接触收回；
+入场图标逐个水滴弹出；右键 Dock 空白处入口是不依赖托盘的退出路径。先在 `probe/` 留最小验证程序。
+真机取证（任务栏截图、60 秒收回、强杀兜底）AI 沙箱做不了，需用户在真实桌面验收。
