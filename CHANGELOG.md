@@ -20,6 +20,9 @@
 ### 变更
 
 - 构建方式从手写 `csc` 命令迁移到 .NET SDK 工程（产物仍为 net48，使用者无需安装运行时）
+- 新增 c2 毛玻璃验证程序 `probe/glass/`（11 种窗口配置对比）与结论文档 `docs/GLASS.md`：
+  定下 `AllowsTransparency=true` + `DwmEnableBlurBehindWindow`（圆角模糊区域）为唯一可用方案，
+  旧 accent API 与 Win11 `DWMWA_SYSTEMBACKDROP_TYPE` 实测无模糊效果
 - 清理历史残留：旧 Electron 工程备份 `.archive/`（534MB）、根目录 WebView2 试验 DLL、输入法调试日志、编译产物与测试临时目录
 - 文档同步至实际状态：README 的构建方式与目录结构，PLAN 的技术约束与已决事项，HANDOFF 的当前提交与目录清单
 

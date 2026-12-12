@@ -1,0 +1,120 @@
+﻿=== GlassProbe report (c2) ===
+OS version      : 10.0.26300.0
+build           : 26300.10251
+64-bit OS/process: True / True
+output dir      : D:\deepseek_harness\desktop\tuckdock\probe\glass\out
+
+canvas: 60,60 1400x820
+
+[A_layered_accent4_acrylic]
+  note            : AllowsTransparency=true + SetWindowCompositionAttribute(ACRYLIC)
+  AllowsTransparency=True, HWND WS_EX_LAYERED=True
+  accent state    : 4 -> call result 1
+  backdrop type   : n/a -> HRESULT n/a
+  blur-behind     : n/a -> HRESULT n/a
+  window rect     : 615,480 1050x450
+  center avg color: #232A2D
+  shot            : shots\A_layered_accent4_acrylic.png
+
+[B_layered_accent3_blurbehind]
+  note            : AllowsTransparency=true + SetWindowCompositionAttribute(BLURBEHIND)
+  AllowsTransparency=True, HWND WS_EX_LAYERED=True
+  accent state    : 3 -> call result 1
+  backdrop type   : n/a -> HRESULT n/a
+  blur-behind     : n/a -> HRESULT n/a
+  window rect     : 615,480 1050x450
+  center avg color: #1E2125
+  shot            : shots\B_layered_accent3_blurbehind.png
+
+[C_nolayer_accent4_acrylic]
+  note            : AllowsTransparency=false + accent ACRYLIC
+  AllowsTransparency=False, HWND WS_EX_LAYERED=False
+  accent state    : 4 -> call result 1
+  backdrop type   : n/a -> HRESULT n/a
+  blur-behind     : n/a -> HRESULT n/a
+  window rect     : 615,480 1050x450
+  center avg color: #26292F
+  shot            : shots\C_nolayer_accent4_acrylic.png
+
+[D_nolayer_dwm_acrylic3]
+  note            : AllowsTransparency=false + DWMWA_SYSTEMBACKDROP_TYPE=3 (Acrylic)
+  AllowsTransparency=False, HWND WS_EX_LAYERED=False
+  accent state    : n/a -> call result n/a
+  backdrop type   : 3 -> HRESULT 0x00000000
+  blur-behind     : n/a -> HRESULT n/a
+  window rect     : 615,480 1050x450
+  center avg color: #26292F
+  shot            : shots\D_nolayer_dwm_acrylic3.png
+
+[E_nolayer_dwm_mica2]
+  note            : AllowsTransparency=false + DWMWA_SYSTEMBACKDROP_TYPE=2 (Mica)
+  AllowsTransparency=False, HWND WS_EX_LAYERED=False
+  accent state    : n/a -> call result n/a
+  backdrop type   : 2 -> HRESULT 0x00000000
+  blur-behind     : n/a -> HRESULT n/a
+  window rect     : 615,480 1050x450
+  center avg color: #26292F
+  shot            : shots\E_nolayer_dwm_mica2.png
+
+[F_layered_solid_control]
+  note            : 对照组：AllowsTransparency=true + 半透明纯色（当前 Dock 的实现）
+  AllowsTransparency=True, HWND WS_EX_LAYERED=True
+  accent state    : n/a -> call result n/a
+  backdrop type   : n/a -> HRESULT n/a
+  blur-behind     : n/a -> HRESULT n/a
+  window rect     : 615,480 1050x450
+  center avg color: #3E504F
+  shot            : shots\F_layered_solid_control.png
+
+[G_standard_mica2]
+  note            : 标准标题栏窗口 + DWMWA_SYSTEMBACKDROP_TYPE=2 (Mica)
+  AllowsTransparency=False, HWND WS_EX_LAYERED=False
+  accent state    : n/a -> call result n/a
+  backdrop type   : 2 -> HRESULT 0x00000000
+  blur-behind     : n/a -> HRESULT n/a
+  window rect     : 615,480 1050x450
+  center avg color: #393B41
+  shot            : shots\G_standard_mica2.png
+
+[H_standard_acrylic3]
+  note            : 标准标题栏窗口 + DWMWA_SYSTEMBACKDROP_TYPE=3 (Acrylic)
+  AllowsTransparency=False, HWND WS_EX_LAYERED=False
+  accent state    : n/a -> call result n/a
+  backdrop type   : 3 -> HRESULT 0x00000000
+  blur-behind     : n/a -> HRESULT n/a
+  window rect     : 615,480 1050x450
+  center avg color: #393B41
+  shot            : shots\H_standard_acrylic3.png
+
+[I_layered_dwm_blurbehind]
+  note            : AllowsTransparency=true + DwmEnableBlurBehindWindow（旧式 blur API）
+  AllowsTransparency=True, HWND WS_EX_LAYERED=True
+  accent state    : n/a -> call result n/a
+  backdrop type   : n/a -> HRESULT n/a
+  blur-behind     : called -> HRESULT 0x00000000
+  window rect     : 615,480 1050x450
+  center avg color: #374445
+  shot            : shots\I_layered_dwm_blurbehind.png
+
+[J_layered_blur_round]
+  note            : 同上，但模糊区域裁成圆角（CreateRoundRectRgn），避免圆角外发糊
+  AllowsTransparency=True, HWND WS_EX_LAYERED=True
+  accent state    : n/a -> call result n/a
+  backdrop type   : n/a -> HRESULT n/a
+  blur-behind     : called -> HRESULT 0x00000000
+  window rect     : 615,480 1050x450
+  center avg color: #3E504F
+  shot            : shots\J_layered_blur_round.png
+
+[K_dock_look]
+  note            : 成品样式：Dock 尺寸 + 圆角 + 半透明深色 + 阴影 + 圆角模糊
+  AllowsTransparency=True, HWND WS_EX_LAYERED=True
+  accent state    : n/a -> call result n/a
+  backdrop type   : n/a -> HRESULT n/a
+  blur-behind     : called -> HRESULT 0x00000000
+  window rect     : 465,608 1350x195
+  center avg color: #3C4E4C
+  shot            : shots\K_dock_look.png
+
+
+done. 截图在 shots\ 目录，请逐张人工确认模糊是否生效。

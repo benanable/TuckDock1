@@ -52,6 +52,7 @@ Windows 10/11 桌面底部常驻一条 macOS 风格的 Dock，把常用应用、
 | 块 | 内容 |
 |---|---|
 | **c1** | 配置安全与基础加固（P0 全部修复）+ 迁移到 .NET SDK 构建 |
+| **c2** | 毛玻璃验证（probe）：11 变体实测，定下 `DwmEnableBlurBehindWindow` + 圆角区域方案；报告 `docs/GLASS.md`，证据 `docs/glass/` |
 | 额外 | 一次完整代码审查，修复 8 个问题（控制台误伤、互斥体权限、居中、临时文件、去重、删除确认等） |
 
 **测试状态**：**14/14 通过**｜CI 绿｜最新提交用 `git log -1` 查看（本文档不写死 hash，避免每次提交后过期）
@@ -60,7 +61,6 @@ Windows 10/11 桌面底部常驻一条 macOS 风格的 Dock，把常用应用、
 
 | 块 | 内容 | 要点 |
 |---|---|---|
-| **c2** | 毛玻璃验证（probe） | 单独写 probe 验证 Acrylic/BlurBehind 与 `AllowsTransparency` 兼容性；可行记参数，不可行改半透明纯色+阴影并写进 README |
 | **c3** | 桌面图标隐藏/恢复 | Win32 切换，**不注入 explorer**；退出/崩溃必须恢复；explorer 重启后仍正确 |
 | **c4** | 托盘与退出入口 | 托盘菜单：显示/隐藏 Dock、设置、退出 |
 | **c5** | Dock 自动隐藏 | 触底滑出、移开延时收回；收起时不拦截鼠标点击 |
@@ -130,8 +130,12 @@ tuckdock/
 ├── docs/
 │   ├── PLAN.md                  # 完整计划（10 个块 + 问题清单）
 │   ├── VERIFICATION.md          # 验证记录
+│   ├── GLASS.md                 # c2 毛玻璃验证报告（结论 + 集成参数）
+│   ├── glass/                   # c2 各变体截图与原始 report.txt
 │   └── dock-window.png          # 程序自渲染截图
-└── probe/                       # 早期技术验证程序（保留作记录，不参与构建）
+└── probe/                       # 技术验证程序（保留作记录，不参与构建）
+    ├── probe.cs                 # 早期 Dock 原型验证
+    └── glass/                   # c2 毛玻璃验证工程（独立 csproj，run.ps1 一键复现）
 ```
 
 > **2026-12-12 清理记录**：旧 Electron 工程备份 `.archive/`（534MB / 3792 文件，从未进 git）、
@@ -180,11 +184,13 @@ tuckdock/
 
 ## 十、下次开工的第一句话
 
-新窗口里，用户大概会说「继续」或「做 c2」。
+新窗口里，用户大概会说「继续」或「做 c3」。
 
 此时应该：
 1. 先跑一次 `build.ps1` + `run-tests.ps1` 确认环境还正常
-2. 读 `docs/PLAN.md` 里 c2 的验收标准
+2. 读 `docs/PLAN.md` 里 c3 的验收标准
 3. 按第五节的流程开工
 
-**c2 提示**：写一个独立 probe（放在 `probe/`），验证 DWM 的 Acrylic/BlurBehind 能不能和 WPF 的 `AllowsTransparency` 共存，截图对比，得出结论。这一步只验证不改主程序。
+**c3 提示**：桌面图标隐藏 / 恢复（核心卖点）。用 Win32 方式切换，**不注入 explorer**；
+退出 / 崩溃必须自动恢复，explorer 重启后仍要正确。开工前先想清楚「进程被强杀时怎么兜底恢复」
+（例如启动时写入待恢复标记 + 托盘退出前恢复；只靠 `ProcessExit` 不够）。

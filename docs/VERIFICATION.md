@@ -62,6 +62,17 @@ powershell -ExecutionPolicy Bypass -File .\verify.ps1
 - 该位置不可写时回退到：`<程序目录>\data\logs\tuckdock.log`
 - 单文件超过 2MB 自动轮转为 `.1`
 
+## 毛玻璃验证（c2）
+
+在真机上对比 11 种窗口配置，结论：`AllowsTransparency=true` + `DwmEnableBlurBehindWindow`（模糊区域用 `CreateRoundRectRgn` 裁圆角）可用；
+`SetWindowCompositionAttribute`（accent）与 `DWMWA_SYSTEMBACKDROP_TYPE`（Mica/Acrylic）在本机均无实际模糊效果。
+
+- 完整报告：[`docs/GLASS.md`](GLASS.md)
+- 证据截图与原始报告：[`docs/glass/`](glass/)
+- 复现：`powershell -ExecutionPolicy Bypass -File .\probe\glass\run.ps1`
+
+本次只新增 `probe/glass/` 与文档，未修改 `src/`；三命令复验通过。
+
 ## 目录清理复验（2026-12-12）
 
 删除以下与项目无关的残留后，重新编译与测试仍全部通过：

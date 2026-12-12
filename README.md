@@ -12,6 +12,13 @@ TuckDock 是一个 Windows 桌面小工具：在屏幕底部常驻一条 macOS �
 
 ## 当前状态（v0.1.0 开发中）
 
+### c2 毛玻璃验证（已完成）
+
+- 已在真机上实测 11 种窗口配置，结论写成独立报告：[docs/GLASS.md](docs/GLASS.md)
+- **可用方案**：`AllowsTransparency=true` + `DwmEnableBlurBehindWindow`（模糊区域用 `CreateRoundRectRgn` 裁圆角）
+- 不可用：`SetWindowCompositionAttribute`（accent）与 Win11 的 `DWMWA_SYSTEMBACKDROP_TYPE` 在本机均无实际模糊效果
+- 效果见 [docs/glass/K_dock_look.png](docs/glass/K_dock_look.png)
+
 ### c1 配置安全与基础加固（已完成）
 
 - 路径暂不可用的图标（U 盘拔出、网络盘断开）会被标记而不是丢掉，配置不再静默丢数据

@@ -86,7 +86,7 @@ Windows 10/11 底部常驻 Dock —— 常用应用、文件夹、Office 文件�
 | 块 | 内容 | 验收标准 |
 |---|---|---|
 | **c1** 配置安全与基础加固 | P0-1/2/4/5：保留失效项并标记、空 Dock 可持久化、单实例互斥、原子写 + `.bak`；新增滚动日志 | ✅ **已完成**：9 项单测全过；双开第二个进程 56ms 退出；日志正常生成 |
-| **c2** 毛玻璃与视觉验证（probe，风险前置） | 验证 Acrylic / BlurBehind 与 `AllowsTransparency` 的兼容性、硬件加速是否生效 | 给出结论与证据截图；不可行则明确改用「半透明纯色 + 阴影」并写入 README |
+| **c2** 毛玻璃与视觉验证（probe，风险前置） | 验证 Acrylic / BlurBehind 与 `AllowsTransparency` 的兼容性、硬件加速是否生效 | ✅ **已完成**：11 变体实测，唯一可行方案是 `AllowsTransparency=true` + `DwmEnableBlurBehindWindow`（圆角区域），旧 accent API 与 Win11 SystemBackdrop 均无效；报告见 `docs/GLASS.md`，证据见 `docs/glass/` |
 | **c3** 桌面图标隐藏 / 恢复（核心卖点） | 用 Win32 方式切换桌面图标可见性，不注入 explorer 进程 | 隐藏后桌面仅剩壁纸（截图）；退出 / 崩溃后图标自动恢复；explorer 重启后仍正确 |
 | **c4** 托盘与退出入口 | 托盘图标 + 菜单（显示/隐藏 Dock、设置、退出） | 托盘可退出进程；退出后无残留进程与临时文件；截图证明托盘菜单可用 |
 | **c5** Dock 自动隐藏 | 平时收起，鼠标到达底边阈值滑出，移开延时收回 | 触底滑出、移开收回；动画不卡顿；收起状态下不拦截鼠标点击 |
@@ -121,7 +121,9 @@ Windows 10/11 底部常驻 Dock —— 常用应用、文件夹、Office 文件�
 
 ## 10. 变更记录
 
-- 2026-12-12 v4（本版）：文档同步至实际状态——技术约束表由「C# 5 + csc」更正为「C# 12 + .NET SDK 10」；
+- 2026-12-12 v5（本版）：c2 完成——新增 `probe/glass/` 验证程序与 `docs/GLASS.md` 报告；
+  实测结论：`DwmEnableBlurBehindWindow` 可行，`SetWindowCompositionAttribute` 与 `DWMWA_SYSTEMBACKDROP_TYPE` 在本机无效
+- 2026-12-12 v4：文档同步至实际状态——技术约束表由「C# 5 + csc」更正为「C# 12 + .NET SDK 10」；
   P2-17（probe 二进制入库）与「是否安装 .NET SDK」均标记为已解决；补充目录清理后三命令复验结论
 - 2026-12-12 v3：吸收《项目指导书 v2》的已知问题清单（P0/P1/P2）、分块结构与质量补充；
   **推翻**其「嵌套文件夹与桌面搜索推迟到 v0.2」的决定（用户已明确要求这两项进 v0.1.0）；
