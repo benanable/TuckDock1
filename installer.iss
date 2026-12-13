@@ -1,10 +1,11 @@
-; TuckDock Inno Setup 6 script (c10).
-; Build with:  ISCC.exe installer.iss
-; Requires Inno Setup 6 to be installed on the build machine (not the user's).
-; The portable package (publish.ps1) does not need Inno Setup.
+; Build with Inno Setup after build.ps1. Pass /DBuildDir=... for a custom output.
+#ifndef BuildDir
+#define BuildDir "bin"
+#endif
 
 #define AppName "TuckDock"
-#define AppVersion "0.1.0"
+#define AppVersion "0.2.0-preview.1"
+#define NumericVersion "0.2.0.1"
 #define AppPublisher "theGu218"
 #define AppUrl "https://github.com/theGu218/TuckDock"
 #define AppExe "TuckDock.exe"
@@ -13,9 +14,10 @@
 AppId={{9F3C2A41-6B7E-4D51-9A2E-6C0E1D7B4A10}
 AppName={#AppName}
 AppVersion={#AppVersion}
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
 VersionInfoProductName={#AppName}
-VersionInfoProductVersion={#AppVersion}
+VersionInfoProductVersion={#NumericVersion}
+VersionInfoProductTextVersion={#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL={#AppUrl}
 DefaultDirName={autopf}\{#AppName}
@@ -28,6 +30,7 @@ SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
 UninstallDisplayIcon={app}\{#AppExe}
+AppMutex=Local\TuckDock.SingleInstance
 
 [Languages]
 Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
@@ -38,7 +41,8 @@ Name: "desktopicon"; Description: "创建桌面快捷方式 / Create desktop sho
 Name: "autostart"; Description: "开机自启 / Start with Windows"; GroupDescription: "可选 / Optional"; Flags: unchecked
 
 [Files]
-Source: "bin\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\{#AppExe}.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -52,12 +56,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; \
   ValueName: "TuckDock"; ValueData: """{app}\{#AppExe}"""; Tasks: autostart
 
-[UninstallRun]
-Filename: "taskkill.exe"; Parameters: "/IM {#AppExe} /F"; Flags: runhidden; RunOnceId: "killTuckDock"
-
-[UninstallDelete]
-Type: filesandordirs; Name: "{app}"
-
+; Let Inno uninstall only the installed files. Keep user shortcut storage.
 [Code]
 // 卸载时清掉启动项（无论安装时是否勾选，避免残留）。
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
