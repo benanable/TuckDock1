@@ -1,9 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Console subsystem is required: GUI-subsystem binaries do not start on some
-         Windows builds. The console window is hidden at startup in Program.cs. -->
-    <OutputType>Exe</OutputType>
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
@@ -18,7 +16,7 @@
       在 32 位系统上仍以 32 位运行，两边都与 explorer 一致。
     -->
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>0.2.0-preview.1</Version>
+    <Version>0.2.0-preview.2</Version>
     <AssemblyTitle>TuckDock</AssemblyTitle>
     <Product>TuckDock</Product>
     <Company>theGu218</Company>

@@ -16,17 +16,9 @@ internal static class Program
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetConsoleWindow();
 
-    [DllImport("kernel32.dll")]
-    private static extern uint GetConsoleProcessList(uint[] processList, uint processCount);
-
-    [DllImport("user32.dll")]
-    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
     [STAThread]
     private static int Main(string[] args)
     {
-        HideOwnConsole();
-
         string integrity = DesktopIconService.GetProcessIntegrityLevel();
         if (args.Length > 0 && (args[0] == "--integrity" ||
             (args.Length > 1 && (args[0] == "--screenshot" || args[0] == "--icons" || args[0] == "--taskbar"))))
@@ -44,7 +36,7 @@ internal static class Program
             return 1;
         }
         LogService.Initialize();
-        LogService.Info("启动级别 " + integrity);
+        LogService.Info($"启动级别 {integrity}，控制台句柄 {GetConsoleWindow()}");
         LogService.Info("===== TuckDock 启动 =====");
 
         Mutex? mutex = null;
@@ -113,32 +105,5 @@ internal static class Program
                 mutex.Dispose();
             }
         }
-    }
-
-    /// <summary>
-    /// 隐藏控制台窗口，但仅当控制台只属于本进程时。
-    ///
-    /// 本程序使用控制台子系统（GUI 子系统在部分 Windows 版本上无法启动），
-    /// 双击运行时系统会为它分配独立控制台，隐藏它是安全的；
-    /// 但从 CMD / PowerShell 调用时会继承对方的控制台，
-    /// 此时隐藏窗口会连带隐藏用户自己的终端，必须保持原样。
-    /// </summary>
-    private static void HideOwnConsole()
-    {
-        IntPtr console = GetConsoleWindow();
-        if (console == IntPtr.Zero)
-        {
-            return;
-        }
-
-        var processes = new uint[8];
-        uint count = GetConsoleProcessList(processes, (uint)processes.Length);
-        if (count != 1)
-        {
-            // 控制台被多个进程共享，说明是外部终端提供的，不要动。
-            return;
-        }
-
-        ShowWindow(console, 0 /* SW_HIDE */);
     }
 }

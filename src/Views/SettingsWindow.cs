@@ -135,7 +135,8 @@ public sealed class SettingsWindow : Window
                 Hint(L("点右下角 ∧ 访问原生托盘。完全隐藏后仍可右键 Dock 空白处恢复或退出。", "Use ∧ for the native tray. Right-click the dock background to restore or quit."));
                 break;
             default:
-                Hint("TuckDock  0.2.0 preview 1    ·    MIT\nWindows  " + Environment.OSVersion.Version +
+                Hint("TuckDock  " + typeof(SettingsWindow).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                    .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().First().InformationalVersion.Split('+')[0] + "    ·    MIT\nWindows  " + Environment.OSVersion.Version +
                     "\n" + L("运行级别", "Integrity") + "  " + DesktopIconService.GetProcessIntegrityLevel());
                 ActionRow(T("settings.openlogs"), () => {
                     if (LogService.FilePath != null) ItemLauncher.Open(new DockItem { Name = "Logs", Path = Path.GetDirectoryName(LogService.FilePath)! });

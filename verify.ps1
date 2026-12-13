@@ -12,6 +12,14 @@ if (-not (Test-Path $exe)) {
     throw "TuckDock.exe not found at $exe. Run build.ps1 first."
 }
 
+# A console-subsystem application can open Windows Terminal even if it hides
+# the legacy console handle. Require IMAGE_SUBSYSTEM_WINDOWS_GUI.
+$binary = [IO.File]::ReadAllBytes($exe)
+$header = [BitConverter]::ToInt32($binary, 0x3c)
+$subsystem = [BitConverter]::ToUInt16($binary, $header + 24 + 68)
+if ($subsystem -ne 2) { throw "Expected Windows GUI subsystem 2, found $subsystem" }
+Write-Output 'GUI OK: Windows GUI subsystem 2'
+
 $start = [DateTime]::UtcNow
 $p = Start-Process $exe -ArgumentList '--screenshot', ('"' + $shot + '"') -PassThru -WindowStyle Hidden
 if (-not $p.WaitForExit(30000)) {
