@@ -4,14 +4,16 @@
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$exe = Join-Path $root 'bin\TuckDock.exe'
+$output = if ($env:TUCKDOCK_OUTPUT) { $env:TUCKDOCK_OUTPUT } else { Join-Path $root 'bin' }
+$exe = Join-Path $output 'TuckDock.exe'
 $shot = Join-Path $root 'docs\dock-window.png'
 
 if (-not (Test-Path $exe)) {
     throw "TuckDock.exe not found at $exe. Run build.ps1 first."
 }
 
-$p = Start-Process $exe -ArgumentList '--screenshot', $shot -PassThru
+$start = [DateTime]::UtcNow
+$p = Start-Process $exe -ArgumentList '--screenshot', ('"' + $shot + '"') -PassThru -WindowStyle Hidden
 if (-not $p.WaitForExit(30000)) {
     $p.Kill()
     throw 'TuckDock did not exit after rendering the screenshot'
@@ -21,7 +23,7 @@ if ($p.ExitCode -ne 0) {
     throw "TuckDock exited with code $($p.ExitCode)"
 }
 
-if (-not (Test-Path $shot)) {
+if (-not (Test-Path $shot) -or (Get-Item $shot).LastWriteTimeUtc -lt $start) {
     throw "screenshot was not produced: $shot"
 }
 

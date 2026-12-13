@@ -48,11 +48,13 @@ public class VisibilityController
     private readonly string _flagPath;
     private readonly IVisibilityTarget _target;
     private bool _desiredVisible = true;
+    private bool _owned;
 
     public VisibilityController(string stateDirectory, string flagFileName, IVisibilityTarget target)
     {
         _flagPath = Path.Combine(stateDirectory, flagFileName);
         _target = target;
+        if (target.TryGetVisible(out bool visible)) _desiredVisible = visible;
     }
 
     /// <summary>当前期望的可见性。</summary>
@@ -61,21 +63,30 @@ public class VisibilityController
     /// <summary>设置并立即应用可见性；成功后同步标记文件。</summary>
     public bool SetVisible(bool visible, out string error)
     {
+        error = string.Empty;
+        if (!visible && !_owned)
+        {
+            if (!_target.TryGetVisible(out bool actual))
+            {
+                error = "无法确认窗口状态，请稍后再试。";
+                return false;
+            }
+            if (!actual) { _desiredVisible = false; return true; }
+            if (!WriteFlag())
+            {
+                error = "无法保存恢复记录，已取消隐藏。";
+                return false;
+            }
+        }
         if (!_target.TrySetVisible(visible, out error))
         {
+            if (!visible && !_owned && _target.TryGetVisible(out bool stillVisible) && stillVisible)
+                ClearFlag();
             return false;
         }
-
         _desiredVisible = visible;
-
-        if (visible)
-        {
-            ClearFlag();
-        }
-        else
-        {
-            WriteFlag();
-        }
+        _owned = !visible;
+        if (visible) ClearFlag();
 
         LogService.Info(_target.DisplayName + "切换为：" + (visible ? "可见" : "隐藏"));
         return true;
@@ -84,7 +95,7 @@ public class VisibilityController
     /// <summary>按期望状态校正实际状态（定时轮询用）。</summary>
     public void SyncToDesired()
     {
-        if (_desiredVisible)
+        if (!_owned)
         {
             // 期望可见时不强制动作，避免和用户操作打架。
             return;
@@ -111,15 +122,12 @@ public class VisibilityController
     /// <summary>恢复可见并清除标记。退出路径统一调用这里。</summary>
     public void RestoreOnExit()
     {
-        if (_desiredVisible)
-        {
-            ClearFlag();
-            return;
-        }
+        if (!_owned) return;
 
         if (_target.TrySetVisible(true, out string error))
         {
             _desiredVisible = true;
+            _owned = false;
             ClearFlag();
             LogService.Info("退出前已恢复" + _target.DisplayName);
         }
@@ -153,7 +161,7 @@ public class VisibilityController
         }
     }
 
-    private void WriteFlag()
+    private bool WriteFlag()
     {
         try
         {
@@ -163,10 +171,12 @@ public class VisibilityController
                 _flagPath,
                 "pid=" + Process.GetCurrentProcess().Id + Environment.NewLine
                 + "time=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine);
+            return true;
         }
         catch (Exception ex)
         {
             LogService.Warn("写入" + _target.DisplayName + "状态标记失败：" + ex.Message);
+            return false;
         }
     }
 

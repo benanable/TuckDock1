@@ -27,7 +27,24 @@ internal static class Program
     {
         HideOwnConsole();
 
+        string integrity = DesktopIconService.GetProcessIntegrityLevel();
+        if (Array.Exists(args, a => a == "--screenshot" || a == "--once" ||
+            a == "--icons" || a == "--taskbar" || a == "--integrity"))
+        {
+            if (Array.Exists(args, a => a == "--integrity"))
+            {
+                Console.WriteLine("integrity=" + integrity);
+                return 0;
+            }
+            return AppHost.Run(args);
+        }
+        if (integrity != "Medium")
+        {
+            System.Windows.MessageBox.Show($"当前运行级别为 {integrity}。请从普通用户目录启动试用版，不要以管理员身份运行。", "TuckDock");
+            return 1;
+        }
         LogService.Initialize();
+        LogService.Info("启动级别 " + integrity);
         LogService.Info("===== TuckDock 启动 =====");
 
         Mutex? mutex = null;
@@ -41,15 +58,16 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            // 命令行、共享会话等场景创建一个新的互斥体也可能失败。
-            // 单实例保护失败不应导致程序无法运行，只记录日志。
-            LogService.Warn("创建单实例互斥体失败，跳过单实例检查：" + ex.Message);
+            LogService.Warn("无法确认单实例状态 " + ex.Message);
+            System.Windows.MessageBox.Show("请先退出旧版 TuckDock 再启动。", "TuckDock");
+            return 1;
         }
 
         if (mutex is not null && !ownsMutex)
         {
             LogService.Warn("检测到已有实例在运行，本次启动退出");
             mutex.Dispose();
+            System.Windows.MessageBox.Show("TuckDock 已在运行。请右键旧版 Dock 空白处，选择退出后再打开新版。", "TuckDock");
             return 0;
         }
 

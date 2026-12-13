@@ -17,6 +17,37 @@ internal static class TestRunner
 
     private static int Main()
     {
+        Run("Visibility_PreExistingHidden_RemainsHidden", () => {
+            string dir = NewTempDir();
+            try {
+                var target = new FakeTarget { Visible = false };
+                var controller = new VisibilityController(dir, "hidden", target);
+                Assert(!controller.DesiredVisible, "应读取真实初始状态");
+                controller.SyncToDesired();
+                controller.RestoreOnExit();
+                Assert(target.SetCalls == 0, "不能恢复别人隐藏的窗口");
+            } finally { Cleanup(dir); }
+        });
+        Run("Visibility_MarkerFailure_RefusesHide", () => {
+            string dir = NewTempDir();
+            try {
+                var target = new FakeTarget();
+                var controller = new VisibilityController(dir, "missing/sub.flag", target);
+                File.WriteAllText(Path.Combine(dir, "missing"), "file");
+                Assert(!controller.SetVisible(false, out _) && target.Visible, "恢复标记不可写时必须拒绝隐藏");
+            } finally { Cleanup(dir); }
+        });
+        Run("Visibility_UnsuccessfulRecovery_PreservesMarker", () => {
+            string dir = NewTempDir();
+            try {
+                string flag = Path.Combine(dir, "old.flag");
+                File.WriteAllText(flag, "pid=123");
+                var target = new FakeTarget { Visible = false, SetResult = false };
+                VisibilityController.RecoverStaleState(dir, "old.flag", target);
+                new VisibilityController(dir, "old.flag", target).RestoreOnExit();
+                Assert(File.Exists(flag), "恢复失败不得清理标记");
+            } finally { Cleanup(dir); }
+        });
         Run("DockItem_IsFolder_TrueForDirectory", IsFolderTrueForDirectory);
         Run("DockItem_IsFolder_FalseForFile", IsFolderFalseForFile);
         Run("DockItem_CommandName_NotMarkedMissing", CommandNameNotMissing);

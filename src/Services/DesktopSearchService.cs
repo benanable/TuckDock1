@@ -43,7 +43,7 @@ public static class DesktopSearchService
         }
 
         string name = Path.GetFileName(path);
-        return name.IndexOf(keyword.Trim(), StringComparison.OrdinalIgnoreCase) >= 0;
+        return name.IndexOf(keyword!.Trim(), StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     /// <summary>

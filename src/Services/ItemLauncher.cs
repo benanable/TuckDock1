@@ -9,26 +9,20 @@ public static class ItemLauncher
 {
     public static void Open(DockItem item)
     {
-        if (item.IsMissing || string.IsNullOrWhiteSpace(item.Path))
-        {
-            LogService.Warn($"条目不可用，已跳过打开：{item.Name}");
-            return;
-        }
-
         try
         {
-            // 真实目录用资源管理器打开；文件、命令名交给 Shell 解析。
-            if (Directory.Exists(item.Path))
-            {
-                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + item.Path + "\""));
-                return;
-            }
-
-            Process.Start(new ProcessStartInfo(item.Path) { UseShellExecute = true });
+            item.RefreshAvailability();
+            if (item.IsMissing || string.IsNullOrWhiteSpace(item.Path))
+                throw new FileNotFoundException("目标暂时不可用，请检查文件或快捷方式。");
+            var request = new ProcessStartInfo(item.Path) { UseShellExecute = true };
+            if (item.IsFolder) request.Verb = "open";
+            using var process = Process.Start(request);
+            LogService.Info($"已请求打开 {item.Name}");
         }
         catch (System.Exception ex)
         {
-            LogService.Error($"打开失败：{item.Name} -> {item.Path}", ex);
+            LogService.Error($"打开失败 {item.Name}", ex);
+            System.Windows.MessageBox.Show($"无法打开 {item.Name}\n{ex.Message}", "TuckDock");
         }
     }
 }

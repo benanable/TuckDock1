@@ -18,7 +18,7 @@
       在 32 位系统上仍以 32 位运行，两边都与 explorer 一致。
     -->
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>0.1.0</Version>
+    <Version>0.2.0-preview.1</Version>
     <AssemblyTitle>TuckDock</AssemblyTitle>
     <Product>TuckDock</Product>
     <Company>theGu218</Company>

@@ -33,7 +33,7 @@ public class DockWindow : Window
     private readonly DispatcherTimer _iconSyncTimer;
     private readonly AutoHideController _autoHide;
 
-    public DockWindow()
+    public DockWindow(string? previewDirectory = null)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -45,7 +45,7 @@ public class DockWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         AllowDrop = true;
 
-        _config = new DockConfigService();
+        _config = new DockConfigService(previewDirectory);
         _items = _config.Load();
         _icons = new IconVisibilityController(_config.DataDirectory);
         _taskbar = new TaskbarVisibilityController(_config.DataDirectory);
@@ -407,13 +407,7 @@ public class DockWindow : Window
             return;
         }
 
-        if (item.IsMissing)
-        {
-            LogService.Warn($"条目目标不可用，已跳过打开：{item.Name} -> {item.Path}");
-            return;
-        }
-
-        OpenItem(item);
+        ItemLauncher.Open(item);
     }
 
     private void OnTileRightClick(object sender, MouseButtonEventArgs e)
@@ -629,26 +623,6 @@ public class DockWindow : Window
         _taskbar.RestoreOnExit();
         Close();
         Application.Current.Shutdown();
-    }
-
-    private void OpenItem(DockItem item)
-    {
-        try
-        {
-            if (item.IsFolder)
-            {
-                Process.Start("explorer.exe", "\"" + item.Path + "\"");
-            }
-            else
-            {
-                Process.Start(item.Path);
-            }
-            LogService.Info($"已打开：{item.Name}");
-        }
-        catch (Exception ex)
-        {
-            LogService.Error($"打开失败：{item.Name} -> {item.Path}", ex);
-        }
     }
 
     private void OnDragEnter(object sender, DragEventArgs e)

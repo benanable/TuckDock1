@@ -32,20 +32,19 @@ internal static class AppHost
             return RunTaskbarCommand(taskbarCommand, args);
         }
 
-        // 正常启动前的兜底：上次若崩溃/被强杀，桌面图标可能还是隐藏状态。
-        string dataDir = new DockConfigService().DataDirectory;
-        IconVisibilityController.RecoverStaleState(dataDir);
-        TaskbarVisibilityController.RecoverStaleState(dataDir);
-
-        // 用户设置（c9）：语言、自动隐藏、开机自启开关状态。
-        var settings = new AppSettings(dataDir);
-        settings.Load();
-        Strings.Language = settings.Language;
-
-        // 参数与位置无关：--screenshot <路径> 取截图模式，--once 取自退出模式。
         string? screenshotPath = GetOptionValue(args, "--screenshot");
         bool screenshotMode = screenshotPath is not null;
         bool onceMode = HasFlag(args, "--once");
+        bool preview = screenshotMode || onceMode;
+        string dataDir = preview ? Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")) : new DockConfigService().DataDirectory;
+        if (!preview)
+        {
+            IconVisibilityController.RecoverStaleState(dataDir);
+            TaskbarVisibilityController.RecoverStaleState(dataDir);
+        }
+        var settings = new AppSettings(dataDir);
+        settings.Load();
+        Strings.Language = settings.Language;
 
         var app = new Application
         {
@@ -59,7 +58,7 @@ internal static class AppHost
             LogService.Error("UI 线程未处理异常", e.Exception);
         };
 
-        var window = new DockWindow();
+        var window = new DockWindow(preview ? dataDir : null);
         window.Settings = settings;
         if (!settings.AutoHide)
         {
@@ -74,6 +73,7 @@ internal static class AppHost
 
         // 托盘只在正常运行时创建；--screenshot / --once 是验证脚本用的短命模式。
         TrayIcon? tray = null;
+        window.SettingsChanged = () => window.RenderDock();
         if (!screenshotMode && !onceMode)
         {
             try
@@ -96,6 +96,7 @@ internal static class AppHost
             }
         }
 
+        int result = 0;
         if (onceMode && !screenshotMode)
         {
             var onceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
@@ -120,7 +121,8 @@ internal static class AppHost
                 }
                 catch (Exception ex)
                 {
-                    LogService.Error("保存窗口截图失败", ex);
+                    Console.Error.WriteLine(ex);
+                    result = 1;
                 }
                 app.Shutdown();
             };
@@ -129,7 +131,7 @@ internal static class AppHost
 
         app.Run(window);
         tray?.Dispose();
-        return 0;
+        return result;
     }
 
     /// <summary>读取形如 <c>--name value</c> 的参数值，与参数位置无关。</summary>

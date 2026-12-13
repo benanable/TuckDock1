@@ -6,12 +6,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Push-Location $root
 try {
-    dotnet build TuckDock.csproj -c Release -v minimal
+    $output = if ($env:TUCKDOCK_OUTPUT) { $env:TUCKDOCK_OUTPUT } else { Join-Path $root 'bin' }
+    dotnet build TuckDock.csproj -c Release -v minimal -o $output
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet build failed with exit code $LASTEXITCODE"
     }
 
-    $exe = Join-Path $root 'bin\TuckDock.exe'
+    $exe = Join-Path $output 'TuckDock.exe'
     if (-not (Test-Path $exe)) {
         throw "build succeeded but TuckDock.exe was not found at $exe"
     }
