@@ -1,6 +1,8 @@
 # TuckDock 0.2.0 Preview 2
 
-Windows 10/11 主屏的应用启动栏和独立状态区。此版供本地试用，双击图形程序即可启动，无需保留终端。开机自启默认关闭。
+Windows 10/11 主屏的应用启动栏和独立状态区。当前为预发布版，双击图形程序即可启动，无需保留终端。开机自启默认关闭。
+
+[免安装版 ZIP](https://github.com/theGu218/TuckDock/releases/download/v0.2.0-preview.2/TuckDock-0.2.0-preview.2-portable.zip) · [安装程序](https://github.com/theGu218/TuckDock/releases/download/v0.2.0-preview.2/TuckDock-0.2.0-preview.2-setup.exe) · [发布说明与校验值](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.2)
 
 **先试一下“任务栏”按钮**。它在“桌面”右侧，两者可分别点击。蓝色表示已隐藏，再点恢复。进入“设置 → 桌面与任务栏”可分别开关按钮和显隐记忆。
 

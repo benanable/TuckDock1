@@ -7,7 +7,7 @@
 
 ## [未发布]
 
-### 0.2.0 Preview 2 · 本地体验
+## [0.2.0-preview.2](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.2) · 2026-12-13 预发布
 
 - 使用 Windows 图形程序启动，去掉隐藏控制台窗口的代码，验证脚本检查成品类型。
 - 新增带文字的桌面和任务栏按钮，隐藏时显示蓝色。两个按钮支持分别关闭。
