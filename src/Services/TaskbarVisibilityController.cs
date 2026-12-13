@@ -10,7 +10,7 @@ public class TaskbarVisibilityController
     private readonly VisibilityController _core;
 
     public TaskbarVisibilityController(string stateDirectory)
-        => _core = new VisibilityController(stateDirectory, FlagFileName, new TaskbarTarget());
+        => _core = new VisibilityController(stateDirectory, FlagFileName, new TaskbarTarget(stateDirectory));
 
     /// <summary>当前期望的任务栏可见性。</summary>
     public bool DesiredVisible => _core.DesiredVisible;
@@ -26,5 +26,5 @@ public class TaskbarVisibilityController
 
     /// <summary>启动时兜底：上次若崩溃/被强杀，任务栏可能仍处于隐藏状态。</summary>
     public static void RecoverStaleState(string stateDirectory)
-        => VisibilityController.RecoverStaleState(stateDirectory, FlagFileName, new TaskbarTarget());
+        => VisibilityController.RecoverStaleState(stateDirectory, FlagFileName, new TaskbarTarget(stateDirectory));
 }

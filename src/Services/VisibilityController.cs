@@ -30,7 +30,21 @@ public sealed class DesktopIconTarget : IVisibilityTarget
 public sealed class TaskbarTarget : IVisibilityTarget
 {
     public string DisplayName => "任务栏";
-    public bool TrySetVisible(bool visible, out string error) => TaskbarService.TrySetVisible(visible, out error);
+    private readonly TaskbarWorkArea? _area;
+    public TaskbarTarget() { }
+    internal TaskbarTarget(string stateDirectory) => _area = new TaskbarWorkArea(stateDirectory);
+
+    public bool TrySetVisible(bool visible, out string error)
+    {
+        if (!TaskbarService.TrySetVisible(visible, out error)) return false;
+        if (!visible) _area?.Release();
+        else if (_area?.Restore() == false)
+        {
+            // 已经恢复任务栏，不能再由轮询将其隐藏。
+            LogService.Warn("任务栏已显示，Windows 未确认工作区恢复");
+        }
+        return true;
+    }
     public bool TryGetVisible(out bool visible) => TaskbarService.TryGetVisible(out visible);
 }
 

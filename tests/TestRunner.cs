@@ -17,6 +17,25 @@ internal static class TestRunner
 
     private static int Main()
     {
+        Run("WorkArea_RestoreOnlyOurOwnChange", () => {
+            var screen = new AreaRect(0,0,2560,1440);
+            var saved = "area=0,0,2560,1368,2560,1440";
+            Assert(TaskbarWorkArea.TryRestoreRect(saved, screen, screen, out var original) && original.Bottom == 1368, "恢复任务栏留白");
+            Assert(!TaskbarWorkArea.TryRestoreRect(saved, new AreaRect(0,20,2560,1440),screen,out _), "覆盖了用户的最新更改");
+            Assert(!TaskbarWorkArea.TryRestoreRect(saved, screen, new AreaRect(0,0,1920,1080),out _), "分辨率变化");
+            Assert(!TaskbarWorkArea.TryRestoreRect("area=0,0,broken", screen, screen,out _), "错误坐标");
+        });
+        Run("WorkArea_OnlyBottomTray", () => {
+            var screen = new AreaRect(0, 0, 2560, 1440);
+            var work = new AreaRect(35, 24, 2560, 1368);
+            var bar = new AreaRect(0, 1368, 2560, 1440);
+            Assert(TaskbarWorkArea.TryExpand(work, bar, screen, out var expanded), "匹配任务栏时应释放");
+            Assert(expanded.Equals(new AreaRect(35, 24, 2560, 1440)), "保留左侧和顶部工具栏");
+            Assert(!TaskbarWorkArea.TryExpand(screen, bar, screen, out _), "已经全高时保持原状");
+            Assert(!TaskbarWorkArea.TryExpand(work, new AreaRect(0, 1438, 2560, 1510), screen, out _), "不修改系统自动隐藏状态");
+            Assert(!TaskbarWorkArea.TryExpand(work, new AreaRect(0, 1400, 2560, 1440), screen, out _), "不占用其他工具栏");
+            Assert(!TaskbarWorkArea.TryExpand(work, bar, new AreaRect(0,0,1920,1080), out _), "屏幕变更时拒绝旧坐标");
+        });
         Run("VisibilityPreferences_DisableClearsBoth", () => {
             var cfg = new AppSettings("unused");
             Assert(cfg.RememberVisibility && !cfg.HideDesktop && !cfg.HideTaskbar, "首次启动应保留原状");
