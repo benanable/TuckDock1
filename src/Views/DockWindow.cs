@@ -29,6 +29,7 @@ public class DockWindow : Window
     private readonly DockConfigService _config;
     private readonly List<DockItem> _items;
     private readonly IconVisibilityController _icons;
+    private readonly TaskbarVisibilityController _taskbar;
     private readonly DispatcherTimer _iconSyncTimer;
     private readonly AutoHideController _autoHide;
 
@@ -47,14 +48,21 @@ public class DockWindow : Window
         _config = new DockConfigService();
         _items = _config.Load();
         _icons = new IconVisibilityController(_config.DataDirectory);
+        _taskbar = new TaskbarVisibilityController(_config.DataDirectory);
 
-        // 每 2 秒校正一次：explorer 重启后图标会重新出现，这里重新隐藏。
+        // 每 2 秒校正一次：explorer 重启后图标/任务栏会重新出现，这里重新隐藏。
         _iconSyncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        _iconSyncTimer.Tick += (_, _) => _icons.SyncToDesired();
+        _iconSyncTimer.Tick += (_, _) =>
+        {
+            _icons.SyncToDesired();
+            _taskbar.SyncToDesired();
+        };
         _iconSyncTimer.Start();
 
-        // 自动隐藏：鼠标触底滑出、离开后收回，收起时鼠标穿透。
+        // 自动隐藏（c11）：平时隐藏、触底弹出、60 秒无接触收回；弹出时播放图标水滴入场。
         _autoHide = new AutoHideController(this);
+        _autoHide.Expanded += PlayEntrance;
+        _autoHide.ContactOverride = HasOpenChildWindow;
 
         var border = new Border
         {
@@ -81,6 +89,7 @@ public class DockWindow : Window
         _panel.MouseLeave += (_, _) => _panel.ClearPointer();
 
         border.Child = _panel;
+        border.MouseRightButtonUp += OnBackgroundRightClick;
         Content = border;
 
         // 点击 Dock 不抢焦点：不加这两个样式，点图标会让前台窗口失去键盘焦点。
@@ -95,6 +104,7 @@ public class DockWindow : Window
             _autoHide.Dispose();
             _iconSyncTimer.Stop();
             _icons.RestoreOnExit();
+            _taskbar.RestoreOnExit();
             LogService.Info("Dock 窗口已关闭");
         };
     }
@@ -102,6 +112,7 @@ public class DockWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Render();
+        PlayEntrance();
         LogService.Info($"Dock 已显示，共 {_items.Count} 个条目");
     }
 
@@ -127,14 +138,8 @@ public class DockWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
-    /// <summary>把窗口放到工作区底部居中；内容变化后必须重新调用。</summary>
-    private void PositionAtBottom()
-    {
-        UpdateLayout();
-        Rect workArea = SystemParameters.WorkArea;
-        Left = workArea.Left + (workArea.Width - ActualWidth) / 2;
-        Top = workArea.Bottom - ActualHeight - 12;
-    }
+    /// <summary>把窗口放到屏幕物理底边居中（c11）；内容变化后必须重新调用。</summary>
+    private void PositionAtBottom() => _autoHide.PositionAtBottom();
 
     private void Render()
     {
@@ -196,6 +201,9 @@ public class DockWindow : Window
     /// <summary>自动隐藏控制器（托盘菜单可开关）。</summary>
     public AutoHideController AutoHide => _autoHide;
 
+    /// <summary>任务栏控制器（Dock 右键菜单与托盘菜单共用同一个实例）。</summary>
+    public TaskbarVisibilityController Taskbar => _taskbar;
+
     /// <summary>应用设置（由 AppHost 加载后注入，供设置窗口读写）。</summary>
     public AppSettings? Settings { get; set; }
 
@@ -248,21 +256,7 @@ public class DockWindow : Window
     private void OnIconToggleClick(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-
-        bool target = !_icons.DesiredVisible;
-        if (_icons.SetVisible(target, out string error))
-        {
-            Render();
-            return;
-        }
-
-        LogService.Warn("切换桌面图标失败：" + error);
-        MessageBox.Show(
-            this,
-            "切换桌面图标失败：" + Environment.NewLine + error,
-            "TuckDock",
-            MessageBoxButton.OK,
-            MessageBoxImage.Warning);
+        ToggleIcons();
     }
 
     private FrameworkElement CreateTile(DockItem item)
@@ -455,12 +449,8 @@ public class DockWindow : Window
 
     private static void AnimateScale(FrameworkElement element, double target)
     {
-        if (element.RenderTransform is not ScaleTransform transform)
-        {
-            transform = new ScaleTransform(1, 1);
-            element.RenderTransform = transform;
-            element.RenderTransformOrigin = new Point(0.5, 1.0);
-        }
+        TransformGroup group = EnsureTransform(element);
+        var transform = (ScaleTransform)group.Children[0];
 
         var animation = new DoubleAnimation(target, TimeSpan.FromMilliseconds(160))
         {
@@ -469,6 +459,176 @@ public class DockWindow : Window
 
         transform.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
         transform.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
+    }
+
+    /// <summary>
+    /// 每个磁贴用 TransformGroup：[0]=缩放（悬停放大），[1]=位移（水滴入场）。
+    /// 两者分开，入场动画与悬停放大互不覆盖。
+    /// </summary>
+    private static TransformGroup EnsureTransform(FrameworkElement element)
+    {
+        if (element.RenderTransform is TransformGroup existing
+            && existing.Children.Count == 2
+            && existing.Children[0] is ScaleTransform
+            && existing.Children[1] is TranslateTransform)
+        {
+            return existing;
+        }
+
+        var group = new TransformGroup();
+        group.Children.Add(new ScaleTransform(1, 1));
+        group.Children.Add(new TranslateTransform(0, 0));
+        element.RenderTransform = group;
+        element.RenderTransformOrigin = new Point(0.5, 1.0);
+        return group;
+    }
+
+    /// <summary>图标逐个「水滴」入场：自下而上弹入 + 淡入 + 轻微回弹，外框不动。</summary>
+    private void PlayEntrance()
+    {
+        int index = 0;
+        foreach (UIElement child in _panel.Children)
+        {
+            if (child is not FrameworkElement element)
+            {
+                continue;
+            }
+
+            TransformGroup group = EnsureTransform(element);
+            var translate = (TranslateTransform)group.Children[1];
+            double targetOpacity = element.Tag is DockItem item && item.IsMissing ? 0.35 : 1.0;
+            TimeSpan delay = TimeSpan.FromMilliseconds(index * 45);
+
+            element.Opacity = 0;
+            translate.Y = 46;
+
+            var drop = new DoubleAnimation(0, TimeSpan.FromMilliseconds(420))
+            {
+                BeginTime = delay,
+                EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.7 },
+            };
+            var fade = new DoubleAnimation(targetOpacity, TimeSpan.FromMilliseconds(220))
+            {
+                BeginTime = delay,
+            };
+
+            translate.BeginAnimation(TranslateTransform.YProperty, drop);
+            element.BeginAnimation(UIElement.OpacityProperty, fade);
+            index++;
+        }
+    }
+
+    /// <summary>子窗口（文件夹/搜索/设置）打开期间视为「接触」，Dock 不计时收回。</summary>
+    private static bool HasOpenChildWindow()
+    {
+        if (Application.Current is null)
+        {
+            return false;
+        }
+
+        foreach (Window window in Application.Current.Windows)
+        {
+            if (window.IsVisible && window is FolderWindow or SearchWindow or SettingsWindow)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>右键 Dock 空白处弹出的菜单（c11：任务栏隐藏后不依赖托盘的入口）。</summary>
+    private void OnBackgroundRightClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+
+        var menu = new ContextMenu();
+
+        var taskbarItem = new MenuItem
+        {
+            Header = _taskbar.DesiredVisible ? Strings.T("dock.taskbar.hide") : Strings.T("dock.taskbar.show"),
+        };
+        taskbarItem.Click += (_, _) => ToggleTaskbar();
+        menu.Items.Add(taskbarItem);
+
+        var iconsItem = new MenuItem
+        {
+            Header = _icons.DesiredVisible ? Strings.T("dock.icons.hide") : Strings.T("dock.icons.show"),
+        };
+        iconsItem.Click += (_, _) => ToggleIcons();
+        menu.Items.Add(iconsItem);
+
+        var settingsItem = new MenuItem { Header = Strings.T("tray.settings") };
+        settingsItem.Click += (_, _) => OpenSettings();
+        menu.Items.Add(settingsItem);
+
+        menu.Items.Add(new Separator());
+
+        var exitItem = new MenuItem { Header = Strings.T("tray.exit") };
+        exitItem.Click += (_, _) => ExitApplication();
+        menu.Items.Add(exitItem);
+
+        menu.PlacementTarget = this;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>切换任务栏可见性（Dock 右键菜单 / 托盘共用）。</summary>
+    public void ToggleTaskbar()
+    {
+        bool target = !_taskbar.DesiredVisible;
+        if (_taskbar.SetVisible(target, out string error))
+        {
+            return;
+        }
+
+        LogService.Warn("切换任务栏失败：" + error);
+        MessageBox.Show(
+            this,
+            "切换任务栏失败：" + Environment.NewLine + error,
+            "TuckDock",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
+    }
+
+    /// <summary>切换桌面图标可见性（Dock 眼睛按钮 / 右键菜单 / 托盘共用）。</summary>
+    public void ToggleIcons()
+    {
+        bool target = !_icons.DesiredVisible;
+        if (_icons.SetVisible(target, out string error))
+        {
+            Render();
+            return;
+        }
+
+        LogService.Warn("切换桌面图标失败：" + error);
+        MessageBox.Show(
+            this,
+            "切换桌面图标失败：" + Environment.NewLine + error,
+            "TuckDock",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
+    }
+
+    /// <summary>打开设置窗口。</summary>
+    public void OpenSettings()
+    {
+        if (Settings is null)
+        {
+            return;
+        }
+
+        new SettingsWindow(Settings, this, SettingsChanged ?? (() => { })).ShowDialog();
+    }
+
+    /// <summary>退出：先恢复桌面图标与任务栏，再关闭窗口并结束进程。</summary>
+    public void ExitApplication()
+    {
+        LogService.Info("Dock 入口：用户选择退出");
+        _icons.RestoreOnExit();
+        _taskbar.RestoreOnExit();
+        Close();
+        Application.Current.Shutdown();
     }
 
     private void OpenItem(DockItem item)

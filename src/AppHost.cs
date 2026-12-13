@@ -25,9 +25,17 @@ internal static class AppHost
             return RunIconCommand(iconCommand, args);
         }
 
+        // 任务栏控制命令（c11）同样不需要 UI。
+        string? taskbarCommand = GetOptionValue(args, "--taskbar");
+        if (taskbarCommand is not null)
+        {
+            return RunTaskbarCommand(taskbarCommand, args);
+        }
+
         // 正常启动前的兜底：上次若崩溃/被强杀，桌面图标可能还是隐藏状态。
         string dataDir = new DockConfigService().DataDirectory;
         IconVisibilityController.RecoverStaleState(dataDir);
+        TaskbarVisibilityController.RecoverStaleState(dataDir);
 
         // 用户设置（c9）：语言、自动隐藏、开机自启开关状态。
         var settings = new AppSettings(dataDir);
@@ -199,6 +207,67 @@ internal static class AppHost
 
             default:
                 Console.WriteLine("未知参数：--icons " + command + "（可用：state / hide / show）");
+                return 1;
+        }
+    }
+
+    /// <summary>
+    /// 任务栏控制命令（c11，供验证脚本与手动排查使用）。
+    /// <c>--taskbar state</c> 输出 visible / hidden / unavailable；
+    /// <c>--taskbar hide --hold 秒</c> 隐藏若干秒后自动恢复（安全）；<c>--taskbar show</c> 恢复。
+    /// </summary>
+    private static int RunTaskbarCommand(string command, string[] args)
+    {
+        switch (command.ToLowerInvariant())
+        {
+            case "state":
+                Console.Error.WriteLine(
+                    "bitness=" + (Environment.Is64BitProcess ? "x64" : "x86")
+                    + " integrity=" + DesktopIconService.GetProcessIntegrityLevel());
+                if (TaskbarService.TryGetVisible(out bool visible))
+                {
+                    Console.WriteLine(visible ? "visible" : "hidden");
+                    return 0;
+                }
+                Console.WriteLine("unavailable");
+                return 2;
+
+            case "show":
+                if (!TaskbarService.TrySetVisible(true, out string showError))
+                {
+                    Console.WriteLine("FAILED: " + showError);
+                    return 1;
+                }
+                Console.WriteLine("visible");
+                return 0;
+
+            case "hide":
+                if (!int.TryParse(GetOptionValue(args, "--hold"), out int holdSeconds) || holdSeconds <= 0)
+                {
+                    Console.WriteLine("用法：--taskbar hide --hold <秒数>（必须带 --hold，避免任务栏永久消失）");
+                    return 1;
+                }
+
+                if (!TaskbarService.TrySetVisible(false, out string hideError))
+                {
+                    Console.WriteLine("FAILED: " + hideError);
+                    return 1;
+                }
+
+                Console.WriteLine("hidden");
+                LogService.Info($"任务栏已隐藏，{holdSeconds} 秒后自动恢复");
+                System.Threading.Thread.Sleep(holdSeconds * 1000);
+
+                if (!TaskbarService.TrySetVisible(true, out string restoreError))
+                {
+                    Console.WriteLine("FAILED(restore): " + restoreError);
+                    return 1;
+                }
+                Console.WriteLine("restored");
+                return 0;
+
+            default:
+                Console.WriteLine("未知参数：--taskbar " + command + "（可用：state / hide / show）");
                 return 1;
         }
     }

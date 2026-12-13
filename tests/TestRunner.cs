@@ -38,6 +38,12 @@ internal static class TestRunner
         Run("c8 Search_IsOfficeFile_TrueForOffice", SearchIsOfficeFileTrue);
         Run("c8 Search_IsOfficeFile_FalseForOther", SearchIsOfficeFileFalseForOther);
         Run("c8 Search_Matches_IgnoresCase", SearchMatchesIgnoresCase);
+        Run("c11 TaskbarController_DesiredVisible_DefaultsTrue", TaskbarControllerDefaultsVisible);
+        Run("c11 TaskbarController_RecoverStale_WithoutFlag_NoOp", TaskbarRecoverStaleWithoutFlagIsNoOp);
+        Run("c11 VisibilityController_SetVisible_Hidden_WritesFlag", CoreHiddenWritesFlag);
+        Run("c11 VisibilityController_SetVisible_Visible_ClearsFlag", CoreVisibleClearsFlag);
+        Run("c11 VisibilityController_RecoverStale_WithFlag_Restores", CoreRecoverStaleRestores);
+        Run("c11 VisibilityController_Sync_RehidesWhenExternalRestored", CoreSyncRehides);
 
         Console.WriteLine();
         Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
@@ -489,6 +495,142 @@ internal static class TestRunner
             string temp = service.FilePath + ".tmp";
             Assert(!File.Exists(temp), "atomic save must not leave a .tmp file behind");
             Assert(File.Exists(service.FilePath), "config file must exist after save");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    // ---------------- c11：任务栏控制器接口（与桌面图标共用核心） ----------------
+
+    private static void TaskbarControllerDefaultsVisible()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            var controller = new TaskbarVisibilityController(dir);
+            Assert(controller.DesiredVisible, "新任务栏控制器的期望状态应为可见");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    private static void TaskbarRecoverStaleWithoutFlagIsNoOp()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            TaskbarVisibilityController.RecoverStaleState(dir);
+            Assert(
+                !File.Exists(Path.Combine(dir, "taskbar-hidden.flag")),
+                "无标记时不应产生任务栏标记文件");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    // ---------------- c11：共用三层保障核心（用假目标，不碰真实系统） ----------------
+
+    /// <summary>可控的假目标：记录调用、返回预设结果，避免测试操作真实 explorer。</summary>
+    private sealed class FakeTarget : IVisibilityTarget
+    {
+        public string DisplayName => "测试目标";
+        public bool Visible = true;
+        public bool SetResult = true;
+        public int SetCalls;
+        public bool LastSetTarget;
+
+        public bool TrySetVisible(bool visible, out string error)
+        {
+            SetCalls++;
+            LastSetTarget = visible;
+            error = string.Empty;
+            if (SetResult)
+            {
+                Visible = visible;
+            }
+            return SetResult;
+        }
+
+        public bool TryGetVisible(out bool visible)
+        {
+            visible = Visible;
+            return true;
+        }
+    }
+
+    private static void CoreHiddenWritesFlag()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            var target = new FakeTarget();
+            var core = new VisibilityController(dir, "test.flag", target);
+            Assert(core.SetVisible(false, out _), "假目标应成功");
+            Assert(!core.DesiredVisible, "隐藏后期望状态应为不可见");
+            Assert(File.Exists(Path.Combine(dir, "test.flag")), "隐藏时必须写残留标记");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    private static void CoreVisibleClearsFlag()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            var target = new FakeTarget();
+            var core = new VisibilityController(dir, "test.flag", target);
+            core.SetVisible(false, out _);
+            core.SetVisible(true, out _);
+            Assert(core.DesiredVisible, "恢复后期望状态应为可见");
+            Assert(!File.Exists(Path.Combine(dir, "test.flag")), "恢复可见时必须清除标记");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    private static void CoreRecoverStaleRestores()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "test.flag"), "pid=1");
+            var target = new FakeTarget { Visible = false };
+            VisibilityController.RecoverStaleState(dir, "test.flag", target);
+            Assert(target.LastSetTarget, "兜底应调用「显示」");
+            Assert(target.Visible, "兜底后目标应可见");
+            Assert(!File.Exists(Path.Combine(dir, "test.flag")), "兜底成功后应清除残留标记");
+        }
+        finally
+        {
+            Cleanup(dir);
+        }
+    }
+
+    private static void CoreSyncRehides()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            var target = new FakeTarget();
+            var core = new VisibilityController(dir, "test.flag", target);
+            core.SetVisible(false, out _);   // 期望隐藏
+            target.Visible = true;           // 模拟 explorer 重启后外部恢复
+            int before = target.SetCalls;
+            core.SyncToDesired();
+            Assert(target.SetCalls > before, "校正应再次调用设置");
+            Assert(!target.LastSetTarget, "校正应重新隐藏");
+            Assert(!target.Visible, "校正后目标应回到隐藏");
         }
         finally
         {

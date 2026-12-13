@@ -70,11 +70,13 @@ internal static class Program
             // 只有存在「图标已隐藏」标记时才会动手，正常退出时无副作用。
             try
             {
-                IconVisibilityController.RecoverStaleState(new DockConfigService().DataDirectory);
+                string dataDir = new DockConfigService().DataDirectory;
+                IconVisibilityController.RecoverStaleState(dataDir);
+                TaskbarVisibilityController.RecoverStaleState(dataDir);
             }
             catch (Exception ex)
             {
-                LogService.Warn("退出兜底恢复桌面图标失败：" + ex.Message);
+                LogService.Warn("退出兜底恢复桌面图标/任务栏失败：" + ex.Message);
             }
 
             if (mutex is not null)

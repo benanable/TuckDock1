@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    c11 任务栏可见性验证程序（独立于主程序，不参与 TuckDock 构建）。
+    目的：在真机确认 ShowWindow/SetWindowPos 能切换 Shell_TrayWnd 可见性，
+    并打印屏幕物理尺寸与 DPI，验证「贴物理底边」的定位口径（隐藏任务栏不改变 WorkArea）。
+
+    控制台子系统（Exe）：这台机器上 WinExe 无法启动，与主程序一致。
+    需在真实桌面（中完整性）运行；Low 完整性沙箱内操作会被系统静默阻止。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>TaskbarProbe</AssemblyName>
+    <RootNamespace>TaskbarProbe</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <OutputPath>bin</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

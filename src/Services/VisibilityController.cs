@@ -1,0 +1,189 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+
+namespace TuckDock.Services;
+
+/// <summary>
+/// 一个可切换可见性的系统目标（桌面图标 / 任务栏）。
+/// 把具体的 Win32 操作抽象出来，让三层保障逻辑（<see cref="VisibilityController"/>）只写一份。
+/// </summary>
+public interface IVisibilityTarget
+{
+    /// <summary>日志用的中文名（如「桌面图标」「任务栏」）。</summary>
+    string DisplayName { get; }
+
+    bool TrySetVisible(bool visible, out string error);
+
+    bool TryGetVisible(out bool visible);
+}
+
+/// <summary>桌面图标目标（委托 <see cref="DesktopIconService"/>）。</summary>
+public sealed class DesktopIconTarget : IVisibilityTarget
+{
+    public string DisplayName => "桌面图标";
+    public bool TrySetVisible(bool visible, out string error) => DesktopIconService.TrySetVisible(visible, out error);
+    public bool TryGetVisible(out bool visible) => DesktopIconService.TryGetVisible(out visible);
+}
+
+/// <summary>任务栏目标（委托 <see cref="TaskbarService"/>）。</summary>
+public sealed class TaskbarTarget : IVisibilityTarget
+{
+    public string DisplayName => "任务栏";
+    public bool TrySetVisible(bool visible, out string error) => TaskbarService.TrySetVisible(visible, out error);
+    public bool TryGetVisible(out bool visible) => TaskbarService.TryGetVisible(out visible);
+}
+
+/// <summary>
+/// 可见性控制的「三层保障」核心（c3 桌面图标 / c11 任务栏共用同一份逻辑）：
+/// <list type="number">
+/// <item>运行期校正：定时 <see cref="SyncToDesired"/>，explorer 重启或外部恢复后重新应用期望状态。</item>
+/// <item>正常退出恢复：<see cref="RestoreOnExit"/>。</item>
+/// <item>崩溃残留标记 + 下次启动兜底：隐藏时写标记文件，<see cref="RecoverStaleState"/> 启动时检测并恢复。</item>
+/// </list>
+/// 具体操作哪个系统目标由 <see cref="IVisibilityTarget"/> 决定，标记文件名各自独立。
+/// </summary>
+public class VisibilityController
+{
+    private readonly string _flagPath;
+    private readonly IVisibilityTarget _target;
+    private bool _desiredVisible = true;
+
+    public VisibilityController(string stateDirectory, string flagFileName, IVisibilityTarget target)
+    {
+        _flagPath = Path.Combine(stateDirectory, flagFileName);
+        _target = target;
+    }
+
+    /// <summary>当前期望的可见性。</summary>
+    public bool DesiredVisible => _desiredVisible;
+
+    /// <summary>设置并立即应用可见性；成功后同步标记文件。</summary>
+    public bool SetVisible(bool visible, out string error)
+    {
+        if (!_target.TrySetVisible(visible, out error))
+        {
+            return false;
+        }
+
+        _desiredVisible = visible;
+
+        if (visible)
+        {
+            ClearFlag();
+        }
+        else
+        {
+            WriteFlag();
+        }
+
+        LogService.Info(_target.DisplayName + "切换为：" + (visible ? "可见" : "隐藏"));
+        return true;
+    }
+
+    /// <summary>按期望状态校正实际状态（定时轮询用）。</summary>
+    public void SyncToDesired()
+    {
+        if (_desiredVisible)
+        {
+            // 期望可见时不强制动作，避免和用户操作打架。
+            return;
+        }
+
+        if (!_target.TryGetVisible(out bool actual))
+        {
+            return; // explorer 正在重启，下一轮再试。
+        }
+
+        if (actual)
+        {
+            if (_target.TrySetVisible(false, out string error))
+            {
+                LogService.Info("检测到" + _target.DisplayName + "被外部恢复，已重新隐藏（explorer 重启或手动切换）");
+            }
+            else
+            {
+                LogService.Warn("重新隐藏" + _target.DisplayName + "失败：" + error);
+            }
+        }
+    }
+
+    /// <summary>恢复可见并清除标记。退出路径统一调用这里。</summary>
+    public void RestoreOnExit()
+    {
+        if (_desiredVisible)
+        {
+            ClearFlag();
+            return;
+        }
+
+        if (_target.TrySetVisible(true, out string error))
+        {
+            _desiredVisible = true;
+            ClearFlag();
+            LogService.Info("退出前已恢复" + _target.DisplayName);
+        }
+        else
+        {
+            // 恢复失败时保留标记，交给下次启动的兜底逻辑处理。
+            LogService.Warn("退出前恢复" + _target.DisplayName + "失败（保留标记以便下次启动修复）：" + error);
+        }
+    }
+
+    /// <summary>启动时兜底：上次若崩溃/被强杀，目标可能仍处于隐藏状态。</summary>
+    public static void RecoverStaleState(string stateDirectory, string flagFileName, IVisibilityTarget target)
+    {
+        string flagPath = Path.Combine(stateDirectory, flagFileName);
+
+        if (!File.Exists(flagPath))
+        {
+            return;
+        }
+
+        LogService.Warn("检测到上次异常退出时" + target.DisplayName + "仍被隐藏，正在恢复");
+
+        if (target.TrySetVisible(true, out string error))
+        {
+            TryDelete(flagPath);
+            LogService.Info(target.DisplayName + "已恢复，残留标记已清除");
+        }
+        else
+        {
+            LogService.Warn("恢复" + target.DisplayName + "失败（标记保留）：" + error);
+        }
+    }
+
+    private void WriteFlag()
+    {
+        try
+        {
+            string dir = Path.GetDirectoryName(_flagPath) ?? ".";
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(
+                _flagPath,
+                "pid=" + Process.GetCurrentProcess().Id + Environment.NewLine
+                + "time=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine);
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("写入" + _target.DisplayName + "状态标记失败：" + ex.Message);
+        }
+    }
+
+    private void ClearFlag() => TryDelete(_flagPath);
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("删除状态标记失败：" + ex.Message);
+        }
+    }
+}

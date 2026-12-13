@@ -68,6 +68,7 @@ public class TrayIcon : IDisposable
         menu.Items.Add(autoHideItem);
 
         menu.Items.Add(Strings.T("tray.icons"), null, OnToggleIcons);
+        menu.Items.Add(Strings.T("tray.taskbar"), null, (_, _) => _dock.ToggleTaskbar());
         menu.Items.Add(new WinForms.ToolStripSeparator());
 
         menu.Items.Add(Strings.T("tray.settings"), null, (_, _) =>
@@ -119,10 +120,8 @@ public class TrayIcon : IDisposable
     {
         LogService.Info("托盘：用户选择退出");
 
-        // 先恢复桌面图标，再关闭窗口并结束进程。
-        _icons.RestoreOnExit();
-        _dock.Close();
-        Application.Current.Shutdown();
+        // 统一走 Dock 的退出路径：先恢复桌面图标与任务栏，再关闭窗口并结束进程。
+        _dock.ExitApplication();
     }
 
     public void Dispose()

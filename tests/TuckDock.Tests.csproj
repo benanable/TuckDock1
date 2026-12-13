@@ -24,6 +24,9 @@
     <Compile Include="..\src\Services\DockConfigService.cs" Link="Shared\DockConfigService.cs" />
     <Compile Include="..\src\Services\DesktopIconService.cs" Link="Shared\DesktopIconService.cs" />
     <Compile Include="..\src\Services\IconVisibilityController.cs" Link="Shared\IconVisibilityController.cs" />
+    <Compile Include="..\src\Services\VisibilityController.cs" Link="Shared\VisibilityController.cs" />
+    <Compile Include="..\src\Services\TaskbarService.cs" Link="Shared\TaskbarService.cs" />
+    <Compile Include="..\src\Services\TaskbarVisibilityController.cs" Link="Shared\TaskbarVisibilityController.cs" />
     <Compile Include="..\src\Services\DesktopSearchService.cs" Link="Shared\DesktopSearchService.cs" />
   </ItemGroup>
 

@@ -27,5 +27,8 @@ probe/*.png
 # ---------- c2 毛玻璃验证的运行产物（归档副本在 docs/glass/） ----------
 probe/glass/out/
 
+# ---------- c11 任务栏验证的运行产物 ----------
+probe/taskbar/out/
+
 # ---------- archived legacy ----------
 .archive/
