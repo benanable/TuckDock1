@@ -30,7 +30,7 @@ public sealed class SettingsWindow : Window
         _dock = dock;
         _changed = onChanged;
         Width = 660;
-        Height = 482;
+        Height = Math.Min(600, SystemParameters.WorkArea.Height - 24);
         MinWidth = 540;
         MinHeight = 360;
         Topmost = true;
@@ -52,6 +52,8 @@ public sealed class SettingsWindow : Window
         Build(0);
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }
+
+    internal void ShowDesktopPage() => Build(3);
 
     private void Build(int index)
     {

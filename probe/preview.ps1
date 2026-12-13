@@ -61,6 +61,15 @@ try {
     $prefs = [TuckDock.Views.SettingsWindow]::new($dock.Settings, $dock, [Action]{})
     foreach ($page in 0..4) { $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs, @([int]$page)) }
     Test-Condition ($null -ne $prefs.Content) 'Settings pages'
+    $prefs.ShowActivated = $false
+    $prefs.IsHitTestVisible = $false
+    $prefs.Opacity = 0
+    $prefs.Show()
+    $prefs.GetType().GetMethod('ShowDesktopPage',$flags).Invoke($prefs,@())
+    $prefs.UpdateLayout()
+    if ([Windows.SystemParameters]::WorkArea.Height -ge 630) {
+        Test-Condition ($prefs.Content.Children[1].ScrollableHeight -lt 1) 'Desktop and taskbar page fits'
+    }
     $prefs.Close()
     $persisted = [TuckDock.Services.DockConfigService]::new($dir).Load()
     Test-Condition ($persisted.Count -eq $initial+1 -and $persisted[$initial].Path -eq $link) 'Reload pins'
