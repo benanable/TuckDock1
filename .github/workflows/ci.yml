@@ -9,6 +9,8 @@ on:
       - 'tests/**'
       - 'build.ps1'
       - 'verify.ps1'
+      - 'publish.ps1'
+      - 'installer.iss'
       - 'TuckDock.csproj'
       - 'tests/TuckDock.Tests.csproj'
       - '.github/workflows/**'
@@ -48,9 +50,15 @@ jobs:
         run: |
           powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
 
+      - name: Verify portable package and release version
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\publish.ps1
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: TuckDock-exe
-          path: bin/TuckDock.exe
+          path: |
+            bin/TuckDock.exe
+            dist/*-portable.zip
           if-no-files-found: error
