@@ -160,3 +160,39 @@ powershell -ExecutionPolicy Bypass -File .\verify-icons.ps1
 | 运行截图 | `docs/dock-window.png` |
 | 单元测试 | `tests/TestRunner.cs` |
 | CI 配置 | `.github/workflows/ci.yml` |
+
+---
+
+## c11 任务栏隐藏 + Dock 显隐重做（2026-12-13）
+
+### 三命令（沙箱内可验证部分）
+
+```
+build.ps1          → BUILD OK: bin\TuckDock.exe (69120 bytes)
+tests\run-tests.ps1 → PASSED: 27  FAILED: 0   （新增 6 项验证共用三层保障核心）
+verify.ps1         → SHOT SAVED: docs\dock-window.png (12625 bytes，已目视确认)
+```
+
+新增单测（用假目标 FakeTarget，不操作真实 explorer，CI 安全）：
+任务栏控制器期望默认值、无标记兜底无副作用、隐藏写标记、恢复清标记、
+残留标记兜底恢复、外部恢复后校正重隐藏。
+
+### probe/taskbar 取证（沙箱内运行）
+
+```
+bitness=x64  integrity=Low
+physicalScreen=2560x1440  dpi=144  scaleFactor=1.5
+screenDips≈1706.7x960   ← 物理底边定位口径（用 960 DIP，而非 WorkArea.Bottom≈928）
+taskbarHwnd=262580  visibleBefore=True
+```
+
+`--taskbar` 命令冒烟：state 正常输出 visible；Low 完整性下 hide 优雅报失败
+（带完整性诊断、任务栏未被误隐藏）；缺 --hold 有用法保护。
+
+### 待真机验收（AI 沙箱 Low 完整性无法操作 explorer）
+
+以下需在真实桌面双击脚本取证，与 c3 同一限制：
+1. 任务栏隐藏前后截图：双击 `verify-taskbar.ps1`（换纯色壁纸→隐藏 6 秒→截图→恢复→还原壁纸）
+2. 60 秒无接触收回实测：运行主程序，弹出后鼠标移开静置 1 分钟观察收回
+3. 强杀后重启兜底：隐藏任务栏后强杀进程，重启确认任务栏自动恢复
+4. probe 真机切换：`probe\taskbar\run.ps1`（隐藏 5 秒自动恢复，report.txt 记 RESULT=OK）
