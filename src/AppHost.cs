@@ -119,7 +119,7 @@ internal static class AppHost
                     SaveWindowRender(window, screenshotPath);
                     if (window.StatusPanel is { } status)
                         SaveWindowRender(status, Path.ChangeExtension(screenshotPath, "status.png"));
-                    var prefs = new SettingsWindow(settings, window, window.RenderDock) { ShowActivated = false, Opacity = 0 };
+                    var prefs = new SettingsWindow(settings, window, window.RenderDock) { ShowActivated = false, Opacity = 0, IsHitTestVisible = false };
                     prefs.Show();
                     prefs.UpdateLayout();
                     SaveWindowRender((FrameworkElement)prefs.Content, Path.ChangeExtension(screenshotPath, "settings.png"));

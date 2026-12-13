@@ -25,6 +25,7 @@ try {
     $root = $dockType.GetField('_items', $flags).GetValue($dock)
     $initial = $root.Count
     $panel = $dockType.GetField('_panel', $flags).GetValue($dock)
+    Test-Condition (!$dock.IsHitTestVisible) 'Isolated preview does not accept user clicks'
     Test-Condition ($panel.Children.Count -eq $initial + 3) 'Dock layout'
     $export = $assembly.GetType('TuckDock.Services.ShortcutExport')
     $link = $export.GetMethod('Write', $static).Invoke($null, @($root[0], $dir.PSObject.BaseObject))

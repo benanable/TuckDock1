@@ -71,6 +71,7 @@ internal sealed class StatusWindow : Window
 
     internal void Apply(bool preview)
     {
+        IsHitTestVisible = !preview;
         _dock.StyleFrame(_frame);
         _hide.Enabled = !preview && _dock.Settings.StatusAutoHide;
         _hide.IdleHideMs = _dock.Settings.Delay * 1000;

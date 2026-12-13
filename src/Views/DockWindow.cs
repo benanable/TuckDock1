@@ -38,6 +38,7 @@ public partial class DockWindow : Window
     public DockWindow(string? previewDirectory = null)
     {
         _preview = previewDirectory != null;
+        IsHitTestVisible = !_preview;
         _config = new DockConfigService(previewDirectory);
         _store = new ShortcutStore(_config.DataDirectory, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
         _items = _config.Load();
