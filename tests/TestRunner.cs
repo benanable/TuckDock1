@@ -17,6 +17,21 @@ internal static class TestRunner
 
     private static int Main()
     {
+        Run("Visibility_FailedRestoreDoesNotRehide", () => {
+            string dir = NewTempDir();
+            try {
+                var target = new FakeTarget();
+                var ctrl = new VisibilityController(dir,"pending",target);
+                ctrl.SetVisible(false, out _);
+                // 窗口已显示，但系统尚未确认工作区恢复。
+                target.Visible = true;
+                target.SetResult = false;
+                Assert(!ctrl.SetVisible(true, out _), "恢复失败需要反馈");
+                target.SetResult = true;
+                ctrl.SyncToDesired();
+                Assert(target.Visible && ctrl.DesiredVisible && File.Exists(Path.Combine(dir,"pending")), "不能重新隐藏，重试所需的记录也不能丢");
+            } finally { Cleanup(dir); }
+        });
         Run("WorkArea_RestoreOnlyOurOwnChange", () => {
             var screen = new AreaRect(0,0,2560,1440);
             var saved = "area=0,0,2560,1368,2560,1440";

@@ -284,7 +284,12 @@ public partial class DockWindow : Window
 
     public void ToggleTaskbar()
     {
-        if (!Taskbar.SetVisible(TaskbarHidden, out string error)) { Warn(error); return; }
+        bool show = TaskbarHidden;
+        if (!Taskbar.SetVisible(show, out string error))
+        {
+            Warn(error);
+            if (!show || !Taskbar.DesiredVisible) return;
+        }
         _until = null;
         Settings.HideTaskbar = Settings.RememberVisibility && !Taskbar.DesiredVisible;
         Settings.Save();

@@ -40,8 +40,8 @@ public sealed class TaskbarTarget : IVisibilityTarget
         if (!visible) _area?.Release();
         else if (_area?.Restore() == false)
         {
-            // 已经恢复任务栏，不能再由轮询将其隐藏。
-            LogService.Warn("任务栏已显示，Windows 未确认工作区恢复");
+            error = "任务栏已显示，Windows 未确认工作区恢复。已保留恢复记录。";
+            return false;
         }
         return true;
     }
@@ -94,8 +94,16 @@ public class VisibilityController
         }
         if (!_target.TrySetVisible(visible, out error))
         {
-            if (!visible && !_owned && _target.TryGetVisible(out bool stillVisible) && stillVisible)
-                ClearFlag();
+            if (_target.TryGetVisible(out bool stillVisible) && stillVisible)
+            {
+                if (visible)
+                {
+                    // 显示窗口成功、恢复布局失败。暂停隐藏校正并保留恢复记录。
+                    _desiredVisible = true;
+                    _owned = false;
+                }
+                else if (!_owned) ClearFlag();
+            }
             return false;
         }
         _desiredVisible = visible;
@@ -139,11 +147,8 @@ public class VisibilityController
     {
         if (!_owned) return;
 
-        if (_target.TrySetVisible(true, out string error))
+        if (SetVisible(true, out string error))
         {
-            _desiredVisible = true;
-            _owned = false;
-            ClearFlag();
             LogService.Info("退出前已恢复" + _target.DisplayName);
         }
         else
