@@ -126,12 +126,21 @@ public sealed class SettingsWindow : Window
                 Check(L("显示开始菜单入口", "Start button"), _prefs.Start, v => _prefs.Start = v);
                 break;
             case 3:
+                Check(L("隐藏 Windows 任务栏", "Hide Windows taskbar"), _dock.TaskbarHidden, v => {
+                    if (v != _dock.TaskbarHidden) _dock.ToggleTaskbar();
+                    Build(3);
+                });
+                Check(L("隐藏桌面图标", "Hide desktop icons"), !_dock.Icons.DesiredVisible, v => {
+                    if (v == _dock.Icons.DesiredVisible) _dock.ToggleIcons();
+                    Build(3);
+                });
+                Check(L("记住显隐选择，下次启动时应用", "Remember visibility on launch"), _prefs.RememberVisibility,
+                    v => _prefs.SetRememberVisibility(v, !_dock.Icons.DesiredVisible, _dock.TaskbarHidden));
+                Hint(L("蓝色按钮表示已隐藏。退出时会恢复本次隐藏的项目。", "Blue means hidden. Exiting restores items hidden by TuckDock."));
                 Check(L("在 Dock 显示「桌面」按钮", "Show desktop button"), _prefs.ShowDesktopToggle, v => _prefs.ShowDesktopToggle = v);
                 Check(L("在 Dock 显示「任务栏」按钮", "Show taskbar button"), _prefs.ShowTaskbarToggle, v => _prefs.ShowTaskbarToggle = v);
                 Check(L("显示右下角状态区", "Show status area"), _prefs.Status, v => _prefs.Status = v);
                 Check(L("状态区独立自动收起", "Auto-hide status area"), _prefs.StatusAutoHide, v => _prefs.StatusAutoHide = v);
-                ActionRow(T(_dock.Icons.DesiredVisible ? "dock.icons.hide" : "dock.icons.show"), () => { _dock.ToggleIcons(); Build(3); });
-                ActionRow(T(_dock.Taskbar.DesiredVisible ? "dock.taskbar.hide" : "dock.taskbar.show"), () => { _dock.ToggleTaskbar(); Build(3); });
                 ActionRow(L("恢复桌面与任务栏", "Restore desktop and taskbar"), () => { _dock.Restore(); Build(3); });
                 ActionRow(L("Windows 任务栏自动隐藏设置", "Windows taskbar settings"), () => ItemLauncher.Open(new DockItem { Name = "Windows", Path = "ms-settings:taskbar" }));
                 Hint(L("点右下角 ∧ 访问原生托盘。完全隐藏后仍可右键 Dock 空白处恢复或退出。", "Use ∧ for the native tray. Right-click the dock background to restore or quit."));

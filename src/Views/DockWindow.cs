@@ -153,7 +153,7 @@ public partial class DockWindow : Window
 
     private Border VisibilityButton(bool taskbar)
     {
-        bool hidden = !(taskbar ? Taskbar.DesiredVisible : Icons.DesiredVisible);
+        bool hidden = taskbar ? TaskbarHidden : !Icons.DesiredVisible;
         var ink = hidden ? Brushes.White : new SolidColorBrush(Color.FromRgb(30, 54, 87));
         string title = taskbar ? L("任务栏", "Taskbar") : L("桌面", "Desktop");
         string action = T((taskbar ? "dock.taskbar." : "dock.icons.") + (hidden ? "show" : "hide"));
@@ -229,7 +229,7 @@ public partial class DockWindow : Window
         });
         Option(menu, T("dock.search"), () => new SearchWindow().Show());
         menu.Items.Add(new Separator());
-        Option(menu, T(Taskbar.DesiredVisible ? "dock.taskbar.hide" : "dock.taskbar.show"), ToggleTaskbar);
+        Option(menu, T(TaskbarHidden ? "dock.taskbar.show" : "dock.taskbar.hide"), ToggleTaskbar);
         Option(menu, T(Icons.DesiredVisible ? "dock.icons.hide" : "dock.icons.show"), ToggleIcons);
         Option(menu, L("恢复桌面与任务栏", "Restore desktop and taskbar"), Restore);
         Option(menu, T("tray.exit"), ExitApplication);
@@ -262,22 +262,40 @@ public partial class DockWindow : Window
         MessageBox.Show(error, "TuckDock", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
+    internal bool TaskbarHidden => _until.HasValue || !Taskbar.DesiredVisible;
+
+    internal void ApplyVisibility()
+    {
+        if (!Settings.RememberVisibility) return;
+        if (Settings.HideDesktop && Icons.DesiredVisible && !Icons.SetVisible(false, out string iconError))
+            Warn(iconError);
+        if (Settings.HideTaskbar && Taskbar.DesiredVisible && !Taskbar.SetVisible(false, out string barError))
+            Warn(barError);
+        RenderDock();
+    }
+
     public void ToggleIcons()
     {
-        if (!Icons.SetVisible(!Icons.DesiredVisible, out string error)) Warn(error);
+        if (!Icons.SetVisible(!Icons.DesiredVisible, out string error)) { Warn(error); return; }
+        Settings.HideDesktop = Settings.RememberVisibility && !Icons.DesiredVisible;
+        Settings.Save();
         RenderDock();
     }
 
     public void ToggleTaskbar()
     {
+        if (!Taskbar.SetVisible(TaskbarHidden, out string error)) { Warn(error); return; }
         _until = null;
-        if (!Taskbar.SetVisible(!Taskbar.DesiredVisible, out string error)) Warn(error);
+        Settings.HideTaskbar = Settings.RememberVisibility && !Taskbar.DesiredVisible;
+        Settings.Save();
         RenderDock();
     }
 
     public void Restore()
     {
         _until = null;
+        Settings.HideDesktop = Settings.HideTaskbar = false;
+        Settings.Save();
         Icons.RestoreOnExit();
         Taskbar.RestoreOnExit();
         AutoHide.Suspended = false;

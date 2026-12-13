@@ -17,6 +17,25 @@ internal static class TestRunner
 
     private static int Main()
     {
+        Run("VisibilityPreferences_DisableClearsBoth", () => {
+            var cfg = new AppSettings("unused");
+            Assert(cfg.RememberVisibility && !cfg.HideDesktop && !cfg.HideTaskbar, "首次启动应保留原状");
+            cfg.SetRememberVisibility(true, false, true);
+            Assert(cfg.HideTaskbar && !cfg.HideDesktop, "只记忆任务栏");
+            cfg.SetRememberVisibility(false, true, true);
+            Assert(!cfg.HideTaskbar && !cfg.HideDesktop && !cfg.RememberVisibility, "禁用时不应留旧偏好");
+        });
+        Run("VisibilityPreferences_RoundTrip", () => {
+            string dir = NewTempDir();
+            try {
+                var cfg = new AppSettings(dir);
+                File.WriteAllText(cfg.FilePath, "HideDesktop=1\nHideTaskbar=1\nRememberVisibility=1\n");
+                cfg.Load();
+                cfg.Save();
+                string text = File.ReadAllText(cfg.FilePath);
+                Assert(text.Contains("HideDesktop=1") && text.Contains("HideTaskbar=1") && text.Contains("RememberVisibility=1"), "重启丢失显隐偏好");
+            } finally { Cleanup(dir); }
+        });
         Run("VisibilityButtons_DefaultsAndRoundTrip", () => {
             string dir = NewTempDir();
             try {

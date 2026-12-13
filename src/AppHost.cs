@@ -37,6 +37,8 @@ internal static class AppHost
         bool onceMode = HasFlag(args, "--once");
         bool preview = screenshotMode;
         string dataDir = preview ? Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")) : new DockConfigService().DataDirectory;
+        bool recovery = File.Exists(Path.Combine(dataDir, IconVisibilityController.FlagFileName))
+            || File.Exists(Path.Combine(dataDir, TaskbarVisibilityController.FlagFileName));
         if (!preview)
         {
             IconVisibilityController.RecoverStaleState(dataDir);
@@ -59,6 +61,16 @@ internal static class AppHost
 
         var window = new DockWindow(preview ? dataDir : null);
         window.Settings = settings;
+        // 窗口和退出入口准备好后再应用。异常恢复启动、截图和短时验证均保留系统原状。
+        if (!preview && !onceMode && !recovery && settings.RememberVisibility)
+        {
+            void FirstRender(object? sender, EventArgs args)
+            {
+                window.ContentRendered -= FirstRender;
+                window.ApplyVisibility();
+            }
+            window.ContentRendered += FirstRender;
+        }
         if (!settings.AutoHide)
         {
             window.AutoHide.Enabled = false;

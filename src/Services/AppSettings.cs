@@ -30,6 +30,9 @@ public class AppSettings
 
     public bool ShowDesktopToggle { get; set; } = true;
     public bool ShowTaskbarToggle { get; set; } = true;
+    public bool RememberVisibility { get; set; } = true;
+    public bool HideDesktop { get; set; }
+    public bool HideTaskbar { get; set; }
     public bool Collect { get; set; }
     public bool Status { get; set; } = true;
     public bool Running { get; set; } = true;
@@ -74,6 +77,9 @@ public class AppSettings
                         break;
                     case "ShowDesktopToggle": ShowDesktopToggle = value == "1"; break;
                     case "ShowTaskbarToggle": ShowTaskbarToggle = value == "1"; break;
+                    case "RememberVisibility": RememberVisibility = value == "1"; break;
+                    case "HideDesktop": HideDesktop = value == "1"; break;
+                    case "HideTaskbar": HideTaskbar = value == "1"; break;
                     case "Collect": Collect = value == "1"; break;
                     case "Status": Status = value == "1"; break;
                     case "Running": Running = value == "1"; break;
@@ -105,6 +111,13 @@ public class AppSettings
         }
     }
 
+    internal void SetRememberVisibility(bool remember, bool desktopHidden, bool taskbarHidden)
+    {
+        RememberVisibility = remember;
+        HideDesktop = remember && desktopHidden;
+        HideTaskbar = remember && taskbarHidden;
+    }
+
     public void Save()
     {
         try
@@ -119,6 +132,9 @@ public class AppSettings
 
             sb.AppendLine("ShowDesktopToggle=" + (ShowDesktopToggle ? "1" : "0"));
             sb.AppendLine("ShowTaskbarToggle=" + (ShowTaskbarToggle ? "1" : "0"));
+            sb.AppendLine("RememberVisibility=" + (RememberVisibility ? "1" : "0"));
+            sb.AppendLine("HideDesktop=" + (HideDesktop ? "1" : "0"));
+            sb.AppendLine("HideTaskbar=" + (HideTaskbar ? "1" : "0"));
             sb.AppendLine("Collect=" + (Collect ? "1" : "0"));
             sb.AppendLine("Status=" + (Status ? "1" : "0"));
             sb.AppendLine("Running=" + (Running ? "1" : "0"));

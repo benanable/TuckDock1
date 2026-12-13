@@ -8,7 +8,7 @@ namespace TuckDock.Services;
 /// </summary>
 public class IconVisibilityController
 {
-    private const string FlagFileName = "icons-hidden.flag";
+    internal const string FlagFileName = "icons-hidden.flag";
     private readonly VisibilityController _core;
 
     public IconVisibilityController(string stateDirectory)

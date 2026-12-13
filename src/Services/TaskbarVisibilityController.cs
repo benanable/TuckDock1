@@ -6,7 +6,7 @@ namespace TuckDock.Services;
 /// </summary>
 public class TaskbarVisibilityController
 {
-    private const string FlagFileName = "taskbar-hidden.flag";
+    internal const string FlagFileName = "taskbar-hidden.flag";
     private readonly VisibilityController _core;
 
     public TaskbarVisibilityController(string stateDirectory)
