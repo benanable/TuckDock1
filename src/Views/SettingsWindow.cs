@@ -1,233 +1,183 @@
 using System;
-using System.Diagnostics;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
+using TuckDock.Models;
 using TuckDock.Services;
+using static TuckDock.Services.Strings;
 
 namespace TuckDock.Views;
 
-/// <summary>
-/// 设置窗口（c9）：通用 / 外观 / 行为 / 关于 四页。
-/// 「开机自启」默认关闭，只有用户在这里勾选才会写注册表。
-/// 语言切换立即写入设置并作用于设置窗口与托盘菜单。
-/// </summary>
-public class SettingsWindow : Window
+public sealed class SettingsWindow : Window
 {
-    private readonly AppSettings _settings;
+    private readonly AppSettings _prefs;
     private readonly DockWindow _dock;
-    private readonly Action _onChanged;
+    private readonly Action _changed;
+    private readonly StackPanel _page = new();
+    private readonly StackPanel _nav = new();
+    private readonly SolidColorBrush _ink = new(Color.FromRgb(34, 49, 74));
+    private readonly SolidColorBrush _blue = new(Color.FromRgb(32, 91, 181));
 
     public SettingsWindow(AppSettings settings, DockWindow dock, Action onChanged)
     {
-        _settings = settings;
+        _prefs = settings;
         _dock = dock;
-        _onChanged = onChanged;
-
-        Title = Strings.T("settings.title");
-        Width = 460;
-        Height = 420;
+        _changed = onChanged;
+        Width = 660;
+        Height = 482;
+        MinWidth = 540;
+        MinHeight = 360;
+        Topmost = true;
+        FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI");
+        FontSize = 14;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        ResizeMode = ResizeMode.NoResize;
-        Background = new SolidColorBrush(Color.FromRgb(24, 27, 34));
-
-        // 注意：本命名空间里有自定义 DockPanel（Dock 图标布局），
-        // 这里要的是 WPF 的布局容器，必须写全名。
-        var root = new System.Windows.Controls.DockPanel { Margin = new Thickness(14) };
-
-        var tabs = new TabControl
-        {
-            Background = new SolidColorBrush(Color.FromRgb(30, 34, 43)),
-            Foreground = Brushes.White,
-            BorderBrush = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)),
-        };
-
-        tabs.Items.Add(BuildGeneralTab());
-        tabs.Items.Add(BuildAppearanceTab());
-        tabs.Items.Add(BuildBehaviorTab());
-        tabs.Items.Add(BuildAboutTab());
-
-        var closeButton = new Button
-        {
-            Content = Strings.T("settings.close"),
-            Width = 90,
-            Height = 30,
-            Margin = new Thickness(0, 12, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Right,
-        };
-        closeButton.Click += (_, _) => Close();
-
-        System.Windows.Controls.DockPanel.SetDock(closeButton, Dock.Bottom);
-        root.Children.Add(closeButton);
-        root.Children.Add(tabs);
-        Content = root;
+        Background = Brushes.White;
+        Foreground = _ink;
+        var layout = new Grid { Background = Brushes.White };
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(166) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition());
+        layout.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(241, 245, 251)),
+            Padding = new Thickness(14, 24, 14, 14), Child = _nav });
+        var body = new ScrollViewer { Content = _page, Padding = new Thickness(28, 24, 28, 18),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Grid.SetColumn(body, 1);
+        layout.Children.Add(body);
+        Content = layout;
+        Build(0);
+        KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }
 
-    private TabItem BuildGeneralTab()
+    private void Build(int index)
     {
-        var panel = new StackPanel { Margin = new Thickness(16) };
-
-        var autoStart = new CheckBox
+        Title = T("settings.title");
+        string[] names = { T("settings.general"), T("settings.appearance"), "Dock", L("桌面与任务栏", "Desktop & tray"), L("关于与诊断", "About") };
+        _nav.Children.Clear();
+        _nav.Children.Add(new TextBlock { Text = "TuckDock", Foreground = _blue, FontWeight = FontWeights.Bold,
+            FontSize = 21, Margin = new Thickness(10, 0, 0, 24) });
+        for (int i = 0; i < names.Length; i++)
         {
-            Content = Strings.T("settings.autostart"),
-            Foreground = Brushes.White,
-            IsChecked = _settings.AutoStart,
-            Margin = new Thickness(0, 0, 0, 6),
-        };
-        autoStart.Checked += (_, _) => SetAutoStart(true);
-        autoStart.Unchecked += (_, _) => SetAutoStart(false);
-        panel.Children.Add(autoStart);
-
-        panel.Children.Add(new TextBlock
-        {
-            Text = Strings.T("settings.autostart.hint"),
-            Foreground = new SolidColorBrush(Color.FromArgb(170, 200, 210, 225)),
-            FontSize = 12,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 16),
-        });
-
-        panel.Children.Add(new TextBlock
-        {
-            Text = Strings.T("settings.language"),
-            Foreground = Brushes.White,
-            Margin = new Thickness(0, 0, 0, 6),
-        });
-
-        var language = new ComboBox { Width = 200, HorizontalAlignment = HorizontalAlignment.Left };
-        language.Items.Add("zh-CN");
-        language.Items.Add("en-US");
-        language.SelectedItem = _settings.Language == "en-US" ? "en-US" : "zh-CN";
-        language.SelectionChanged += (_, _) =>
-        {
-            string selected = language.SelectedItem as string ?? "zh-CN";
-            if (selected == _settings.Language)
-            {
-                return;
-            }
-
-            _settings.Language = selected;
-            Strings.Language = selected;
-            _settings.Save();
-            _onChanged();
-            MessageBox.Show(
-                this,
-                selected == "en-US" ? "Language will apply after reopening the window." : "语言将在重新打开窗口后生效。",
-                "TuckDock");
-        };
-        panel.Children.Add(language);
-
-        return new TabItem { Header = Strings.T("settings.general"), Content = panel };
-    }
-
-    private TabItem BuildAppearanceTab()
-    {
-        var panel = new StackPanel { Margin = new Thickness(16) };
-
-        var autoHide = new CheckBox
-        {
-            Content = Strings.T("settings.autohide"),
-            Foreground = Brushes.White,
-            IsChecked = _settings.AutoHide,
-        };
-        autoHide.Checked += (_, _) => SetAutoHide(true);
-        autoHide.Unchecked += (_, _) => SetAutoHide(false);
-        panel.Children.Add(autoHide);
-
-        return new TabItem { Header = Strings.T("settings.appearance"), Content = panel };
-    }
-
-    private TabItem BuildBehaviorTab()
-    {
-        var panel = new StackPanel { Margin = new Thickness(16) };
-
-        var openLogs = new Button
-        {
-            Content = Strings.T("settings.openlogs"),
-            Width = 160,
-            Height = 30,
-            HorizontalAlignment = HorizontalAlignment.Left,
-        };
-        openLogs.Click += (_, _) =>
-        {
-            try
-            {
-                string? logPath = LogService.FilePath;
-                string folder = logPath is null
-                    ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "logs")
-                    : Path.GetDirectoryName(logPath)!;
-
-                Directory.CreateDirectory(folder);
-                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + folder + "\""));
-            }
-            catch (Exception ex)
-            {
-                LogService.Warn("打开日志文件夹失败：" + ex.Message);
-            }
-        };
-        panel.Children.Add(openLogs);
-
-        return new TabItem { Header = Strings.T("settings.behavior"), Content = panel };
-    }
-
-    private TabItem BuildAboutTab()
-    {
-        var panel = new StackPanel { Margin = new Thickness(16) };
-
-        string version = GetType().Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
-
-        panel.Children.Add(new TextBlock
-        {
-            Text = "TuckDock",
-            Foreground = Brushes.White,
-            FontSize = 18,
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 8),
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = Strings.T("settings.version") + "：" + version,
-            Foreground = new SolidColorBrush(Color.FromArgb(210, 220, 228, 240)),
-            Margin = new Thickness(0, 0, 0, 4),
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = Strings.T("settings.repo") + "：https://github.com/theGu218/TuckDock",
-            Foreground = new SolidColorBrush(Color.FromArgb(210, 220, 228, 240)),
-            Margin = new Thickness(0, 0, 0, 4),
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = Strings.T("settings.license") + "：MIT",
-            Foreground = new SolidColorBrush(Color.FromArgb(210, 220, 228, 240)),
-        });
-
-        return new TabItem { Header = Strings.T("settings.about"), Content = panel };
-    }
-
-    private void SetAutoStart(bool enabled)
-    {
-        if (!AutoStartService.SetEnabled(enabled))
-        {
-            MessageBox.Show(this, "修改开机自启失败，详见日志。", "TuckDock");
-            return;
+            int id = i;
+            _nav.Children.Add(DockWindow.ButtonTile(new Border {
+                Background = i == index ? new SolidColorBrush(Color.FromRgb(215, 230, 252)) : Brushes.Transparent,
+                CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 10, 4, 10),
+                Child = new TextBlock { Text = names[i], Foreground = i == index ? _blue : _ink, FontWeight = FontWeights.Medium }
+            }, names[i], () => Build(id)));
         }
-
-        _settings.AutoStart = enabled;
-        _settings.Save();
-        _onChanged();
+        _page.Children.Clear();
+        _page.Children.Add(new TextBlock { Text = names[index], FontWeight = FontWeights.SemiBold, FontSize = 23,
+            Margin = new Thickness(0, 0, 0, 14) });
+        switch (index)
+        {
+            case 0:
+                Check(T("settings.autostart"), AutoStartService.IsEnabled(), value => {
+                    if (AutoStartService.SetEnabled(value)) _prefs.AutoStart = value;
+                    else { DockWindow.Warn(L("修改开机自启失败", "Startup change failed")); Build(0); }
+                });
+                Check(L("拖入时收纳桌面快捷方式", "Collect desktop shortcuts on drop"), _prefs.Collect, v => _prefs.Collect = v);
+                Hint(L("默认只固定。开启后会移走个人桌面上的 .lnk、.url，取消固定时还原。文档和程序本体始终保留。", "Off by default. Only personal desktop .lnk and .url files move into storage. Unpin to restore them."));
+                ActionRow(L("打开收纳目录", "Open shortcut storage"), _dock.OpenStorage);
+                ActionRow(L("切换到 English", "切换到简体中文"), () => {
+                    _prefs.Language = Strings.Language == "en-US" ? "zh-CN" : "en-US";
+                    Strings.Language = _prefs.Language;
+                    Save();
+                    Build(0);
+                });
+                break;
+            case 1:
+                Check(L("使用系统玻璃效果", "Use system glass"), _prefs.Glass, v => _prefs.Glass = v);
+                Range(L("背景不透明度 %", "Opacity %"), 0, 100, _prefs.Alpha, v => _prefs.Alpha = v);
+                Range(L("圆角", "Corners"), 0, 36, _prefs.Radius, v => _prefs.Radius = v);
+                var colors = new WrapPanel();
+                foreach (var hex in new[] { "#E3EFFF", "#213047", "#A5E9DD", "#C4B4FA", "#FFBBAF" })
+                {
+                    var swatch = new Button { Width = 42, Height = 34, Background = (Brush)new BrushConverter().ConvertFromString(hex),
+                        Margin = new Thickness(0, 10, 10, 0), ToolTip = hex, Content = hex == _prefs.Tint ? "✓" : "" };
+                    swatch.Click += (_, _) => { _prefs.Tint = hex; Save(); Build(1); };
+                    colors.Children.Add(swatch);
+                }
+                _page.Children.Add(colors);
+                ActionRow(L("自定义颜色", "Custom color"), () => {
+                    using var picker = new System.Windows.Forms.ColorDialog { FullOpen = true,
+                        Color = System.Drawing.ColorTranslator.FromHtml(_prefs.Tint) };
+                    if (picker.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                    {
+                        _prefs.Tint = $"#{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}";
+                        Save(); Build(1);
+                    }
+                });
+                ActionRow(L("恢复默认外观", "Reset appearance"), () => {
+                    _prefs.Tint = "#E3EFFF"; _prefs.Alpha = 23; _prefs.Glass = true; _prefs.Radius = 24; Save(); Build(1);
+                });
+                break;
+            case 2:
+                Check(L("触底唤出，空闲后收起", "Auto-hide and reveal at bottom"), _prefs.AutoHide, v => _prefs.AutoHide = v);
+                Range(L("收起等待秒数", "Idle seconds"), 2, 180, _prefs.Delay, v => _prefs.Delay = v);
+                Range(L("图标大小", "Icon size"), 36, 68, _prefs.Size, v => _prefs.Size = v);
+                Range(L("间距", "Spacing"), 2, 18, _prefs.Gap, v => _prefs.Gap = v);
+                Range(L("悬停放大 %", "Zoom %"), 100, 150, _prefs.Zoom, v => _prefs.Zoom = v);
+                Check(L("显示正在运行的应用", "Running apps"), _prefs.Running, v => _prefs.Running = v);
+                Check(L("显示 Windows 搜索", "Windows Search"), _prefs.Search, v => _prefs.Search = v);
+                Check(L("显示开始菜单入口", "Start button"), _prefs.Start, v => _prefs.Start = v);
+                break;
+            case 3:
+                Check(L("显示右下角状态区", "Show status area"), _prefs.Status, v => _prefs.Status = v);
+                Check(L("状态区独立自动收起", "Auto-hide status area"), _prefs.StatusAutoHide, v => _prefs.StatusAutoHide = v);
+                ActionRow(T(_dock.Icons.DesiredVisible ? "dock.icons.hide" : "dock.icons.show"), () => { _dock.ToggleIcons(); Build(3); });
+                ActionRow(T(_dock.Taskbar.DesiredVisible ? "dock.taskbar.hide" : "dock.taskbar.show"), () => { _dock.ToggleTaskbar(); Build(3); });
+                ActionRow(L("恢复桌面与任务栏", "Restore desktop and taskbar"), () => { _dock.Restore(); Build(3); });
+                ActionRow(L("Windows 任务栏自动隐藏设置", "Windows taskbar settings"), () => ItemLauncher.Open(new DockItem { Name = "Windows", Path = "ms-settings:taskbar" }));
+                Hint(L("点右下角 ∧ 访问原生托盘。完全隐藏后仍可右键 Dock 空白处恢复或退出。", "Use ∧ for the native tray. Right-click the dock background to restore or quit."));
+                break;
+            default:
+                Hint("TuckDock  0.2.0 preview 1    ·    MIT\nWindows  " + Environment.OSVersion.Version +
+                    "\n" + L("运行级别", "Integrity") + "  " + DesktopIconService.GetProcessIntegrityLevel());
+                ActionRow(T("settings.openlogs"), () => {
+                    if (LogService.FilePath != null) ItemLauncher.Open(new DockItem { Name = "Logs", Path = Path.GetDirectoryName(LogService.FilePath)! });
+                });
+                Hint("github.com/theGu218/TuckDock");
+                break;
+        }
     }
 
-    private void SetAutoHide(bool enabled)
+    private void Save() { _prefs.Save(); _changed(); }
+
+    private void Check(string label, bool value, Action<bool> change)
     {
-        _settings.AutoHide = enabled;
-        _settings.Save();
-        _dock.AutoHide.Enabled = enabled;
-        if (!enabled)
-        {
-            _dock.AutoHide.Expand();
-        }
-        _onChanged();
+        var control = new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0, 9, 0, 9),
+            VerticalContentAlignment = VerticalAlignment.Center, Foreground = _ink };
+        control.Click += (_, _) => { change(control.IsChecked == true); Save(); };
+        _page.Children.Add(control);
+    }
+
+    private void ActionRow(string label, Action action)
+    {
+        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, Foreground = _blue,
+            Background = Brushes.AliceBlue, BorderThickness = new Thickness(0), Padding = new Thickness(14, 7, 14, 7),
+            Margin = new Thickness(0, 8, 0, 0), Cursor = Cursors.Hand };
+        button.Click += (_, _) => action();
+        _page.Children.Add(button);
+    }
+
+    private void Hint(string text) => _page.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap,
+        FontSize = 13, LineHeight = 22, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 5, 0, 12) });
+
+    private void Range(string label, int min, int max, int current, Action<int> change)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 9, 0, 9) };
+        var value = new TextBlock { Text = current.ToString(), Foreground = _blue, Margin = new Thickness(10, 0, 0, 0) };
+        var slider = new Slider { Minimum = min, Maximum = max, Value = current, Width = 205, IsSnapToTickEnabled = true };
+        slider.ValueChanged += (_, _) => { value.Text = slider.Value.ToString("0"); change((int)slider.Value); _dock.RenderDock(); };
+        slider.PreviewMouseLeftButtonUp += (_, _) => Save();
+        slider.KeyUp += (_, _) => Save();
+        row.Children.Add(new TextBlock { Text = label, Width = 130 });
+        row.Children.Add(slider);
+        row.Children.Add(value);
+        _page.Children.Add(row);
     }
 }

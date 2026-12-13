@@ -27,4 +27,8 @@ if (-not (Test-Path $shot) -or (Get-Item $shot).LastWriteTimeUtc -lt $start) {
     throw "screenshot was not produced: $shot"
 }
 
-Write-Output "SHOT SAVED: $shot ($((Get-Item $shot).Length) bytes)"
+foreach ($path in @($shot, [IO.Path]::ChangeExtension($shot,'status.png'), [IO.Path]::ChangeExtension($shot,'settings.png'))) {
+    $image = Get-Item -LiteralPath $path
+    if ($image.LastWriteTimeUtc -lt $start -or $image.Length -eq 0) { throw "Invalid preview $path" }
+    Write-Output "SHOT SAVED: $path ($($image.Length) bytes)"
+}

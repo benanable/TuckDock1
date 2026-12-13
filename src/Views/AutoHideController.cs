@@ -1,7 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -33,7 +32,6 @@ public class AutoHideController : IDisposable
     private bool _expanded = true;
     private bool _disposed;
     private DateTime _lastContact = DateTime.UtcNow;
-    private bool _clickThrough;
 
     public AutoHideController(Window window)
     {
@@ -65,7 +63,6 @@ public class AutoHideController : IDisposable
 
         _expanded = true;
         _lastContact = DateTime.UtcNow;
-        SetClickThrough(false);
 
         if (!_window.IsVisible)
         {
@@ -89,7 +86,6 @@ public class AutoHideController : IDisposable
         }
 
         _expanded = false;
-        SetClickThrough(false);
         _window.Hide();
     }
 
@@ -183,25 +179,6 @@ public class AutoHideController : IDisposable
         return true;
     }
 
-    private void SetClickThrough(bool enabled)
-    {
-        if (_clickThrough == enabled)
-        {
-            return;
-        }
-
-        _clickThrough = enabled;
-        IntPtr hwnd = new WindowInteropHelper(_window).Handle;
-        if (hwnd == IntPtr.Zero)
-        {
-            return;
-        }
-
-        int exStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
-        exStyle = enabled ? exStyle | WS_EX_TRANSPARENT : exStyle & ~WS_EX_TRANSPARENT;
-        SetWindowLong(hwnd, GWL_EXSTYLE, exStyle);
-    }
-
     public void Dispose()
     {
         if (_disposed)
@@ -213,8 +190,6 @@ public class AutoHideController : IDisposable
         _timer.Stop();
     }
 
-    private const int GWL_EXSTYLE = -20;
-    private const int WS_EX_TRANSPARENT = 0x20;
     private const int SM_CXSCREEN = 0;
     private const int SM_CYSCREEN = 1;
 
@@ -231,9 +206,4 @@ public class AutoHideController : IDisposable
     [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int nIndex);
 
-    [DllImport("user32.dll")]
-    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-
-    [DllImport("user32.dll")]
-    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 }

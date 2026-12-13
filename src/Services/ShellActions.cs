@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Interop;
+
+namespace TuckDock.Services;
+
+internal static class ShellActions
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input
+    {
+        public uint Type;
+        public KeyData Data;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeyData
+    {
+        public ushort Key, Scan;
+        public uint Flags, Time;
+        public UIntPtr Extra;
+        // INPUT 的联合体还需要容下 MOUSEINPUT。
+        public uint Padding1, Padding2;
+    }
+    [DllImport("user32.dll")] private static extern uint SendInput(uint count, Input[] inputs, int size);
+
+    internal static void Keys(params ushort[] keys)
+    {
+        Input Key(ushort vk, bool up) => new() { Type = 1, Data = new KeyData {
+            Key = vk, Flags = (up ? 2u : 0u) | (vk == 0x5b || vk >= 0xad ? 1u : 0u) } };
+        var inputs = keys.Select(k => Key(k, false)).Concat(keys.Reverse().Select(k => Key(k, true))).ToArray();
+        if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) != inputs.Length)
+            LogService.Warn("系统快捷键未送达");
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Blur { public int Flags, Enable; public IntPtr Region; public int Transition; }
+    [DllImport("dwmapi.dll")] private static extern int DwmEnableBlurBehindWindow(IntPtr hwnd, ref Blur blur);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int x, int y, int w, int h, int rx, int ry);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr handle);
+
+    internal static void Glass(Window window, AppSettings settings)
+    {
+        if (PresentationSource.FromVisual(window)?.CompositionTarget is not { } target || window.ActualWidth == 0) return;
+        double dpi = target.TransformToDevice.M11;
+        int diameter = (int)(settings.Radius * 2 * dpi);
+        var blur = new Blur { Flags = 1 };
+        if (settings.Glass && settings.Alpha > 0)
+        {
+            blur.Region = CreateRoundRectRgn(0, 0, (int)(window.ActualWidth * dpi) + 1,
+                (int)(window.ActualHeight * dpi) + 1, diameter, diameter);
+            if (blur.Region != IntPtr.Zero) { blur.Enable = 1; blur.Flags = 3; }
+        }
+        try { DwmEnableBlurBehindWindow(new WindowInteropHelper(window).Handle, ref blur); }
+        finally { if (blur.Region != IntPtr.Zero) DeleteObject(blur.Region); }
+    }
+}
+
+internal sealed class AppWindow
+{
+    internal IntPtr Handle;
+    internal string Title = "", Path = "";
+    private delegate bool Callback(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(Callback callback, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int length);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder path, ref int length);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    private static readonly int Self = Process.GetCurrentProcess().Id;
+
+    internal static List<AppWindow> Read()
+    {
+        var result = new List<AppWindow>();
+        EnumWindows((h, _) => {
+            if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero || (GetWindowLong(h, -20) & 0x80) != 0) return true;
+            GetWindowThreadProcessId(h, out int pid);
+            if (pid == Self || pid == 0 || (DwmGetWindowAttribute(h, 14, out int cloak, 4) == 0 && cloak != 0)) return true;
+            var text = new StringBuilder(512);
+            if (GetWindowText(h, text, text.Capacity) == 0 || text.ToString() == "Program Manager") return true;
+            var process = OpenProcess(0x1000, false, pid);
+            if (process == IntPtr.Zero) return true;
+            try
+            {
+                var path = new StringBuilder(1024);
+                int size = path.Capacity;
+                if (QueryFullProcessImageName(process, 0, path, ref size))
+                    result.Add(new AppWindow { Handle = h, Title = text.ToString(), Path = path.ToString() });
+            }
+            finally { CloseHandle(process); }
+            return true;
+        }, IntPtr.Zero);
+        return result;
+    }
+
+    internal void Activate()
+    {
+        if (GetForegroundWindow() == Handle && !IsIconic(Handle)) { ShowWindowAsync(Handle, 6); return; }
+        if (IsIconic(Handle)) ShowWindowAsync(Handle, 9);
+        SetForegroundWindow(Handle);
+    }
+}

@@ -44,6 +44,7 @@ public partial class DockWindow : Window
         Icons = new IconVisibilityController(_config.DataDirectory);
         Taskbar = new TaskbarVisibilityController(_config.DataDirectory);
         WindowStyle = WindowStyle.None;
+        AllowDrop = true;
         AllowsTransparency = Topmost = true;
         Background = Brushes.Transparent;
         ShowInTaskbar = ShowActivated = false;
@@ -66,26 +67,31 @@ public partial class DockWindow : Window
         _panel.MouseMove += (_, e) => { if (_dragged == null && e.LeftButton == MouseButtonState.Released) _panel.SetPointer(e.GetPosition(_panel).X); };
         _panel.MouseLeave += (_, _) => _panel.ClearPointer();
         _frame.MouseRightButtonUp += (_, e) => { e.Handled = true; MainMenu(); };
-        SourceInitialized += (_, _) => {
-            IntPtr hwnd = new WindowInteropHelper(this).Handle;
-            SetWindowLong(hwnd, -20, GetWindowLong(hwnd, -20) | 0x08000080);
-        };
-        SizeChanged += (_, _) => AutoHide.PositionAtBottom();
+        SourceInitialized += (_, _) => PreventActivation(this);
+        SizeChanged += (_, _) => { AutoHide.PositionAtBottom(); ShellActions.Glass(this, Settings); };
         Loaded += (_, _) => {
             RenderDock();
-            if (!_preview) { Entrance(); _sync.Start(); }
+            if (!_preview) { Tick(); Entrance(); _sync.Start(); }
         };
         _sync.Tick += (_, _) => {
+            bool iconsBefore = Icons.DesiredVisible, taskbarBefore = Taskbar.DesiredVisible;
             Icons.SyncToDesired();
             Taskbar.SyncToDesired();
+            if (iconsBefore != Icons.DesiredVisible || taskbarBefore != Taskbar.DesiredVisible) RenderDock();
             Tick();
         };
         Closed += (_, _) => {
             _sync.Stop();
             AutoHide.Dispose();
             StopExtras();
-            if (!_preview) Restore();
+            if (!_preview) { Icons.RestoreOnExit(); Taskbar.RestoreOnExit(); }
         };
+    }
+
+    internal static void PreventActivation(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        SetWindowLong(handle, -20, GetWindowLong(handle, -20) | 0x08000080);
     }
 
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int n);
@@ -154,6 +160,7 @@ public partial class DockWindow : Window
         _panel.MaxScale = Settings.Zoom / 100.0;
         StyleFrame(_frame);
         _panel.Children.Clear();
+        if (!Settings.Running) { _windows.Clear(); _signature = ""; }
         Extras();
         _panel.Children.Add(ButtonTile(Glyph(Icons.DesiredVisible ? "\uE7B3" : "\uED1A"),
             T(Icons.DesiredVisible ? "dock.icons.hide" : "dock.icons.show"), ToggleIcons));
@@ -162,18 +169,6 @@ public partial class DockWindow : Window
         UpdateLayout();
         AutoHide.PositionAtBottom();
     }
-
-    private void Extras()
-    {
-        MaxWidth = SystemParameters.PrimaryScreenWidth - 20;
-        _panel.Children.Add(ButtonTile(Glyph("\uE721"), T("dock.search"), () => new SearchWindow().Show()));
-    }
-    private void Tick() { }
-    private void RunningTiles() { }
-    private void StopExtras() { }
-    private void OpenApp(DockItem item, Border tile) => ItemLauncher.Open(item);
-
-    public void RefreshIconToggle() => RenderDock();
 
     internal static void Option(ContextMenu menu, string label, Action action)
     {
@@ -246,18 +241,38 @@ public partial class DockWindow : Window
 
     public void ToggleTaskbar()
     {
+        _until = null;
         if (!Taskbar.SetVisible(!Taskbar.DesiredVisible, out string error)) Warn(error);
         RenderDock();
     }
 
     public void Restore()
     {
+        _until = null;
         Icons.RestoreOnExit();
         Taskbar.RestoreOnExit();
-        if (IsVisible) RenderDock();
+        AutoHide.Suspended = false;
+        AutoHide.Expand(false);
+        RenderDock();
     }
 
-    public void OpenSettings() => new SettingsWindow(Settings, this, SettingsChanged ?? RenderDock).ShowDialog();
+    internal void OpenStorage()
+    {
+        try
+        {
+            Directory.CreateDirectory(_store.DirectoryPath);
+            ItemLauncher.Open(new DockItem { Name = "Shortcuts", Path = _store.DirectoryPath });
+        }
+        catch (Exception ex) { Warn(ex.Message); }
+    }
+
+    public void OpenSettings()
+    {
+        if (Application.Current.Windows.OfType<SettingsWindow>().FirstOrDefault() is { } open) { open.Activate(); return; }
+        AutoHide.Suspended = false;
+        AutoHide.Expand(false);
+        new SettingsWindow(Settings, this, SettingsChanged ?? RenderDock).ShowDialog();
+    }
 
     public void ExitApplication()
     {

@@ -1,0 +1,84 @@
+param([Parameter(Mandatory=$true)][string]$Exe)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName PresentationFramework
+Add-Type -AssemblyName System.Windows.Forms
+$assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path $Exe))
+$dir = Join-Path ([IO.Path]::GetTempPath()) ("tuckdock-probe-" + [guid]::NewGuid().ToString("N"))
+$null = [IO.Directory]::CreateDirectory($dir)
+$app = [Windows.Application]::new()
+$app.ShutdownMode = 'OnExplicitShutdown'
+$flags = [Reflection.BindingFlags]'NonPublic,Instance'
+$static = [Reflection.BindingFlags]'NonPublic,Static'
+function Test-Condition($condition, $label) {
+    if (!$condition) { throw "FAILED $label" }
+    Write-Output "PASS $label"
+}
+try {
+    $dock = [TuckDock.Views.DockWindow]::new($dir)
+    $dock.Settings = [TuckDock.Services.AppSettings]::new($dir)
+    $dock.Opacity = 0
+    $dock.Settings.Status = $false
+    $dock.Show()
+    $dock.RenderDock()
+    $dock.UpdateLayout()
+    $dockType = $dock.GetType()
+    $root = $dockType.GetField('_items', $flags).GetValue($dock)
+    $initial = $root.Count
+    $panel = $dockType.GetField('_panel', $flags).GetValue($dock)
+    Test-Condition ($panel.Children.Count -eq $initial + 3) 'Dock layout'
+    $export = $assembly.GetType('TuckDock.Services.ShortcutExport')
+    $link = $export.GetMethod('Write', $static).Invoke($null, @($root[0], $dir.PSObject.BaseObject))
+    $target = $export.GetMethod('Target', $static).Invoke($null, @($link.PSObject.BaseObject))
+    Test-Condition ([IO.File]::Exists($target) -and $target.EndsWith('explorer.exe')) 'Shortcut roundtrip'
+    $data = [Windows.DataObject]::new()
+    $files = [Collections.Specialized.StringCollection]::new()
+    $null = $files.Add($link)
+    $data.SetFileDropList($files)
+    $ctor = [Windows.DragEventArgs].GetConstructors($flags) | Where-Object { $_.GetParameters().Count -eq 5 } | Select-Object -First 1
+    $eventArgs = $ctor.Invoke(@($data.PSObject.BaseObject, [Windows.DragDropKeyStates]::None, [Windows.DragDropEffects]::Copy, $dock.Content, [Windows.Point]::new(1,1)))
+    $eventArgs.RoutedEvent = [Windows.DragDrop]::DropEvent
+    $dock.Content.RaiseEvent($eventArgs)
+    Test-Condition ($root.Count -eq $initial+1 -and $root[$initial].Path -eq $link -and [IO.File]::Exists($link)) 'WPF drop pins a shortcut'
+    $eventArgs.Handled = $false
+    $dock.Content.RaiseEvent($eventArgs)
+    Test-Condition ($root.Count -eq $initial+1) 'No duplicate'
+    $appWindow = $assembly.GetType('TuckDock.Services.AppWindow')
+    $windows = $appWindow.GetMethod('Read', $static).Invoke($null, @())
+    Test-Condition ($null -ne $windows) 'Window enumeration'
+    $dockType.GetMethod('Tick', $flags).Invoke($dock, @())
+    Test-Condition ($panel.Children.Count -ge $initial + 4) 'Running tiles'
+    $prefs = [TuckDock.Views.SettingsWindow]::new($dock.Settings, $dock, [Action]{})
+    foreach ($page in 0..4) { $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs, @([int]$page)) }
+    Test-Condition ($null -ne $prefs.Content) 'Settings pages'
+    $prefs.Close()
+    $persisted = [TuckDock.Services.DockConfigService]::new($dir).Load()
+    Test-Condition ($persisted.Count -eq $initial+1 -and $persisted[$initial].Path -eq $link) 'Reload pins'
+    $tree = $assembly.GetType('TuckDock.Models.DockTree')
+    $moved = $tree.GetMethod('Move', $static).Invoke($null, @($persisted.PSObject.BaseObject, $persisted[$initial], $persisted.PSObject.BaseObject, 0, $persisted[0], 'Demo'))
+    $config = [TuckDock.Services.DockConfigService]::new($dir)
+    $config.Save($persisted)
+    $persisted = $config.Load()
+    Test-Condition ($moved -and $persisted[0].Children.Count -eq 2 -and $persisted[0].Children[1].Path -eq $link) 'Merge and reload'
+    $group = [TuckDock.Models.DockItem]::new()
+    $group.Name = 'Demo'
+    $group.Children = $persisted
+    $dockType.GetMethod('ShowFolder', $flags).Invoke($dock, @($group.PSObject.BaseObject))
+    $folder = $dockType.GetField('_folder', $flags).GetValue($dock)
+    Test-Condition ($folder.IsVisible) 'Open folder'
+    $folder.Close()
+    $dock.AutoHide.Collapse()
+    Test-Condition (!$dock.IsVisible) 'Collapse'
+    $dock.AutoHide.Expand($false)
+    Test-Condition ($dock.IsVisible) 'Expand'
+} finally {
+    if ($dock) { $dock.Close() }
+    $app.Shutdown()
+    foreach ($file in @('dock.txt','dock.txt.bak','dock.txt.tmp',$link)) {
+        if (!$file) { continue }
+        $candidate = if ([IO.Path]::IsPathRooted($file)) { $file } else { Join-Path $dir $file }
+        if ([IO.Path]::GetDirectoryName($candidate) -eq $dir -and [IO.File]::Exists($candidate)) {
+            [IO.File]::Delete($candidate)
+        }
+    }
+    if ([IO.Directory]::GetFileSystemEntries($dir).Length -eq 0) { [IO.Directory]::Delete($dir) }
+}

@@ -24,6 +24,25 @@ internal static class ShortcutExport
         return File.Exists(system) ? system : path;
     }
 
+    internal static string Target(string path)
+    {
+        object? shell = null, link = null;
+        try
+        {
+            shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!);
+            link = ((dynamic)shell).CreateShortcut(path);
+            string? target = ((dynamic)link).TargetPath;
+            string? arguments = ((dynamic)link).Arguments;
+            return string.IsNullOrWhiteSpace(target) || !string.IsNullOrWhiteSpace(arguments) ? path : target!;
+        }
+        catch (Exception ex) { LogService.Warn(ex.Message); return path; }
+        finally
+        {
+            if (link != null) Marshal.ReleaseComObject(link);
+            if (shell != null) Marshal.ReleaseComObject(shell);
+        }
+    }
+
     internal static string Write(DockItem item, string directory)
     {
         if (ShortcutStore.IsShortcut(item.Path)) return ShortcutStore.Transfer(item.Path, directory, false);

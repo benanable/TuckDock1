@@ -17,6 +17,16 @@ internal static class TestRunner
 
     private static int Main()
     {
+        Run("Visibility_ExternalState_NoInterference", () => {
+            string dir = NewTempDir();
+            try {
+                var target = new FakeTarget();
+                var controller = new VisibilityController(dir, "hidden", target);
+                target.Visible = false;
+                controller.SyncToDesired();
+                Assert(!controller.DesiredVisible && target.SetCalls == 0, "状态跟随外部更改");
+            } finally { Cleanup(dir); }
+        });
         Run("Visibility_PreExistingHidden_RemainsHidden", () => {
             string dir = NewTempDir();
             try {

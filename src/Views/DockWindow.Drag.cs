@@ -91,7 +91,7 @@ public partial class DockWindow
                 string path = Settings.Collect ? _store.Collect(file) : file;
                 if (path != file) _moves.Add((file, path));
                 string name = Directory.Exists(path) ? Path.GetFileName(path) : Path.GetFileNameWithoutExtension(path);
-                var item = new DockItem { Name = string.IsNullOrEmpty(name) ? path : name, Path = path };
+                var item = new DockItem { Name = string.IsNullOrWhiteSpace(name) ? path : name.Trim(), Path = path };
                 item.RefreshAvailability();
                 dest.Insert(Math.Min(index++, dest.Count), item);
             }

@@ -28,8 +28,8 @@ internal static class Program
         HideOwnConsole();
 
         string integrity = DesktopIconService.GetProcessIntegrityLevel();
-        if (Array.Exists(args, a => a == "--screenshot" || a == "--once" ||
-            a == "--icons" || a == "--taskbar" || a == "--integrity"))
+        if (args.Length > 0 && (args[0] == "--integrity" ||
+            (args.Length > 1 && (args[0] == "--screenshot" || args[0] == "--icons" || args[0] == "--taskbar"))))
         {
             if (Array.Exists(args, a => a == "--integrity"))
             {

@@ -97,7 +97,8 @@ public class VisibilityController
     {
         if (!_owned)
         {
-            // 期望可见时不强制动作，避免和用户操作打架。
+            // 不接管用户在 Windows 中主动隐藏的窗口，只刷新菜单状态。
+            if (_target.TryGetVisible(out bool current)) _desiredVisible = current;
             return;
         }
 

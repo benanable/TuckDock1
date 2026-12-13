@@ -35,7 +35,7 @@ internal static class AppHost
         string? screenshotPath = GetOptionValue(args, "--screenshot");
         bool screenshotMode = screenshotPath is not null;
         bool onceMode = HasFlag(args, "--once");
-        bool preview = screenshotMode || onceMode;
+        bool preview = screenshotMode;
         string dataDir = preview ? Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")) : new DockConfigService().DataDirectory;
         if (!preview)
         {
@@ -48,8 +48,7 @@ internal static class AppHost
 
         var app = new Application
         {
-            // 托盘是唯一退出入口：关闭 Dock 窗口不等于退出程序，
-            // 必须由托盘菜单显式 Shutdown（窗口关闭后托盘仍可把它叫回来）。
+            // 允许 Dock 收起，退出由应用显式触发。
             ShutdownMode = ShutdownMode.OnExplicitShutdown,
         };
 
@@ -71,10 +70,10 @@ internal static class AppHost
             window.AutoHide.Enabled = false;
         }
 
-        // 托盘只在正常运行时创建；--screenshot / --once 是验证脚本用的短命模式。
+        // 截图用隔离数据，--once 验证实际托盘与正常退出路径。
         TrayIcon? tray = null;
         window.SettingsChanged = () => window.RenderDock();
-        if (!screenshotMode && !onceMode)
+        if (!screenshotMode)
         {
             try
             {
@@ -85,12 +84,12 @@ internal static class AppHost
                     tray?.RebuildMenu();
                 };
 
-                tray = new TrayIcon(window, window.Icons, settingsChanged);
+                tray = new TrayIcon(window);
                 window.SettingsChanged = settingsChanged;
             }
             catch (Exception ex)
             {
-                // 托盘建不起来不影响 Dock 显示，但要留下记录（此时只能靠任务管理器退出）。
+                // 仍可右键 Dock 空白处退出。
                 Console.Error.WriteLine("tray: FAILED " + ex.GetType().Name + ": " + ex.Message);
                 LogService.Error("创建托盘图标失败，将无法从托盘退出", ex);
             }
@@ -103,7 +102,8 @@ internal static class AppHost
             onceTimer.Tick += (_, _) =>
             {
                 onceTimer.Stop();
-                app.Shutdown();
+                if (tray == null) result = 1;
+                window.ExitApplication();
             };
             onceTimer.Start();
         }
@@ -117,7 +117,13 @@ internal static class AppHost
                 try
                 {
                     SaveWindowRender(window, screenshotPath);
-                    LogService.Info("窗口截图已保存：" + screenshotPath);
+                    if (window.StatusPanel is { } status)
+                        SaveWindowRender(status, Path.ChangeExtension(screenshotPath, "status.png"));
+                    var prefs = new SettingsWindow(settings, window, window.RenderDock) { ShowActivated = false, Opacity = 0 };
+                    prefs.Show();
+                    prefs.UpdateLayout();
+                    SaveWindowRender((FrameworkElement)prefs.Content, Path.ChangeExtension(screenshotPath, "settings.png"));
+                    prefs.Close();
                 }
                 catch (Exception ex)
                 {
@@ -279,7 +285,7 @@ internal static class AppHost
         => Array.Exists(args, a => string.Equals(a, flag, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>把窗口自身内容渲染为 PNG（不使用屏幕捕获）。</summary>
-    private static void SaveWindowRender(Window window, string path)
+    private static void SaveWindowRender(FrameworkElement window, string path)
     {
         window.UpdateLayout();
 

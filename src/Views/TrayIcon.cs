@@ -8,25 +8,18 @@ using WinForms = System.Windows.Forms;
 namespace TuckDock.Views;
 
 /// <summary>
-/// 系统托盘图标与右键菜单（c4）。
-///
-/// 菜单：显示/隐藏 Dock、隐藏/显示桌面图标、退出。
-/// Dock 窗口本身没有标题栏和关闭按钮，因此这里是唯一的退出入口；
-/// 退出时必须先恢复桌面图标，再由 <see cref="Application.Shutdown"/> 结束进程。
+/// 托盘与 Dock 共用同一套操作和设置。
 /// </summary>
 public class TrayIcon : IDisposable
 {
     private readonly WinForms.NotifyIcon _notifyIcon;
     private readonly DockWindow _dock;
-    private readonly IconVisibilityController _icons;
-    private readonly Action _onSettingsChanged;
     private bool _disposed;
 
-    public TrayIcon(DockWindow dock, IconVisibilityController icons, Action onSettingsChanged)
+    public TrayIcon(DockWindow dock)
     {
         _dock = dock;
-        _icons = icons;
-        _onSettingsChanged = onSettingsChanged;
+
 
         _notifyIcon = new WinForms.NotifyIcon
         {
@@ -58,6 +51,9 @@ public class TrayIcon : IDisposable
         };
         autoHideItem.CheckedChanged += (_, _) =>
         {
+            _dock.Settings.AutoHide = autoHideItem.Checked;
+            _dock.Settings.Save();
+            _dock.AutoHide.Suspended = false;
             _dock.AutoHide.Enabled = autoHideItem.Checked;
             if (!autoHideItem.Checked)
             {
@@ -67,19 +63,11 @@ public class TrayIcon : IDisposable
         };
         menu.Items.Add(autoHideItem);
 
-        menu.Items.Add(Strings.T("tray.icons"), null, OnToggleIcons);
+        menu.Items.Add(Strings.T("tray.icons"), null, (_, _) => _dock.ToggleIcons());
         menu.Items.Add(Strings.T("tray.taskbar"), null, (_, _) => _dock.ToggleTaskbar());
+        menu.Items.Add(Strings.L("恢复桌面与任务栏", "Restore desktop and taskbar"), null, (_, _) => _dock.Restore());
         menu.Items.Add(new WinForms.ToolStripSeparator());
-
-        menu.Items.Add(Strings.T("tray.settings"), null, (_, _) =>
-        {
-            if (_dock.Settings is null)
-            {
-                return;
-            }
-
-            new SettingsWindow(_dock.Settings, _dock, _onSettingsChanged).ShowDialog();
-        });
+        menu.Items.Add(Strings.T("tray.settings"), null, (_, _) => _dock.OpenSettings());
 
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add(Strings.T("tray.exit"), null, OnExit);
@@ -92,27 +80,16 @@ public class TrayIcon : IDisposable
     {
         if (_dock.IsVisible)
         {
-            _dock.Hide();
+            // 任务栏不可用时必须保留触底恢复能力。
+            _dock.AutoHide.Suspended = _dock.Taskbar.DesiredVisible && !_dock.AutoHide.Enabled;
+            _dock.AutoHide.Collapse();
             LogService.Info("托盘：已隐藏 Dock");
         }
         else
         {
-            _dock.Show();
+            _dock.AutoHide.Suspended = false;
+            _dock.AutoHide.Expand();
             LogService.Info("托盘：已显示 Dock");
-        }
-    }
-
-    private void OnToggleIcons(object? sender, EventArgs e)
-    {
-        bool target = !_icons.DesiredVisible;
-
-        if (_icons.SetVisible(target, out string error))
-        {
-            _dock.RefreshIconToggle();
-        }
-        else
-        {
-            LogService.Warn("托盘切换桌面图标失败：" + error);
         }
     }
 
