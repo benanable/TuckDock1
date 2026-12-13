@@ -2,9 +2,9 @@
 
 ## 2026-12-13 试用版交接
 
-当前以 [PLAN.md 首节](PLAN.md) 和 [README](../README.md) 为准。试用目标为 0.2.0 Preview 1，代码基线 `996c092`。主窗口按布局、拖拽和系统交互拆为三个部分，状态区独立。收纳和撤销的边界见 README。
+当前以 [PLAN.md 首节](PLAN.md) 和 [README](../README.md) 为准。试用目标为 0.2.0 Preview 1，发布基线见标签 `v0.2.0-preview.1`。主窗口按布局、拖拽和系统交互拆为三个部分，状态区独立。收纳和撤销的边界见 README。
 
-检查目标文件本身的完整性级别，勿假定双击即可解除 Low。使用 `TUCKDOCK_OUTPUT` 指向普通用户目录构建，再通过 `--integrity` 确认。勿误用旧的 bin 或 dist。先收集用户试用反馈，待验证范围见 [验证记录](VERIFICATION.md)。
+检查目标文件本身的完整性级别，勿假定双击即可解除 Low。使用 `TUCKDOCK_OUTPUT` 指向普通用户目录构建，再通过 `--integrity` 确认。本地旧的 bin 和 dist 仍有历史构建。对外只使用同版本的 `-portable.zip`、`-setup.exe` 及 SHA-256 清单。先收集用户试用反馈，待验证范围见 [验证记录](VERIFICATION.md)。
 
 ---
 

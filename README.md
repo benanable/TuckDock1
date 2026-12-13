@@ -1,6 +1,10 @@
 # TuckDock 0.2.0 Preview 1
 
-Windows 10/11 主屏的应用启动栏和独立状态区。本版供本地试用，尚未正式发布。
+Windows 10/11 主屏的应用启动栏和独立状态区。当前为预发布版。
+
+**[下载免安装版](https://github.com/theGu218/TuckDock/releases/download/v0.2.0-preview.1/TuckDock-0.2.0-preview.1-portable.zip)** · [下载安装程序](https://github.com/theGu218/TuckDock/releases/download/v0.2.0-preview.1/TuckDock-0.2.0-preview.1-setup.exe) · [发布说明与校验值](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.1)
+
+首次体验推荐免安装版，完整解压后再运行。安装程序和可执行文件均未签名。
 
 ![主栏](docs/dock-window.png)　![状态区](docs/dock-window.status.png)
 
@@ -37,5 +41,7 @@ $exe = Join-Path $env:TUCKDOCK_OUTPUT 'TuckDock.exe'
 powershell.exe -NoProfile -STA -File .\probe\preview.ps1 -Exe $exe
 & $exe --once
 ```
+
+生成免安装包时运行 `.\publish.ps1`，它会逐项校验 ZIP 内的内容。生成安装包需要 Inno Setup，本次使用 7。自定义输出目录时，请为编译器传入 `"/DBuildDir=$env:TUCKDOCK_OUTPUT"` 和 `installer.iss`。
 
 未指定输出路径时使用 `bin`。正常运行需要 `Medium`。验证截图仅渲染应用自身，使用隔离配置。详见 [计划](docs/PLAN.md)、[验证记录](docs/VERIFICATION.md) 和 [MIT 许可](LICENSE)。

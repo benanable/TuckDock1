@@ -1,5 +1,11 @@
 # 验证记录
 
+## 2026-12-13 · 0.2.0 Preview 1 发布复查
+
+- 首批重构提交已通过 [GitHub Actions](https://github.com/theGu218/TuckDock/actions/runs/49101104196)。发布标签和最终 CI 以 [发布页](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.1) 的链接为准。
+- 本地重建后通过 35 项单测和 13 项窗口检查，核对了主栏、状态区和设置页的自渲染图。免安装包内的 exe、config、README 和许可证逐项核对 SHA-256。Inno Setup 7 编译成功，未在用户系统上安装和卸载。
+- 预发布文件以发布页 SHA-256 清单为准。下文是首次本地试用的历史记录，文件包含不同提交号及截图时间。
+
 ## 2026-12-13 · 0.2.0 Preview 1 本地复查
 
 本机使用 .NET SDK 10.0.405，目标 net48。通过 `TUCKDOCK_OUTPUT` 选择普通用户输出目录。以下路径已省略本机用户名前缀。
