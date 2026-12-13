@@ -17,6 +17,20 @@ internal static class TestRunner
 
     private static int Main()
     {
+        Run("VisibilityButtons_DefaultsAndRoundTrip", () => {
+            string dir = NewTempDir();
+            try {
+                var prefs = new AppSettings(dir);
+                File.WriteAllText(prefs.FilePath, "AutoHide=1");
+                prefs.Load();
+                Assert(prefs.ShowDesktopToggle && prefs.ShowTaskbarToggle, "升级后两个按钮都要显示");
+                prefs.ShowDesktopToggle = false;
+                prefs.Save();
+                var saved = new AppSettings(dir);
+                saved.Load();
+                Assert(!saved.ShowDesktopToggle && saved.ShowTaskbarToggle, "两个按钮应可独立设置");
+            } finally { Cleanup(dir); }
+        });
         Run("Visibility_ExternalState_NoInterference", () => {
             string dir = NewTempDir();
             try {

@@ -126,6 +126,8 @@ public sealed class SettingsWindow : Window
                 Check(L("显示开始菜单入口", "Start button"), _prefs.Start, v => _prefs.Start = v);
                 break;
             case 3:
+                Check(L("在 Dock 显示「桌面」按钮", "Show desktop button"), _prefs.ShowDesktopToggle, v => _prefs.ShowDesktopToggle = v);
+                Check(L("在 Dock 显示「任务栏」按钮", "Show taskbar button"), _prefs.ShowTaskbarToggle, v => _prefs.ShowTaskbarToggle = v);
                 Check(L("显示右下角状态区", "Show status area"), _prefs.Status, v => _prefs.Status = v);
                 Check(L("状态区独立自动收起", "Auto-hide status area"), _prefs.StatusAutoHide, v => _prefs.StatusAutoHide = v);
                 ActionRow(T(_dock.Icons.DesiredVisible ? "dock.icons.hide" : "dock.icons.show"), () => { _dock.ToggleIcons(); Build(3); });

@@ -28,6 +28,8 @@ public class AppSettings
     /// <summary>Dock 自动隐藏（默认开启）。</summary>
     public bool AutoHide { get; set; } = true;
 
+    public bool ShowDesktopToggle { get; set; } = true;
+    public bool ShowTaskbarToggle { get; set; } = true;
     public bool Collect { get; set; }
     public bool Status { get; set; } = true;
     public bool Running { get; set; } = true;
@@ -70,6 +72,8 @@ public class AppSettings
                     case "Tint":
                         if (System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$")) Tint = value;
                         break;
+                    case "ShowDesktopToggle": ShowDesktopToggle = value == "1"; break;
+                    case "ShowTaskbarToggle": ShowTaskbarToggle = value == "1"; break;
                     case "Collect": Collect = value == "1"; break;
                     case "Status": Status = value == "1"; break;
                     case "Running": Running = value == "1"; break;
@@ -113,6 +117,8 @@ public class AppSettings
             sb.AppendLine("Language=" + Language);
             sb.AppendLine("AutoHide=" + (AutoHide ? "1" : "0"));
 
+            sb.AppendLine("ShowDesktopToggle=" + (ShowDesktopToggle ? "1" : "0"));
+            sb.AppendLine("ShowTaskbarToggle=" + (ShowTaskbarToggle ? "1" : "0"));
             sb.AppendLine("Collect=" + (Collect ? "1" : "0"));
             sb.AppendLine("Status=" + (Status ? "1" : "0"));
             sb.AppendLine("Running=" + (Running ? "1" : "0"));

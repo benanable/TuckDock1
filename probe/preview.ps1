@@ -26,7 +26,17 @@ try {
     $initial = $root.Count
     $panel = $dockType.GetField('_panel', $flags).GetValue($dock)
     Test-Condition (!$dock.IsHitTestVisible) 'Isolated preview does not accept user clicks'
-    Test-Condition ($panel.Children.Count -eq $initial + 3) 'Dock layout'
+    Test-Condition ($panel.Children.Count -eq $initial + 4) 'Dock layout with both visibility controls'
+    Test-Condition ($panel.Children[2].Name -eq 'DesktopToggle' -and $panel.Children[3].Name -eq 'TaskbarToggle') 'Taskbar next to desktop'
+    $dock.Settings.ShowTaskbarToggle = $false
+    $dock.RenderDock()
+    Test-Condition ($panel.Children.Count -eq $initial + 3 -and $panel.Children[2].Name -eq 'DesktopToggle') 'Independent taskbar button'
+    $dock.Settings.ShowTaskbarToggle = $true
+    $dock.Settings.ShowDesktopToggle = $false
+    $dock.RenderDock()
+    Test-Condition ($panel.Children[2].Name -eq 'TaskbarToggle') 'Independent desktop button'
+    $dock.Settings.ShowDesktopToggle = $true
+    $dock.RenderDock()
     $export = $assembly.GetType('TuckDock.Services.ShortcutExport')
     $link = $export.GetMethod('Write', $static).Invoke($null, @($root[0], $dir.PSObject.BaseObject))
     $target = $export.GetMethod('Target', $static).Invoke($null, @($link.PSObject.BaseObject))
@@ -47,7 +57,7 @@ try {
     $windows = $appWindow.GetMethod('Read', $static).Invoke($null, @())
     Test-Condition ($null -ne $windows) 'Window enumeration'
     $dockType.GetMethod('Tick', $flags).Invoke($dock, @())
-    Test-Condition ($panel.Children.Count -ge $initial + 4) 'Running tiles'
+    Test-Condition ($panel.Children.Count -ge $initial + 5) 'Running tiles'
     $prefs = [TuckDock.Views.SettingsWindow]::new($dock.Settings, $dock, [Action]{})
     foreach ($page in 0..4) { $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs, @([int]$page)) }
     Test-Condition ($null -ne $prefs.Content) 'Settings pages'

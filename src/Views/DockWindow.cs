@@ -151,6 +151,34 @@ public partial class DockWindow : Window
         frame.BorderBrush = new SolidColorBrush(Color.FromArgb((byte)(Settings.Alpha == 0 ? 0 : 95), 255, 255, 255));
     }
 
+    private Border VisibilityButton(bool taskbar)
+    {
+        bool hidden = !(taskbar ? Taskbar.DesiredVisible : Icons.DesiredVisible);
+        var ink = hidden ? Brushes.White : new SolidColorBrush(Color.FromRgb(30, 54, 87));
+        string title = taskbar ? L("任务栏", "Taskbar") : L("桌面", "Desktop");
+        string action = T((taskbar ? "dock.taskbar." : "dock.icons.") + (hidden ? "show" : "hide"));
+        var symbol = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(taskbar
+                ? "M4,2 H20 Q22,2 22,4 V16 Q22,18 20,18 H4 Q2,18 2,16 V4 Q2,2 4,2 Z M2,12 H22 M6,15 H7 M10,15 H11 M14,15 H15"
+                : "M1,10 Q12,-5 23,10 Q12,25 1,10 Z M15.5,10 A3.5,3.5 0 1 1 8.5,10 A3.5,3.5 0 1 1 15.5,10"),
+            Stroke = ink, StrokeThickness = 1.7, StrokeLineJoin = PenLineJoin.Round,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            Width = 24, Height = 20, HorizontalAlignment = HorizontalAlignment.Center
+        };
+        var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        content.Children.Add(symbol);
+        content.Children.Add(new TextBlock { Text = title, Foreground = ink, FontWeight = FontWeights.SemiBold,
+            TextAlignment = TextAlignment.Center, FontSize = Strings.Language == "en-US" ? 10 : 11, Margin = new Thickness(0, 2, 0, 0) });
+        var tile = ButtonTile(new Viewbox { StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(2), Child = content },
+            action, taskbar ? ToggleTaskbar : ToggleIcons);
+        tile.Name = taskbar ? "TaskbarToggle" : "DesktopToggle";
+        tile.Background = hidden ? new SolidColorBrush(Color.FromRgb(25, 104, 210))
+            : new SolidColorBrush(Color.FromArgb(204, 244, 249, 255));
+        System.Windows.Automation.AutomationProperties.SetName(tile, action);
+        return tile;
+    }
+
     public void RenderDock()
     {
         AutoHide.IdleHideMs = Settings.Delay * 1000;
@@ -163,8 +191,8 @@ public partial class DockWindow : Window
         _panel.Children.Clear();
         if (!Settings.Running) { _windows.Clear(); _signature = ""; }
         Extras();
-        _panel.Children.Add(ButtonTile(Glyph(Icons.DesiredVisible ? "\uE7B3" : "\uED1A"),
-            T(Icons.DesiredVisible ? "dock.icons.hide" : "dock.icons.show"), ToggleIcons));
+        if (Settings.ShowDesktopToggle) _panel.Children.Add(VisibilityButton(false));
+        if (Settings.ShowTaskbarToggle) _panel.Children.Add(VisibilityButton(true));
         foreach (DockItem item in _items) _panel.Children.Add(Tile(item, _items));
         RunningTiles();
         UpdateLayout();
