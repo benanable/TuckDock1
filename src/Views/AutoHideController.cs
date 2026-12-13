@@ -22,7 +22,10 @@ namespace TuckDock.Views;
 public class AutoHideController : IDisposable
 {
     private const int PollIntervalMs = 100;
-    private const int IdleHideMs = 60_000;        // 连续 1 分钟无接触收回
+    public int IdleHideMs { get; set; } = 60_000;
+    public bool RightAligned { get; set; }
+    public bool AboveTaskbar { get; set; }
+    public bool Suspended { get; set; }
     private const double EdgeTriggerPixels = 2;   // 光标到物理底边多少 DIP 内算「触底」
 
     private readonly Window _window;
@@ -95,13 +98,13 @@ public class AutoHideController : IDisposable
     {
         _window.UpdateLayout();
         Size screen = ScreenSizeDips();
-        _window.Left = (screen.Width - _window.ActualWidth) / 2;
-        _window.Top = screen.Height - _window.ActualHeight;
+        _window.Left = RightAligned ? Math.Max(0, screen.Width - _window.ActualWidth - 8) : (screen.Width - _window.ActualWidth) / 2;
+        _window.Top = (AboveTaskbar ? SystemParameters.WorkArea.Bottom : screen.Height) - _window.ActualHeight;
     }
 
     private void Poll()
     {
-        if (_disposed || !TryGetCursor(out Point cursor))
+        if (_disposed || Suspended || !TryGetCursor(out Point cursor))
         {
             return;
         }
@@ -114,7 +117,8 @@ public class AutoHideController : IDisposable
         }
 
         double bottom = ScreenSizeDips().Height;
-        bool atBottomEdge = cursor.Y >= bottom - EdgeTriggerPixels;
+        bool atBottomEdge = cursor.Y >= bottom - EdgeTriggerPixels &&
+            (!RightAligned || cursor.X >= _window.Left - 20);
         bool overDock = _expanded
             && _window.IsVisible
             && cursor.X >= _window.Left - 40

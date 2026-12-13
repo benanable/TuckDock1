@@ -28,6 +28,21 @@ public class AppSettings
     /// <summary>Dock 自动隐藏（默认开启）。</summary>
     public bool AutoHide { get; set; } = true;
 
+    public bool Collect { get; set; }
+    public bool Status { get; set; } = true;
+    public bool Running { get; set; } = true;
+    public bool Glass { get; set; } = true;
+    public bool Search { get; set; } = true;
+    public bool Start { get; set; } = true;
+    public bool StatusAutoHide { get; set; }
+    public string Tint { get; set; } = "#E3EFFF";
+    public int Alpha { get; set; } = 23;
+    public int Size { get; set; } = 50;
+    public int Gap { get; set; } = 8;
+    public int Delay { get; set; } = 60;
+    public int Radius { get; set; } = 24;
+    public int Zoom { get; set; } = 128;
+
     public string FilePath => _path;
 
     public void Load()
@@ -52,6 +67,22 @@ public class AppSettings
 
                 switch (key)
                 {
+                    case "Tint":
+                        if (System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$")) Tint = value;
+                        break;
+                    case "Collect": Collect = value == "1"; break;
+                    case "Status": Status = value == "1"; break;
+                    case "Running": Running = value == "1"; break;
+                    case "Glass": Glass = value == "1"; break;
+                    case "Search": Search = value == "1"; break;
+                    case "Start": Start = value == "1"; break;
+                    case "StatusAutoHide": StatusAutoHide = value == "1"; break;
+                    case "Alpha" when int.TryParse(value, out int vAlpha): Alpha = Math.Min(100, Math.Max(0, vAlpha)); break;
+                    case "Size" when int.TryParse(value, out int vSize): Size = Math.Min(68, Math.Max(36, vSize)); break;
+                    case "Gap" when int.TryParse(value, out int vGap): Gap = Math.Min(18, Math.Max(2, vGap)); break;
+                    case "Delay" when int.TryParse(value, out int vDelay): Delay = Math.Min(180, Math.Max(2, vDelay)); break;
+                    case "Radius" when int.TryParse(value, out int vRadius): Radius = Math.Min(36, Math.Max(0, vRadius)); break;
+                    case "Zoom" when int.TryParse(value, out int vZoom): Zoom = Math.Min(150, Math.Max(100, vZoom)); break;
                     case "AutoStart":
                         AutoStart = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
                         break;
@@ -82,9 +113,23 @@ public class AppSettings
             sb.AppendLine("Language=" + Language);
             sb.AppendLine("AutoHide=" + (AutoHide ? "1" : "0"));
 
+            sb.AppendLine("Collect=" + (Collect ? "1" : "0"));
+            sb.AppendLine("Status=" + (Status ? "1" : "0"));
+            sb.AppendLine("Running=" + (Running ? "1" : "0"));
+            sb.AppendLine("Glass=" + (Glass ? "1" : "0"));
+            sb.AppendLine("Search=" + (Search ? "1" : "0"));
+            sb.AppendLine("Start=" + (Start ? "1" : "0"));
+            sb.AppendLine("StatusAutoHide=" + (StatusAutoHide ? "1" : "0"));
+            sb.AppendLine("Alpha=" + Alpha);
+            sb.AppendLine("Size=" + Size);
+            sb.AppendLine("Gap=" + Gap);
+            sb.AppendLine("Delay=" + Delay);
+            sb.AppendLine("Radius=" + Radius);
+            sb.AppendLine("Zoom=" + Zoom);
+            sb.AppendLine("Tint=" + Tint);
             File.WriteAllText(temp, sb.ToString(), Encoding.UTF8);
-            File.Copy(temp, _path, overwrite: true);
-            File.Delete(temp);
+            if (File.Exists(_path)) File.Replace(temp, _path, _path + ".bak");
+            else File.Move(temp, _path);
         }
         catch (Exception ex)
         {

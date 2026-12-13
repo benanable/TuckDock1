@@ -38,6 +38,7 @@
          只引用程序集（不开 UseWindowsForms），避免与 WPF 的类型（Application/MessageBox 等）冲突。 -->
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
+    <Reference Include="Microsoft.CSharp" />
   </ItemGroup>
 
   <ItemGroup>

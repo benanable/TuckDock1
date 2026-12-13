@@ -16,9 +16,9 @@ namespace TuckDock.Views;
 /// </summary>
 public class DockPanel : Panel
 {
-    private const double BaseSize = 58;
-    private const double Spacing = 10;
-    private const double MaxScale = 1.55;
+    public double BaseSize { get; set; } = 50;
+    public double Spacing { get; set; } = 8;
+    public double MaxScale { get; set; } = 1.28;
     private const double Influence = 2.2; // 影响范围 = BaseSize * 这个系数
 
     private double _mouseX = double.NaN;
@@ -55,7 +55,7 @@ public class DockPanel : Panel
             return 1.0;
         }
 
-        double center = index * (BaseSize + Spacing) + BaseSize / 2 + X0();
+        double center = index * (BaseSize + Spacing) + BaseSize / 2;
         double distance = Math.Abs(center - _mouseX);
         double ratio = 1.0 - distance / (BaseSize * Influence);
 
@@ -67,7 +67,6 @@ public class DockPanel : Panel
         return 1.0 + (MaxScale - 1.0) * ratio * ratio;
     }
 
-    private static double X0() => 0;
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -108,7 +107,7 @@ public class DockPanel : Panel
             child.Arrange(new Rect(x, top, size, size));
 
             x += size;
-            if (i > 0)
+            if (i + 1 < InternalChildren.Count)
             {
                 x += Spacing;
             }

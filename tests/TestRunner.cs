@@ -48,6 +48,62 @@ internal static class TestRunner
                 Assert(File.Exists(flag), "恢复失败不得清理标记");
             } finally { Cleanup(dir); }
         });
+        Run("Settings_BoundsAndLegacy", () => {
+            string dir = NewTempDir();
+            try {
+                var prefs = new AppSettings(dir);
+                File.WriteAllText(prefs.FilePath, "AutoHide=0\nAlpha=180\nSize=-1\nTint=oops\n");
+                prefs.Load();
+                Assert(!prefs.AutoHide && !prefs.Collect && prefs.Size == 36 && prefs.Alpha == 100 && prefs.Tint == "#E3EFFF", "兼容或边界错误");
+                prefs.Collect = true;
+                prefs.Save();
+                var restored = new AppSettings(dir);
+                restored.Load();
+                Assert(restored.Collect && !restored.AutoHide, "设置丢失");
+            } finally { Cleanup(dir); }
+        });
+        Run("Group_MergeMoveOutAndReorder", () => {
+            var a = new DockItem { Path = "a" };
+            var b = new DockItem { Path = "b" };
+            var root = new List<DockItem> { a, b };
+            Assert(DockTree.Move(root, a, root, 1, b, "group") && root.Count == 1, "合并失败");
+            var group = root[0];
+            var before = DockTree.Snapshot(root);
+            Assert(!DockTree.Move(root, group, group.Children!, 0, null, ""), "禁止环");
+            Assert(DockTree.Move(group.Children!, a, root, 0, null, "") && root[0] == a && group.Children!.Count == 1, "移出丢失");
+            Assert(DockTree.Move(root, a, root, 2, null, "") && root[1] == a, "排序错误");
+            Assert(before[0].Children!.Count == 2, "撤销快照被污染");
+            Assert(DockTree.Move(root, a, root, 0, group, "") && group.Children!.Count == 2, "拖入已有组失败");
+        });
+        Run("Shortcut_OnlyDesktopLinks_NoOverwrite", () => {
+            string dir = NewTempDir();
+            try {
+                var store = new ShortcutStore(dir, dir);
+                foreach (string name in new[] { "app.exe", "doc.docx", "report.pdf", "sub.url.txt" }) {
+                    string file = Path.Combine(dir, name);
+                    File.WriteAllText(file, "keep");
+                    Assert(store.Collect(file) == file && File.Exists(file), "误移动");
+                }
+                foreach (string ext in new[] { ".lnk", ".URL" }) {
+                    string file = Path.Combine(dir, "app" + ext);
+                    File.WriteAllText(file, "first");
+                    string saved = store.Collect(file);
+                    Assert(!File.Exists(file) && store.Stored(saved), "收纳失败");
+                    Assert(store.Collect(saved) == saved, "重复收纳");
+                    File.WriteAllText(file, "second");
+                    string restored = store.Restore(saved);
+                    Assert(restored != file && File.ReadAllText(restored) == "first" && File.ReadAllText(file) == "second", "同名覆盖");
+                }
+            } finally { Cleanup(dir); }
+        });
+        Run("GroupPrefix_FileRoundTrip", () => {
+            string dir = NewTempDir();
+            try {
+                var config = new DockConfigService(dir);
+                config.Save(new[] { new DockItem { Name = "[g] sample", Path = "a.exe" } });
+                Assert(config.Load().ContainsPath("a.exe"), "以 [g] 开头的文件丢失");
+            } finally { Cleanup(dir); }
+        });
         Run("DockItem_IsFolder_TrueForDirectory", IsFolderTrueForDirectory);
         Run("DockItem_IsFolder_FalseForFile", IsFolderFalseForFile);
         Run("DockItem_CommandName_NotMarkedMissing", CommandNameNotMissing);

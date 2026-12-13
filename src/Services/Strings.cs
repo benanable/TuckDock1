@@ -46,6 +46,8 @@ public static class Strings
         ["group.default"] = ("文件夹", "Group"),
     };
 
+    public static string L(string zh, string en) => Language == "en-US" ? en : zh;
+
     public static string T(string key)
     {
         if (Table.TryGetValue(key, out var pair))

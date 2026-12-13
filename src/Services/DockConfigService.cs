@@ -228,7 +228,7 @@ public class DockConfigService
             int depth = spaces / 4;
             string line = raw.Substring(spaces).TrimEnd();
 
-            if (line.StartsWith("[g]", StringComparison.Ordinal))
+            if (line.StartsWith("[g]", StringComparison.Ordinal) && !line.Contains("\t"))
             {
                 string name = line.Substring(3).Trim();
                 if (name.Length == 0)
@@ -284,14 +284,14 @@ public class DockConfigService
         {
             if (item.IsGroup)
             {
-                string groupName = (item.Name ?? string.Empty).Replace("\t", " ");
+                string groupName = (item.Name ?? string.Empty).Replace("\t", " ").Replace("\n", " ").Replace("\r", " ");
                 lines.Add(indent + "[g] " + groupName);
                 Serialize(item.Children!, depth + 1, lines);
                 continue;
             }
 
-            string name = (item.Name ?? string.Empty).Replace("\t", " ");
-            string path = (item.Path ?? string.Empty).Replace("\t", " ");
+            string name = (item.Name ?? string.Empty).Replace("\t", " ").Replace("\n", " ").Replace("\r", " ");
+            string path = (item.Path ?? string.Empty).Replace("\t", " ").Replace("\n", " ").Replace("\r", " ");
             lines.Add(indent + name + "\t" + path);
         }
     }
