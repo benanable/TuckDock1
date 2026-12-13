@@ -1,5 +1,30 @@
 # 验证记录
 
+## 2026-12-13 · 0.2.0 Preview 1 本地复查
+
+本机使用 .NET SDK 10.0.405，目标 net48。通过 `TUCKDOCK_OUTPUT` 选择普通用户输出目录。以下路径已省略本机用户名前缀。
+
+```text
+BUILD OK: …\TuckDock-0.2-preview\TuckDock.exe (110592 bytes)
+PASSED: 35  FAILED: 0
+TESTS OK
+SHOT SAVED: …\docs\dock-window.png (14931 bytes)
+SHOT SAVED: …\docs\dock-window.status.png (12576 bytes)
+SHOT SAVED: …\docs\dock-window.settings.png (21007 bytes)
+integrity=Medium
+tray: created, item count=9
+once exit 0
+```
+
+- 构建和测试均为 0 警告、0 错误。已查看主栏、状态区和设置自渲染截图。
+- `probe/preview.ps1` 通过 13 项。用临时目录创建 .lnk，向 WPF 窗口发送 FileDrop 事件，检查去重、重新加载、合并持久化、展开文件夹、运行窗口、收起唤出和各设置页。未模拟真实鼠标跨进程拖放。
+- 现场分别执行 `--icons hide --hold 1` 与 `--taskbar hide --hold 1`，两者均报告 visible、hidden、restored、visible，退出码 0。最终启动验证退出后两者仍可见。
+- 试用文件 SHA-256 为 `CCBEEA49BDD62252E2F985689966D073FD9F3CE7094F6A9A596A444EC5FA1EA5`。
+- 验证期间系统发生一次意外重启，原因未确认。重启后重新构建并执行了单测、界面探针和正常启动退出验证。
+- 真实 Edge 和资源管理器启动、第三方托盘操作、长时间稳定性、Windows 10、多屏及强杀恢复仍待验证。未进行远端 CI 和正式发布。
+
+## 历史验证记录 · 0.1.x
+
 ## 环境
 
 - Windows 10 / 11（x64）

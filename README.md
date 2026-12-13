@@ -1,97 +1,41 @@
-# TuckDock
+# TuckDock 0.2.0 Preview 1
 
-[![CI](https://github.com/theGu218/TuckDock/actions/workflows/ci.yml/badge.svg)](https://github.com/theGu218/TuckDock/actions/workflows/ci.yml)
+Windows 10/11 主屏的应用启动栏和独立状态区。本版供本地试用，尚未正式发布。
 
-> 桌面下方的一条「指挥台」——常用软件、文件夹、Office 文件随手可取。
+![主栏](docs/dock-window.png)　![状态区](docs/dock-window.status.png)
 
-TuckDock 是一个 Windows 桌面小工具：在屏幕底部提供一条 macOS 风格的悬浮 Dock（支持自动隐藏），
-把常用的应用、文件夹、Office 文件都放进去，支持手机式文件夹（可嵌套）、
-桌面 Office 文件搜索、真实图标提取与丝滑动画，并可一键隐藏桌面图标。
+## 上手
 
-![TuckDock 第一版窗口](docs/dock-window.png)
+1. 退出旧版后双击试用目录中的 `TuckDock.exe`，使用普通用户权限。开机自启默认关闭。
+2. 把桌面快捷方式拖到栏内。蓝线表示插入位置。在另一个图标中心停约 0.4 秒，出现蓝框后松手即可合并。已有组可以直接接收文件。
+3. 点击文件夹查看网格。组内图标可拖回主栏，也可右键选“移出到 Dock”。右键文件夹可改名，取消固定文件夹会展开其内容。
+4. 默认保留桌面原件。向桌面拖出提供快捷方式副本。也可右键“发送到桌面”。右键空白处可撤销上一次纯布局操作。
+5. 放大镜调用 Windows 搜索。原有桌面 Office 搜索移到右键菜单。小圆点表示检测到运行窗口，点击可激活、最小化或从列表选择。图标过多时横向滚动鼠标滚轮。
+6. 点右下齿轮、托盘菜单或右键主栏空白处进入设置。眼睛控制桌面图标。任务栏可见时主栏避让，隐藏后主栏贴底。移到屏幕底边唤出主栏，默认闲置 60 秒收起。
+7. 点网络或声音调用快捷面板，滚轮调音量，右键音量静音。点日期调用通知和日历。点 ∧ 聚焦 Windows 托盘。若已隐藏任务栏，会临时显示约 15 秒，必要时再点系统的隐藏图标箭头。
+8. 右键主栏空白处可恢复本次隐藏的桌面和任务栏，或选择“退出 TuckDock”。异常退出时重新启动同一版本，可根据恢复标记重试。
 
-## 当前状态（v0.1.0 开发中）
+![设置](docs/dock-window.settings.png)
 
-c1–c11 已实现，c3 / c10 / c11 待真机验收。分块计划与验收标准见 [docs/PLAN.md](docs/PLAN.md)。
+## 收纳与回退
 
-| 块 | 内容 | 状态 |
-|---|---|---|
-| c1 | 配置安全与基础加固（保留失效项、空 Dock、单实例、原子写 + 备份、滚动日志） | ✅ 完成 |
-| c2 | 毛玻璃验证（11 变体实测，定下 `DwmEnableBlurBehindWindow` + 圆角方案） | ✅ 完成（[报告](docs/GLASS.md)） |
-| c3 | 桌面图标隐藏 / 恢复（Win32，不注入 explorer；退出恢复 + 崩溃兜底 + explorer 重启校正） | 🟡 代码完成，待真机验收 |
-| c4 | 托盘与退出入口 | ✅ 完成 |
-| c5 | Dock 自动隐藏（触底滑出、移开延时收回） | 🟡 已实现，时序已由 c11 重做 |
-| c6 | 图标 256px + 缓存、相邻挤压、不抢焦点 | ✅ 完成 |
-| c7 | 手机式嵌套文件夹（任意层嵌套、展开网格、拖入归类、移出） | ✅ 完成 |
-| c8 | 桌面 Office 搜索（docx/xlsx/pptx，输入即过滤） | ✅ 完成 |
-| c9 | 设置窗口四页 + 开机自启开关（默认关闭）+ 语言切换 | 🟡 部分完成（少量文案待 key 化） |
-| c10 | 打包（免安装 zip + Inno Setup 安装包） | 🟢 基本完成，待真机试装；tag v0.1.0 已打，Release 待发 |
-| c11 | 任务栏隐藏 + Dock 显隐重做（贴物理底边、触底弹出、60 秒无接触收回、水滴入场、Dock 右键入口） | 🟡 实现完成，待真机验收 |
+“拖入时收纳桌面快捷方式”默认关闭。开启后，仅移动个人桌面根目录里的普通 `.lnk` 和 `.url`，不移动文档、程序本体和公共桌面项目。收纳的入口可通过“发送到桌面”还原并继续固定，亦可取消固定并还原。同名时追加序号。涉及文件移动的操作不参与布局撤销。
 
-> 单元测试 27/27 通过；三命令 `build.ps1` → `tests\run-tests.ps1` → `verify.ps1` 全过。
-> c3 / c10 的真机验收（桌面图标隐藏截图、安装/卸载流程）需在真实桌面环境完成——AI 沙箱为 Low 完整性，无法操作 explorer。
+配置位于 `%APPDATA%\TuckDock`，无法写入时回退到程序目录的 `data`。收纳目录为其中的 `Shortcuts`，设置中可以直接打开。切回旧版前先还原收纳的快捷方式，备份整个配置目录并正常退出。保留旧版 `dock.txt` 缩进格式，旧版经低完整性启动时可能使用了另一个数据目录，试用版不自动覆盖或合并它。
 
-## 技术栈
+## 编译和复查
 
-| 层 | 技术 | 说明 |
-|---|---|---|
-| UI | **WPF（纯代码控件树）** | 圆角 / 半透明 / 阴影 / 动画原生支持 |
-| 逻辑 | **C# 12（目标框架 .NET Framework 4.8）** | 目标机系统自带运行时，零安装 |
-| 构建 | **.NET SDK 10** | 需要 SDK 才能构建；产物仍是 net48，使用者无需安装任何运行时 |
-| 系统集成 | Win32 API | 图标提取（Shell32）、DPI、单实例 |
-
-> 为什么不是 Electron / Tauri：本机 Electron 与 WebView2 控件均在启动时崩溃。
-
-## 构建要求
-
-- 开发/构建机器：.NET SDK 10（`dotnet --version` 应输出 10.x）
-- 使用者的机器：Windows 10/11 自带的 .NET Framework 4.8，**无需安装任何东西**
-
-## 构建与运行
+使用 .NET SDK 10、C# 12、WPF 和 .NET Framework 4.8。若工程目录继承 Low 标签，使用自己的普通用户输出目录。建议先关闭运行中的版本。
 
 ```powershell
-# 编译（需要 .NET SDK 10；产物为 net48，使用者无需安装运行时）
-powershell -ExecutionPolicy Bypass -File .\build.ps1
-
-# 运行
-.\bin\TuckDock.exe
-
-# 单元测试（无 UI，CI 安全）
-powershell -ExecutionPolicy Bypass -File .\tests\run-tests.ps1
-
-# 验证（编译 + 运行 + 截图）
-powershell -ExecutionPolicy Bypass -File .\verify.ps1
+$env:TUCKDOCK_OUTPUT = Join-Path $env:USERPROFILE 'Downloads\TuckDock-0.2-preview'
+.\build.ps1
+.\tests\run-tests.ps1
+.\verify.ps1
+$exe = Join-Path $env:TUCKDOCK_OUTPUT 'TuckDock.exe'
+& $exe --integrity
+powershell.exe -NoProfile -STA -File .\probe\preview.ps1 -Exe $exe
+& $exe --once
 ```
 
-## 目录结构
-
-```
-build.ps1            # 编译脚本（dotnet build）
-verify.ps1           # 验证脚本（运行 + 自渲染截图）
-publish.ps1          # 打包脚本（免安装目录 + zip）
-installer.iss        # Inno Setup 安装包脚本
-src/
-  Program.cs         # 入口：隐藏控制台 + DPI 感知 + 单实例
-  AppHost.cs         # WPF 应用启动、--screenshot / --icons 参数
-  Models/            # 数据模型（DockItem）
-  Services/          # 配置读写、图标提取、桌面图标/搜索、设置、日志、i18n
-  Views/             # Dock 窗口、文件夹、搜索、设置、托盘、自动隐藏、布局面板
-tests/               # 单元测试（链接 src 编译，无 UI，CI 安全）
-docs/
-  PLAN.md            # 分块计划与验收标准（权威）
-  HANDOFF.md         # 交接文档
-  GLASS.md           # c2 毛玻璃验证报告
-  VERIFICATION.md    # 验证过程档案
-  dock-window.png    # 运行截图（程序自渲染）
-probe/               # 技术验证程序（保留作证据，不参与构建）
-```
-
-## 路线图
-
-- **v0.1.0**：c1–c11 —— Dock + 入口管理 + 嵌套文件夹 + 桌面搜索 + 托盘 + 设置 + i18n + 打包 + 桌面图标隐藏 + 任务栏隐藏 + Dock 显隐重做（c1–c11 已实现，c3/c10/c11 待真机验收）
-- **v0.2.0**：拖拽排序增强、最近文件、快捷键唤出、主题
-- **v0.3.0+**：图标包、WinUI 3 / .NET 8 迁移评估、自动更新、代码签名
-
-## 协议
-
-[MIT](LICENSE)
+未指定输出路径时使用 `bin`。正常运行需要 `Medium`。验证截图仅渲染应用自身，使用隔离配置。详见 [计划](docs/PLAN.md)、[验证记录](docs/VERIFICATION.md) 和 [MIT 许可](LICENSE)。
