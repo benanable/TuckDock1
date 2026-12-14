@@ -2,7 +2,8 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
+using System.Linq;
+using TuckDock.Services;
 
 namespace TuckDock.Views;
 
@@ -12,9 +13,8 @@ public class DockPanel : Panel
     public double BaseSize { get; set; } = 50;
     public double Spacing { get; set; } = 8;
     public double MaxScale { get; set; } = 1.28;
-    private Border? _active;
-    internal double Lift = 6;
-    internal int HoverMs = 160;
+    private readonly HoverMotion _hover;
+    public DockPanel() => _hover = new HoverMotion(this, false);
     internal int AfterTools, BeforeRunning;
     internal System.Windows.Media.Brush Divider = System.Windows.Media.Brushes.SlateGray;
 
@@ -32,45 +32,21 @@ public class DockPanel : Panel
         if (BeforeRunning != AfterTools) Draw(BeforeRunning);
     }
 
-    public void SetPointer(double x)
+    internal void BindHover(AppSettings prefs)
     {
-        int index = (int)(x / (BaseSize + Spacing));
-        var next = x >= 0 && index < Children.Count && x - index * (BaseSize + Spacing) <= BaseSize
-            ? Children[index] as Border : null;
-        if (next == _active) return;
-        ClearPointer();
-        if (next == null || MaxScale <= 1 && Lift == 0) return;
-        _active = next;
-        SetZIndex(next, 1);
-        Magnify(next, MaxScale, Lift, HoverMs);
+        // 图像有 3px 内边距。图标很密时限制视觉放大，保持相邻点击区不变。
+        double pitch = BaseSize + Spacing;
+        double cap = Math.Max(0, (pitch - 1) / (BaseSize - 6) - 1);
+        double zoom = Math.Min(MaxScale - 1, cap * (prefs.HoverStyle == 2 ? 1.15 : 1.45));
+        _hover.Bind(Children.Cast<Border>(), prefs, pitch, zoom, prefs.Lift);
     }
 
-    public void ClearPointer()
-    {
-        if (_active == null) return;
-        SetZIndex(_active, 0);
-        Magnify(_active, 1, 0, HoverMs + 20);
-        _active = null;
-    }
+    /// <summary>以面板内的横坐标更新悬停目标。</summary>
+    public void SetPointer(double x) => _hover.PointAt(new Point(x, 0));
+    internal void LeavePointer() => _hover.Leave();
 
-    internal static void Magnify(Border tile, double factor, double lift, int ms)
-    {
-        // 运行中的图标多一层包裹，第二个子元素为指示点。
-        var content = tile.Child is Decorator layer && layer.GetType() == typeof(Decorator) ? layer.Child : tile.Child;
-        var art = content is Grid { Name: "RunningIcon" } grid ? grid.Children[0] : content;
-        if (art.RenderTransform is not TransformGroup group)
-        {
-            art.RenderTransformOrigin = new Point(.5, .5);
-            art.RenderTransform = group = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
-        }
-        var scale = (ScaleTransform)group.Children[0];
-        var move = (TranslateTransform)group.Children[1];
-        DoubleAnimation To(double value) => new(value, TimeSpan.FromMilliseconds(ms))
-            { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, To(factor));
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, To(factor));
-        move.BeginAnimation(TranslateTransform.YProperty, To(-lift));
-    }
+    /// <summary>拖动或交互开始时清除悬停效果。</summary>
+    public void ClearPointer() => _hover.Reset();
 
     protected override Size MeasureOverride(Size availableSize)
     {

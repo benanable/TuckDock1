@@ -81,6 +81,8 @@ public class AppSettings
     public int Zoom { get; set; } = 125;
 
     internal bool Motion { get; set; } = true;
+    internal int HoverStyle { get; set; } = 1;
+    internal int Influence { get; set; } = 35;
     internal bool Hover { get; set; } = true;
     internal bool FolderHover { get; set; } = true;
     internal int Lift { get; set; } = 6;
@@ -116,6 +118,8 @@ public class AppSettings
         Zoom = 125;
         Lift = 6;
         HoverMs = 160;
+        HoverStyle = 1;
+        Influence = 35;
     }
 
     public string FilePath => _path;
@@ -151,6 +155,8 @@ public class AppSettings
                     case "SmartHide": SmartHide = value == "1"; break;
                     case "FollowTheme": FollowTheme = value == "1"; break;
                     case "Motion": Motion = value == "1"; break;
+                    case "HoverStyle" when int.TryParse(value, out int style): HoverStyle = Math.Max(0, Math.Min(2, style)); break;
+                    case "Influence" when int.TryParse(value, out int power): Influence = Math.Max(0, Math.Min(100, power)); break;
                     case "Hover": Hover = value == "1"; break;
                     case "FolderHover": FolderHover = value == "1"; break;
                     case "Lift" when int.TryParse(value, out int nLift): Lift = Math.Max(0, Math.Min(16, nLift)); break;
@@ -262,6 +268,8 @@ public class AppSettings
             sb.AppendLine("Zoom=" + Zoom);
             sb.AppendLine("FollowTheme=" + (FollowTheme ? "1" : "0"));
             sb.AppendLine("Motion=" + (Motion ? "1" : "0"));
+            sb.AppendLine("HoverStyle=" + HoverStyle);
+            sb.AppendLine("Influence=" + Influence);
             sb.AppendLine("Hover=" + (Hover ? "1" : "0"));
             sb.AppendLine("FolderHover=" + (FolderHover ? "1" : "0"));
             sb.AppendLine("Lift=" + Lift);

@@ -40,8 +40,35 @@ try {
     $now=@($dock.Left,$dock.Top,$dock.ActualWidth,$dock.ActualHeight,$panel.Children[3].TranslatePoint([Windows.Point]::new(0,0),$panel).X) -join ','
     Test-Condition ($bounds -eq $now) 'Hover leaves dock and adjacent icons fixed'
     Test-Condition ($panel.Children[2].Child.Child.RenderTransform -is [Windows.Media.TransformGroup]) 'Only artwork has hover transform'
+    if([Windows.SystemParameters]::ClientAreaAnimation){
+        function Wait-Hover {
+            $end=[datetime]::UtcNow.AddMilliseconds(450)
+            do { [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{},[Windows.Threading.DispatcherPriority]::Background); Start-Sleep -Milliseconds 12 } while ([datetime]::UtcNow -lt $end)
+        }
+        $panel.SetPointer(2.5*($panel.BaseSize+$panel.Spacing)+$panel.BaseSize/2)
+        Wait-Hover
+        $a=$panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX
+        $b=$panel.Children[3].Child.Child.RenderTransform.Children[0].ScaleX
+        Test-Condition ($a -gt 1.1 -and [math]::Abs($a-$b) -lt .01) 'Neighboring icons share the gap'
+        $panel.GetType().GetMethod('LeavePointer',$flags).Invoke($panel,@())
+        $dock.RenderDock()
+        Wait-Hover
+        Test-Condition ($panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX -eq 1) 'Settle after leaving during refresh'
+        $style=$dock.Settings.GetType().GetProperty('HoverStyle',$flags)
+        foreach($id in @(0,2)){
+            $style.SetValue($dock.Settings,[int]$id)
+            $dock.RenderDock()
+            $panel.SetPointer(2*($panel.BaseSize+$panel.Spacing)+$panel.BaseSize/2)
+            Wait-Hover
+            $neighbor=$panel.Children[3].Child.Child.RenderTransform.Children[0].ScaleX
+            Test-Condition (($id -eq 0 -and $neighbor -eq 1) -or ($id -eq 2 -and $neighbor -gt 1.07)) "Hover style $id"
+        }
+        $style.SetValue($dock.Settings,1)
+        $dock.RenderDock()
+        Test-Condition ($bounds -eq (@($dock.Left,$dock.Top,$dock.ActualWidth,$dock.ActualHeight,$panel.Children[3].TranslatePoint([Windows.Point]::new(0,0),$panel).X) -join ',')) 'Wave leaves layout stationary'
+    }
     $panel.ClearPointer()
-    Test-Condition ($dock.Settings.Zoom -eq 125) 'Default single icon magnification'
+    Test-Condition ($dock.Settings.Zoom -eq 125) 'Default magnification'
     $dock.Settings.ShowDesktopToggle=$true
     $dock.Settings.ShowTaskbarToggle=$true
     $dock.RenderDock()

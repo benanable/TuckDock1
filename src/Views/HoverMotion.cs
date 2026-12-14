@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using TuckDock.Models;
+using TuckDock.Services;
+
+namespace TuckDock.Views;
+
+// 外层 Border 保留命中范围，收放使用 Decorator，这里只变换最内层图像。
+internal sealed class HoverMotion
+{
+    private sealed class Node
+    {
+        internal readonly Border Tile;
+        internal readonly ScaleTransform Scale = new();
+        internal readonly TranslateTransform Move = new();
+        internal HoverSpring Spring;
+        internal double Target;
+        internal Node(Border tile)
+        {
+            Tile = tile;
+            var content = tile.Child is Decorator d && d.GetType() == typeof(Decorator) ? d.Child : tile.Child;
+            var art = content is Grid { Name: "RunningIcon" } grid ? grid.Children[0] : content;
+            art.RenderTransformOrigin = new Point(.5, .5);
+            art.RenderTransform = new TransformGroup { Children = { Scale, Move } };
+        }
+
+        internal void Draw(double zoom, double lift)
+        {
+            double amount = Math.Max(0, Math.Min(1, Spring.Value));
+            Scale.ScaleX = Scale.ScaleY = 1 + zoom * amount;
+            Move.Y = -lift * amount;
+            int z = (int)Math.Round(amount * 100);
+            if (Panel.GetZIndex(Tile) != z) Panel.SetZIndex(Tile, z);
+        }
+    }
+
+    private readonly Panel _host;
+    private readonly bool _grid;
+    private readonly Stopwatch _clock = new();
+    private Dictionary<object, Node> _nodes = new();
+    private Point? _pointer;
+    private bool _dirty, _active;
+    private double _previous, _leaveAt;
+    private double _pitch, _zoom, _lift;
+    private int _duration, _style, _influence;
+
+    internal HoverMotion(Panel host, bool grid)
+    {
+        _host = host;
+        _grid = grid;
+        host.Unloaded += (_, _) => Reset();
+        host.IsVisibleChanged += (_, _) => { if (!host.IsVisible) Reset(); };
+    }
+
+    internal void Bind(IEnumerable<Border> tiles, AppSettings prefs, double pitch, double zoom, double lift)
+    {
+        var previous = _nodes;
+        _nodes = new();
+        _pitch = pitch;
+        _style = prefs.HoverStyle;
+        _influence = prefs.Influence;
+        _duration = prefs.HoverMs;
+        _zoom = zoom;
+        _lift = lift;
+        if (!prefs.Motion || !prefs.Hover || (_grid && !prefs.FolderHover) || !SystemParameters.ClientAreaAnimation)
+        {
+            Reset();
+            return;
+        }
+        int index = 0;
+        foreach (var tile in tiles)
+        {
+            object key = tile.Tag is DockItem item ? item : index;
+            if (_nodes.ContainsKey(key)) key = tile;
+            var node = new Node(tile);
+            if (previous.TryGetValue(key, out var old))
+            {
+                node.Spring = old.Spring;
+                node.Draw(_zoom, _lift);
+            }
+            _nodes.Add(key, node);
+            index++;
+        }
+        // 重建图标不得取消已经排队的离开事件。
+        if (_pointer.HasValue) { _dirty = true; Start(); }
+        else if (!_active) Reset();
+    }
+
+    internal void PointAt(Point point)
+    {
+        if (_nodes.Count == 0) return;
+        _pointer = point;
+        _dirty = true;
+        _leaveAt = 0;
+        Start();
+    }
+
+    internal void Leave()
+    {
+        if (!_pointer.HasValue) return;
+        Start();
+        _leaveAt = _clock.Elapsed.TotalSeconds + .05;
+    }
+
+    private void Start()
+    {
+        if (_active) return;
+        _active = true;
+        _clock.Restart();
+        _previous = 0;
+        CompositionTarget.Rendering += Render;
+    }
+
+    private void UpdateTargets()
+    {
+        _dirty = false;
+        Node? nearest = null;
+        double closest = double.MaxValue;
+        foreach (var node in _nodes.Values)
+        {
+            node.Target = 0;
+            if (_pointer is not Point p) continue;
+            var tile = node.Tile;
+            var center = tile.TranslatePoint(new Point(tile.ActualWidth / 2, tile.ActualHeight / 2), _host);
+            double dx = (p.X - center.X) / _pitch;
+            double dy = _grid ? (p.Y - center.Y) / 86 : 0;
+            double distance = Math.Sqrt(dx * dx + dy * dy);
+            if (_style == 0)
+            {
+                if (distance < closest) { closest = distance; nearest = node; }
+            }
+            else node.Target = HoverProfile.Weight(distance, _style, _influence);
+        }
+        if (nearest != null && closest <= .75) nearest.Target = 1;
+    }
+
+    private void Render(object? sender, EventArgs args)
+    {
+        double now = _clock.Elapsed.TotalSeconds;
+        double dt = Math.Min(.05, now - _previous);
+        _previous = now;
+        if (_leaveAt > 0 && now >= _leaveAt)
+        {
+            _pointer = null;
+            _leaveAt = 0;
+            _dirty = true;
+        }
+        if (_dirty) UpdateTargets();
+        bool moving = false;
+        foreach (var node in _nodes.Values)
+        {
+            if (node.Target == 0 && node.Spring.Value == 0) continue;
+            moving |= node.Spring.Advance(node.Target, dt, _duration + (node.Target == 0 ? 20 : 0));
+            node.Draw(_zoom, _lift);
+        }
+        if (!moving && _leaveAt == 0) Stop();
+    }
+
+    private void Stop()
+    {
+        CompositionTarget.Rendering -= Render;
+        _active = false;
+        _clock.Reset();
+    }
+
+    internal void Reset()
+    {
+        Stop();
+        _pointer = null;
+        _dirty = false;
+        _leaveAt = 0;
+        foreach (var node in _nodes.Values)
+        {
+            node.Spring = default;
+            node.Target = 0;
+            node.Draw(0, 0);
+        }
+    }
+}

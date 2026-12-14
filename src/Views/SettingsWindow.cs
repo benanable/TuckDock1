@@ -215,7 +215,10 @@ public sealed partial class SettingsWindow : Window
         Range(L("跳跃高度", "Jump height"), 0, 16, _prefs.Bounce, v => _prefs.Bounce = v);
         Range(L("间隔（毫秒）", "Stagger (ms)"), 0, 90, _prefs.Stagger, v => _prefs.Stagger = v);
         ActionRow(L("预览收起和展开", "Preview hide and reveal"), _dock.PreviewMotion);
-        Check(L("悬停时放大单个图标", "Magnify one icon on hover"), _prefs.Hover, v => _prefs.Hover = v);
+        Check(L("悬停时放大图标", "Magnify on hover"), _prefs.Hover, v => _prefs.Hover = v);
+        Choice(L("悬停风格", "Hover style"), new[] { L("单图标放大", "Single"), L("柔和联动", "Gentle"), L("波浪联动", "Wave") },
+            _prefs.HoverStyle, v => _prefs.HoverStyle = v);
+        Range(L("联动强度 %", "Influence %"), 0, 100, _prefs.Influence, v => _prefs.Influence = v);
         Range(L("悬停放大 %", "Zoom %"), 100, 150, _prefs.Zoom, v => _prefs.Zoom = v);
         Range(L("上浮距离", "Lift"), 0, 16, _prefs.Lift, v => _prefs.Lift = v);
         Range(L("时长（毫秒）", "Duration (ms)"), 60, 400, _prefs.HoverMs, v => _prefs.HoverMs = v);

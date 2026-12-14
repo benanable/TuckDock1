@@ -67,6 +67,38 @@ internal static class TestRunner
             Assert(gate.Decide("tray.exe", 0, false, true, LaunchMode.Reuse) == LaunchAction.Tray, "优先复用");
             Assert(gate.Decide("new.exe", 0, true, true, LaunchMode.Always) == LaunchAction.Start, "始终请求启动");
         });
+        Run("Hover_ContinuousGapAndModes", () => {
+            Assert(HoverProfile.Weight(0,1,35)==1 && HoverProfile.Weight(1,0,35)==0, "中心与单图标");
+            double near = HoverProfile.Weight(1,1,35);
+            Assert(near > .12 && near < .30 && HoverProfile.Weight(1,2,35) > near, "波浪幅度更大");
+            Assert(HoverProfile.Weight(.5,1,35) > .55 && Math.Abs(HoverProfile.Weight(.499,1,35) -
+                HoverProfile.Weight(.501,1,35)) < .005, "间隙过渡连续");
+            Assert(HoverProfile.Weight(3,2,100)==0, "远处图标不动");
+        });
+        Run("Hover_SpringReversesAndSettles", () => {
+            var a = new HoverSpring();
+            var b = new HoverSpring();
+            for (int i=0;i<3;i++) a.Advance(1, 1.0/60, 160);
+            for (int i=0;i<6;i++) b.Advance(1, 1.0/120, 160);
+            Assert(Math.Abs(a.Value - b.Value) < .001, "帧率不改变轨迹");
+            double start = a.Value;
+            a.Advance(0, .001, 160);
+            Assert(start > 0 && start < 1 && a.Value > start, "折返保留速度");
+            for (int i=0;i<120;i++) a.Advance(0, 1.0/60, 160);
+            Assert(a.Value == 0, "回落后完全静止");
+        });
+        Run("Hover_ModeSettings", () => {
+            string dir = NewTempDir();
+            try {
+                var p = new AppSettings(dir);
+                Assert(p.HoverStyle == 1 && p.Influence == 35, "柔和默认");
+                p.HoverStyle=2; p.Influence=85; p.Save();
+                var next = new AppSettings(dir); next.Load();
+                Assert(next.HoverStyle==2 && next.Influence==85, "保留风格与强度");
+                next.ResetMotion();
+                Assert(next.HoverStyle==1 && next.Influence==35, "恢复默认");
+            } finally { Cleanup(dir); }
+        });
         Run("Icons_CenterWithoutStretching", () => {
             var icon = IconNormalizer.Choose(() => SampleIcon(256, 0, 0, 72, 36))!;
             int side = icon.PixelWidth;

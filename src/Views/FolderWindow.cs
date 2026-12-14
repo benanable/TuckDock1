@@ -18,6 +18,7 @@ internal sealed class FolderWindow : Window
 {
     private readonly DockWindow _dock;
     private readonly DockItem _group;
+    private readonly HoverMotion _hover;
     private bool _closing;
     private readonly TextBlock _title = new() { FontSize = 17, FontWeight = FontWeights.SemiBold,
         Margin = new Thickness(10, 6, 6, 14), TextTrimming = TextTrimming.CharacterEllipsis, Cursor = Cursors.IBeam };
@@ -32,6 +33,12 @@ internal sealed class FolderWindow : Window
     internal FolderWindow(DockWindow dock, DockItem group)
     {
         _dock = dock;
+        _hover = new HoverMotion(_grid, true);
+        _grid.MouseMove += (_, e) => {
+            if (!_closing && !_dock.Editing && e.LeftButton == MouseButtonState.Released) _hover.PointAt(e.GetPosition(_grid));
+        };
+        _grid.MouseLeave += (_, _) => _hover.Leave();
+        _grid.PreviewMouseDown += (_, _) => _hover.Reset();
         _group = group;
         Owner = dock;
         Topmost = true;
@@ -123,6 +130,7 @@ internal sealed class FolderWindow : Window
     {
         if (_closing || !IsVisible) return;
         _closing = true;
+        _hover.Reset();
         FinishRename(true);
         IsHitTestVisible = false;
         Animate(false);
@@ -154,19 +162,13 @@ internal sealed class FolderWindow : Window
             var tile = _dock.Tile(child, _group.Children);
             tile.Width = tile.Height = 52;
             tile.Child.IsHitTestVisible = false;
-            if (_dock.Settings.Motion && _dock.Settings.Hover && _dock.Settings.FolderHover && SystemParameters.ClientAreaAnimation)
-            {
-                tile.MouseEnter += (_, _) => { if (!_dock.Editing && Mouse.LeftButton == MouseButtonState.Released)
-                    DockPanel.Magnify(tile, 1.10, 1, _dock.Settings.HoverMs); };
-                tile.MouseLeave += (_, _) => DockPanel.Magnify(tile, 1, 0, _dock.Settings.HoverMs);
-                tile.PreviewMouseLeftButtonDown += (_, _) => DockPanel.Magnify(tile, 1, 0, 80);
-            }
             var column = new StackPanel { Width = 81, Height = 86 };
             column.Children.Add(tile);
             column.Children.Add(new TextBlock { Text = child.Name, TextAlignment = TextAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4) });
             _grid.Children.Add(column);
         }
+        _hover.Bind(_grid.Children.OfType<StackPanel>().Select(c => (Border)c.Children[0]), _dock.Settings, 81, .12, 2);
         if (_grid.Children.Count == 0) _grid.Children.Add(new TextBlock { Text = L("拖到这里添加应用", "Drop apps here"), Margin = new Thickness(10) });
     }
 }
