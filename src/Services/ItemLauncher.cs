@@ -15,6 +15,8 @@ public static class ItemLauncher
             if (item.IsMissing || string.IsNullOrWhiteSpace(item.Path))
                 throw new FileNotFoundException("目标暂时不可用，请检查文件或快捷方式。");
             var request = new ProcessStartInfo(item.Path) { UseShellExecute = true };
+            if (item.Path is "shell:RecycleBinFolder" or "shell:MyComputerFolder" or "shell:Downloads")
+                request = new ProcessStartInfo(ShortcutExport.Resolve("explorer.exe"), item.Path) { UseShellExecute = true };
             if (item.IsFolder) request.Verb = "open";
             var process = Process.Start(request);
             if (process != null) WatchStartup(process, item.Name);

@@ -95,7 +95,7 @@ public partial class DockWindow
     private void Import(string[] paths, List<DockItem> dest, int index, DockItem? target)
     {
         var files = paths.Where(p => !string.IsNullOrWhiteSpace(p) && Path.IsPathRooted(p) &&
-            !_items.ContainsPath(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            FindPin(p) == null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (files.Length == 0) { System.Media.SystemSounds.Beep.Play(); return; }
         Edit(() => {
             if (target != null)
@@ -111,7 +111,7 @@ public partial class DockWindow
             }
             foreach (string file in files)
             {
-                DockTree.Forget(_config.Recent, file);
+                ForgetPin(file);
                 string path = Settings.Collect ? _store.Collect(file) : file;
                 if (path != file) _moves.Add((file, path));
                 string name = Directory.Exists(path) ? Path.GetFileName(path) : Path.GetFileNameWithoutExtension(path);
@@ -267,7 +267,10 @@ public partial class DockWindow
                     Option(menu, L("打开所在文件夹", "Open location"), () => ItemLauncher.Open(new DockItem { Path = parent, Name = parent }));
             }
             if (item.IsGroup)
+            {
+                Option(menu, L("添加应用", "Add apps"), () => AddFiles(this, item.Children!));
                 Option(menu, L("解散文件夹", "Dissolve folder"), () => Dissolve(list, item));
+            }
             if (list != _items)
                 Option(menu, L("移出到 Dock", "Move to Dock"), () => Edit(() => DockTree.Move(list, item, _items, _items.Count, null, "")));
             Option(menu, L("取消固定", "Unpin"), () => Unpin(list, item));

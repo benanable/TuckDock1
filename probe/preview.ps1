@@ -78,12 +78,17 @@ try {
     $dockType.GetMethod('Tick', $flags).Invoke($dock, @())
     Test-Condition ($panel.Children.Count -ge $initial + 5) 'Running tiles'
     $prefs = [TuckDock.Views.SettingsWindow]::new($dock.Settings, $dock, [Action]{})
-    foreach ($page in 0..5) { $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs, @([int]$page)) }
+    foreach ($page in 0..6) { $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs, @([int]$page)) }
     Test-Condition ($null -ne $prefs.Content) 'Settings pages'
     $prefs.ShowActivated = $false
     $prefs.IsHitTestVisible = $false
     $prefs.Opacity = 0
     $prefs.Show()
+    $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs,@(4))
+    $nav=$prefs.GetType().GetField('_nav',$flags).GetValue($prefs)
+    Test-Condition ($nav.Children.Count -eq 8) 'Seven settings pages'
+    $catalog=$assembly.GetType('TuckDock.Services.SystemPins').GetMethod('List',$static).Invoke($null,@())
+    Test-Condition ($catalog.Count -ge 14 -and $catalog.Path -contains 'notepad.exe') 'System apps and folders'
     $prefs.GetType().GetMethod('ShowDesktopPage',$flags).Invoke($prefs,@())
     $prefs.UpdateLayout()
     if ([Windows.SystemParameters]::WorkArea.Height -ge 630) {
@@ -153,6 +158,31 @@ try {
     $dockType.GetMethod('PreviewMotion',$flags).Invoke($dock,@())
     1..7 | ForEach-Object { Wait-Folder }
     Test-Condition (!$active.GetValue($motion) -and $dock.IsVisible -and $panel.Children[0].Child.Opacity -eq 1) 'Complete hide and reveal preview'
+    $db=$dockType.GetField('_config',$flags).GetValue($dock)
+    $record=[TuckDock.Models.DockItem]::new()
+    $record.Name='Restore me'
+    $record.Path='calc.exe'
+    $history=$db.GetType().GetProperty('Recent',$flags).GetValue($db)
+    $history.Add($record)
+    $manager=[TuckDock.Views.SettingsWindow]::new($dock.Settings,$dock,[Action]{})
+    $manager.GetType().GetMethod('Build',$flags).Invoke($manager,@(4))
+    $pagePanel=$manager.GetType().GetField('_page',$flags).GetValue($manager)
+    $restore=@($pagePanel.Children | Where-Object Name -eq 'RecentRow')[0].Children[0]
+    $restore.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+    Test-Condition ($history.Count -eq 0 -and $config.Load()[-1].Path -eq 'calc.exe') 'Restore recent entry from Settings'
+    $manager.Close()
+    $manual=[TuckDock.Models.DockItem]::new()
+    $manual.Name='Command'
+    $manual.Path='control.exe'
+    $history.Add($manual)
+    $fullPath=[IO.Path]::Combine([Environment]::SystemDirectory,'control.exe')
+    $import=$dockType.GetMethod('Import',$flags)
+    $import.Invoke($dock,@([string[]]@($fullPath),$root.PSObject.BaseObject,[int]$root.Count,$null))
+    Test-Condition ($history.Count -eq 0 -and $config.Load()[-1].Path -eq $fullPath) 'Manual pin clears the matching system command'
+    $dockType.GetMethod('AddDirectory',$flags).Invoke($dock,@($dir.PSObject.BaseObject))
+    Test-Condition ($config.Load()[-1].IsFolder) 'Manual folder pin'
+    $known=$dockType.GetMethod('FindPin',$flags).Invoke($dock,@('control.exe'))
+    Test-Condition ($known.Path -eq $fullPath) 'System catalog detects an existing absolute path'
     $dock.AutoHide.Collapse()
     Test-Condition (!$dock.IsVisible) 'Collapse'
     $dock.AutoHide.Expand($false)

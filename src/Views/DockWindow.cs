@@ -126,6 +126,9 @@ public partial class DockWindow : Window
             return new Border { Background = new SolidColorBrush(Color.FromArgb(95, 244, 248, 255)),
                 CornerRadius = new CornerRadius(12), Child = grid, Margin = new Thickness(2) };
         }
+        if (item.Path is "shell:RecycleBinFolder" or "shell:MyComputerFolder" or "shell:Downloads" or "ms-settings:" or "ms-screenclip:")
+            return Glyph(item.Path switch { "shell:RecycleBinFolder" => "\uE74D", "shell:MyComputerFolder" => "\uE7F4",
+                "shell:Downloads" => "\uE896", "ms-settings:" => "\uE713", _ => "\uE8C6" }, mini ? 13 : 25);
         var icon = item.IsGroup || item.IsMissing ? null : IconService.GetIcon(ShortcutExport.Resolve(item.Path));
         if (icon == null) return Glyph(item.IsGroup ? "\uE8B7" : "\uE8A5", mini ? 13 : 28);
         return new Image { Source = icon, Margin = new Thickness(mini ? 1 : 3), Stretch = Stretch.Uniform };

@@ -9,7 +9,7 @@ internal static class ShortcutExport
 {
     internal static string Resolve(string path)
     {
-        if (Path.IsPathRooted(path)) return path;
+        if (Path.IsPathRooted(path) || path.Contains(":")) return path;
         if (path.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase))
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), path);
         if (path.Equals("msedge.exe", StringComparison.OrdinalIgnoreCase))

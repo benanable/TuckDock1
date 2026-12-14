@@ -14,7 +14,7 @@ using static TuckDock.Services.Strings;
 
 namespace TuckDock.Views;
 
-public sealed class SettingsWindow : Window
+public sealed partial class SettingsWindow : Window
 {
     private readonly AppSettings _prefs;
     private readonly DockWindow _dock;
@@ -53,12 +53,12 @@ public sealed class SettingsWindow : Window
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }
 
-    internal void ShowDesktopPage() => Build(4);
+    internal void ShowDesktopPage() => Build(5);
 
     private void Build(int index)
     {
         Title = T("settings.title");
-        string[] names = { T("settings.general"), T("settings.appearance"), "Dock", L("动画", "Animation"), L("桌面与任务栏", "Desktop & tray"), L("关于与诊断", "About") };
+        string[] names = { T("settings.general"), T("settings.appearance"), "Dock", L("动画", "Animation"), L("应用管理", "Apps"), L("桌面与任务栏", "Desktop & tray"), L("关于与诊断", "About") };
         _nav.Children.Clear();
         _nav.Children.Add(new TextBlock { Text = "TuckDock", Foreground = _blue, FontWeight = FontWeights.Bold,
             FontSize = 21, Margin = new Thickness(10, 0, 0, 24) });
@@ -164,13 +164,16 @@ public sealed class SettingsWindow : Window
                 AnimationPage();
                 break;
             case 4:
+                ApplicationPage();
+                break;
+            case 5:
                 Check(L("隐藏 Windows 任务栏", "Hide Windows taskbar"), _dock.TaskbarHidden, v => {
                     if (v != _dock.TaskbarHidden) _dock.ToggleTaskbar();
-                    Build(4);
+                    Build(5);
                 });
                 Check(L("隐藏桌面图标", "Hide desktop icons"), !_dock.Icons.DesiredVisible, v => {
                     if (v == _dock.Icons.DesiredVisible) _dock.ToggleIcons();
-                    Build(4);
+                    Build(5);
                 });
                 Check(L("记住显隐选择，下次启动时应用", "Remember visibility on launch"), _prefs.RememberVisibility,
                     v => _prefs.SetRememberVisibility(v, !_dock.Icons.DesiredVisible, _dock.TaskbarHidden));
@@ -180,7 +183,7 @@ public sealed class SettingsWindow : Window
                 Check(L("显示右下角状态区", "Show status area"), _prefs.Status, v => _prefs.Status = v);
                 Choice(L("状态区", "Status"), new[] { L("跟随主栏规则", "Follow Dock"), L("定时收起", "Auto-hide"), L("始终显示", "Always show") },
                     _prefs.StatusMode, v => _prefs.StatusMode = v);
-                ActionRow(L("恢复桌面与任务栏", "Restore desktop and taskbar"), () => { _dock.Restore(); Build(4); });
+                ActionRow(L("恢复桌面与任务栏", "Restore desktop and taskbar"), () => { _dock.Restore(); Build(5); });
                 ActionRow(L("Windows 任务栏自动隐藏设置", "Windows taskbar settings"), () => ItemLauncher.Open(new DockItem { Name = "Windows", Path = "ms-settings:taskbar" }));
                 Hint(L("点 ∧ 打开原生托盘。右键主栏空白处可恢复或退出。", "Use ∧ for the native tray. Right-click the dock background to restore or quit."));
                 break;
