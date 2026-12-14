@@ -1,0 +1,24 @@
+# 源码导航
+
+项目使用 C# 12、WPF 和 .NET Framework 4.8。构建使用 .NET SDK 10。界面主要由 C# 创建，系统功能通过 Windows 接口调用，通知区域图标使用 WinForms 的 `NotifyIcon`。
+
+## 按问题找入口
+
+| 要查什么 | 从哪里开始 | 继续看哪里 |
+| --- | --- | --- |
+| 双击启动、单实例、正常退出 | [Program.cs](../src/Program.cs) | [AppHost.cs](../src/AppHost.cs) 创建窗口、托盘并处理启动恢复 |
+| 主栏布局与状态区 | [DockWindow.cs](../src/Views/DockWindow.cs) | [DockPanel.cs](../src/Views/DockPanel.cs) 排列入口，[StatusWindow.cs](../src/Views/StatusWindow.cs) 管理状态区 |
+| 悬停、收放、避让 | [HoverMotion.cs](../src/Views/HoverMotion.cs) | [DockMotion.cs](../src/Views/DockMotion.cs) 和 [AutoHideController.cs](../src/Views/AutoHideController.cs) |
+| 启动与切换窗口 | [DockWindow.System.cs](../src/Views/DockWindow.System.cs) | [ShellActions.cs](../src/Services/ShellActions.cs) 枚举窗口，[LaunchCoordinator.cs](../src/Services/LaunchCoordinator.cs) 选择动作，[ItemLauncher.cs](../src/Services/ItemLauncher.cs) 请求启动 |
+| 拖动、分组与恢复 | [DockWindow.Drag.cs](../src/Views/DockWindow.Drag.cs) | [DockTree.cs](../src/Models/DockTree.cs) 处理层级，[ShortcutStore.cs](../src/Services/ShortcutStore.cs) 处理文件移动，[DockWindow.Pins.cs](../src/Views/DockWindow.Pins.cs) 恢复固定项 |
+| 文件夹与点外收起 | [FolderWindow.cs](../src/Views/FolderWindow.cs) | [OutsideClickMonitor.cs](../src/Views/OutsideClickMonitor.cs) 监听鼠标，[FolderClick.cs](../src/Services/FolderClick.cs) 判断按下和松开位置 |
+| 图标与搜索 | [IconService.cs](../src/Services/IconService.cs) | [IconNormalizer.cs](../src/Services/IconNormalizer.cs) 处理留白。[DesktopSearchService.cs](../src/Services/DesktopSearchService.cs) 只负责桌面 Office 搜索 |
+| 桌面与任务栏 | [VisibilityController.cs](../src/Services/VisibilityController.cs) | [TaskbarWorkArea.cs](../src/Services/TaskbarWorkArea.cs) 处理工作区，[NativeTray.cs](../src/Services/NativeTray.cs) 调用原生托盘 |
+
+## 两类配置和恢复标记
+
+- [DockConfigService.cs](../src/Services/DockConfigService.cs) 管理数据目录和 `dock.txt`。固定布局与最近取消固定记录保存在一起，收纳的快捷方式存入 `Shortcuts`。
+- [AppSettings.cs](../src/Services/AppSettings.cs) 管理 `settings.txt`。[SettingsWindow.cs](../src/Views/SettingsWindow.cs)、主栏和托盘均有保存入口。开机启动项由 [AutoStartService.cs](../src/Services/AutoStartService.cs) 单独处理。
+- `icons-hidden.flag` 和 `taskbar-hidden.flag` 用于异常恢复。排查可见性问题时，分别核对磁盘偏好、恢复标记和系统实际状态。
+
+配置位置与回退方法见 [README](../README.md)。测试入口为 [tests](../tests/) 和 [probe](../probe/)，执行条件见[开发规范](../CONTRIBUTING.md)。

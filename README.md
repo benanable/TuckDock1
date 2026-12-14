@@ -8,7 +8,7 @@ Windows 10/11 主屏的应用启动栏和独立状态区。当前为预发布版
 
 ![主栏](docs/dock-window.png)　![状态区](docs/dock-window.status.png)
 
-**图标修复**　部分游戏快捷方式的图标会缩在左上角，更新后会自动恢复正常大小并居中。原始图标分辨率较低时，放大后仍可能偏模糊。见[验证记录](docs/VERIFICATION.md)。
+升级后会自动重新读取游戏快捷方式的图标，无需清缓存或重新固定。原图分辨率较低时，放大后仍可能偏模糊。
 
 ## 上手
 
@@ -57,28 +57,11 @@ Windows 10/11 主屏的应用启动栏和独立状态区。当前为预发布版
 
 “拖入时收纳桌面快捷方式”默认关闭。开启后，仅移动个人桌面根目录里的普通 `.lnk` 和 `.url`，不移动文档、程序本体和公共桌面项目。收纳的入口可通过“发送到桌面”还原并继续固定，亦可取消固定并还原。同名时追加序号。涉及文件移动的操作不参与布局撤销。
 
-配置位于 `%APPDATA%\TuckDock`，无法写入时回退到程序目录的 `data`。收纳目录为其中的 `Shortcuts`，设置中可以直接打开。切回旧版前先还原收纳的快捷方式，备份整个配置目录并正常退出。`dock.txt` 保留原缩进布局，增加 `[recent-v1]` 记录。清空记录只清理当前历史，常规备份仍可能保留上一版。旧版无法恢复历史，空布局也可能从备份加载。旧版经低完整性启动时可能使用了另一个数据目录，试用版不自动覆盖或合并它。
+配置位于 `%APPDATA%\TuckDock`，无法写入时回退到程序目录的 `data`。收纳目录为其中的 `Shortcuts`，设置中可以直接打开。切回旧版前先还原收纳的快捷方式，备份整个配置目录并正常退出。`dock.txt` 保留原缩进布局，增加 `[recent-v1]` 记录。清空记录只清理当前历史，常规备份仍可能保留上一版。回退到不支持最近记录的旧版时，旧版无法恢复历史，空布局也可能从备份加载。旧版经低完整性启动时可能使用了另一个数据目录，试用版不自动覆盖或合并它。
 
-## 编译和复查
+## 项目文档
 
-使用 .NET SDK 10、C# 12、WPF 和 .NET Framework 4.8。若工程目录继承 Low 标签，使用自己的普通用户输出目录。建议先关闭运行中的版本。
+- 查看[更新日志](CHANGELOG.md)、[实测结果](docs/VERIFICATION.md)和[已知问题](docs/ISSUES.md)。
+- 准备参与开发时，从[交接入口](docs/HANDOFF.md)开始。查看[开发计划](docs/PLAN.md)或[构建与验证步骤](CONTRIBUTING.md)。
 
-```powershell
-$env:TUCKDOCK_OUTPUT = Join-Path $env:USERPROFILE 'Downloads\TuckDock-0.2.0-preview.5'
-.\build.ps1
-.\tests\run-tests.ps1
-.\verify.ps1
-$exe = Join-Path $env:TUCKDOCK_OUTPUT 'TuckDock.exe'
-& $exe --integrity | Out-String
-powershell.exe -NoProfile -STA -File .\probe\preview.ps1 -Exe $exe
-powershell.exe -NoProfile -STA -File .\probe\launch.ps1 -Exe $exe
-Start-Process -FilePath $exe -ArgumentList '--once' -Wait -WindowStyle Hidden
-```
-
-可选的 `probe/visibility.ps1` 使用独立测试目录，会短时操作真实桌面和任务栏。仅在两者均可见且程序已退出时运行，参数与 `probe/preview.ps1` 相同。
-
-另有两项交互检查，参数同上。运行 `probe/shell.ps1` 会短暂隐藏、恢复主屏任务栏并开关原生托盘面板。运行 `probe/avoidance.ps1` 需要无遮挡的测试区域，鼠标请离开屏幕底部。可用 `-Offset` 将测试窗口水平平移到空闲区域，单位为逻辑像素。
-
-生成免安装包时运行 `.\publish.ps1`，它会逐项校验 ZIP 内的内容。生成安装包需要 Inno Setup，本次使用 7。自定义输出目录时，请为编译器传入 `"/DBuildDir=$env:TUCKDOCK_OUTPUT"` 和 `installer.iss`。
-
-未指定输出路径时使用 `bin`。正常运行需要 `Medium`。验证截图仅渲染应用自身，使用隔离配置。详见 [计划](docs/PLAN.md)、[验证记录](docs/VERIFICATION.md) 和 [MIT 许可](LICENSE)。
+项目采用 [MIT 许可](LICENSE)。

@@ -4,7 +4,7 @@
 
 ## 一、每次更新的标准流程
 
-每完成一个功能或修复，按以下 10 项依次执行，缺一不可。
+每个功能或修复按下面五个阶段推进。需求和验收条件见[开发计划](docs/PLAN.md)，实测结果写入[验证记录](docs/VERIFICATION.md)。
 
 ### 1. 开工前
 
@@ -27,6 +27,8 @@
 
 ### 3. 本地验证（三项全过才算完成）
 
+在仓库根目录使用 .NET SDK 10。默认输出到 `bin`。若工程目录继承低完整性标签，先在当前 PowerShell 窗口设置 `$env:TUCKDOCK_OUTPUT = Join-Path $env:USERPROFILE 'Downloads\TuckDock-dev'`，再执行构建。
+
 ```powershell
 # 1) 编译
 powershell -ExecutionPolicy Bypass -File .\build.ps1
@@ -42,6 +44,23 @@ powershell -ExecutionPolicy Bypass -File .\verify.ps1
 ```
 
 截图必须自己打开确认功能是否正确，不能只看命令成功。
+
+#### 窗口和实机检查
+
+先退出正在使用的 TuckDock。正常运行的完整性级别应为 `Medium`。窗口探针使用临时配置，`--once` 会启动实际程序并在短时间后退出。
+
+```powershell
+$outputDir = if ($env:TUCKDOCK_OUTPUT) { $env:TUCKDOCK_OUTPUT } else { '.\bin' }
+$exe = Join-Path $outputDir 'TuckDock.exe'
+& $exe --integrity | Out-String
+powershell.exe -NoProfile -STA -File .\probe\preview.ps1 -Exe $exe
+powershell.exe -NoProfile -STA -File .\probe\launch.ps1 -Exe $exe
+Start-Process -FilePath $exe -ArgumentList '--once' -Wait -WindowStyle Hidden
+```
+
+可选的 `probe/visibility.ps1` 使用独立测试目录，会短时操作真实桌面和任务栏。仅在两者均可见且程序已退出时运行，参数与 `probe/preview.ps1` 相同。
+
+另有两项交互检查，参数同上。运行 `probe/shell.ps1` 会短暂隐藏、恢复主屏任务栏并开关原生托盘面板。运行 `probe/avoidance.ps1` 需要无遮挡的测试区域，鼠标请离开屏幕底部。可用 `-Offset` 将测试窗口水平平移到空闲区域，单位为逻辑像素。
 
 ### 4. 提交与推送
 
@@ -63,8 +82,7 @@ docs: 功能名称的验证截图与说明
 
 每次 push 后必须等 GitHub Actions 跑完并确认 **success**，才算这一步完成。
 
-- CI 地址：https://github.com/theGu218/TuckDock/actions
-- CI 内容：编译 → 单元测试 → 产物上传
+[GitHub Actions](https://github.com/theGu218/TuckDock/actions) 执行构建、单元测试、免安装包校验和产物上传。[工作流](.github/workflows/ci.yml) 按路径触发。纯文档提交不会自动触发，推送后手动运行 CI 并核对提交号。窗口与实机检查仍需单独执行。
 
 CI 红灯时立即修复，不能以「本地是好的」为由跳过。
 
@@ -73,7 +91,7 @@ CI 红灯时立即修复，不能以「本地是好的」为由跳过。
 - [ ] `BUILD OK` 的原始输出
 - [ ] 单元测试 `PASSED: N  FAILED: 0` 的原始输出
 - [ ] 功能截图（放在 `docs/`）
-- [ ] 2 个 commit hash
+- [ ] 代码与文档的提交号，纯文档或纯配置按上面的例外记录
 - [ ] CI success 链接
 - [ ] 一段说明：做了什么 / 如何对照验收标准 / 怎么验证
 
@@ -107,13 +125,14 @@ CI 红灯时立即修复，不能以「本地是好的」为由跳过。
 | 新增功能（兼容） | `0.1.x` → `0.2.0` |
 | 不兼容变更 | `0.x` → `1.0.0` |
 
-发布一个版本时额外执行：
+发布前核对代码、测试、计划、README 和 CHANGELOG。确认发布范围、版本和上一版回退方式后再发布。
 
-1. 更新 `CHANGELOG.md`（把「未发布」改为版本号与日期）
-2. 打 tag：`git tag v0.1.0 && git push origin v0.1.0`
-3. 用 CHANGELOG 内容写 GitHub Release 说明
-4. 上传打包产物
-5. 确认回滚方式（退回上一个 tag）
+1. 对齐 `TuckDock.csproj`、`installer.iss` 中的应用版本与数字版本，更新下载链接和更新日志中的版本及日期。
+2. 确认本地与远端提交一致、该提交 CI 通过、实机验收结果已记录。用同一提交构建并核对产物版本。
+3. 生成免安装包、安装包和 SHA-256 清单，检查包内文件。将版本标签指向已验证的提交。
+4. 用更新日志撰写 Release，预发布版本标记为 Pre-release。核对附件名称、大小、下载地址和校验值。
+
+生成免安装包时运行 `.\publish.ps1`，它会逐项校验 ZIP 内的内容。生成安装包需要 Inno Setup，Preview 5 使用版本 7。自定义输出目录时，请为编译器传入 `"/DBuildDir=$env:TUCKDOCK_OUTPUT"` 和 `installer.iss`。
 
 ## 六、代码约定
 
@@ -140,5 +159,5 @@ src/                 源码
   Views/             界面
 tests/               单元测试
 docs/                截图与验证记录
-probe/               技术选型验证程序（保留作记录）
+probe/               窗口检查、实机验证和早期技术实验
 ```
