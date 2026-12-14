@@ -53,6 +53,8 @@ public sealed partial class SettingsWindow : Window
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }
 
+    internal void ShowAnimationPage() => Build(3);
+    internal void ShowAppsPage() => Build(4);
     internal void ShowDesktopPage() => Build(5);
 
     private void Build(int index)

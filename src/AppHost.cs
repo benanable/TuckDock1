@@ -135,6 +135,12 @@ internal static class AppHost
                     prefs.Show();
                     prefs.UpdateLayout();
                     SaveWindowRender((FrameworkElement)prefs.Content, Path.ChangeExtension(screenshotPath, "settings.png"));
+                    prefs.ShowAnimationPage();
+                    prefs.UpdateLayout();
+                    SaveWindowRender((FrameworkElement)prefs.Content, Path.ChangeExtension(screenshotPath, "animation.png"));
+                    prefs.ShowAppsPage();
+                    prefs.UpdateLayout();
+                    SaveWindowRender((FrameworkElement)prefs.Content, Path.ChangeExtension(screenshotPath, "apps.png"));
                     prefs.ShowDesktopPage();
                     prefs.UpdateLayout();
                     SaveWindowRender((FrameworkElement)prefs.Content, Path.ChangeExtension(screenshotPath, "desktop.png"));
