@@ -89,7 +89,21 @@ try {
     $dockType.GetMethod('ShowFolder', $flags).Invoke($dock, @($group.PSObject.BaseObject))
     $folder = $dockType.GetField('_folder', $flags).GetValue($dock)
     Test-Condition ($folder.IsVisible) 'Open folder'
-    $folder.Close()
+    function Wait-Folder {
+        $until=[datetime]::UtcNow.AddMilliseconds(240)
+        do { [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{},[Windows.Threading.DispatcherPriority]::Background);Start-Sleep -Milliseconds 14 } while ([datetime]::UtcNow -lt $until)
+    }
+    Wait-Folder
+    $header=$folder.Content.Child.Children[0]
+    $close=$header.Children | Where-Object Name -eq 'CloseFolder'
+    Test-Condition ($close -is [Windows.Controls.Button]) 'Accessible folder close button'
+    Test-Condition ($folder.Left -ge 0 -and $folder.Left+$folder.Width -le [Windows.SystemParameters]::PrimaryScreenWidth) 'Folder bounds'
+    $close.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+    Wait-Folder
+    Test-Condition (!$folder.IsVisible) 'Close folder with button'
+    1..2 | ForEach-Object { $dockType.GetMethod('ShowFolder',$flags).Invoke($dock,@($group.PSObject.BaseObject)) }
+    Wait-Folder
+    Test-Condition ($null -eq $dockType.GetField('_folder',$flags).GetValue($dock)) 'Same tile toggles folder'
     $dock.AutoHide.Collapse()
     Test-Condition (!$dock.IsVisible) 'Collapse'
     $dock.AutoHide.Expand($false)

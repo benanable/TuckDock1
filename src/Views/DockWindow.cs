@@ -237,7 +237,7 @@ public partial class DockWindow : Window
         ShowMenu(menu, _frame);
     }
 
-    private void Rename(DockItem item, bool create = false)
+    internal void Rename(DockItem item, bool create = false)
     {
         var input = new TextBox { Text = item.Name, Margin = new Thickness(14), Padding = new Thickness(6), MaxLength = 48 };
         var ok = new Button { Content = L("确定", "OK"), IsDefault = true, Width = 84, Height = 30, Margin = new Thickness(0, 0, 0, 14) };
@@ -249,8 +249,15 @@ public partial class DockWindow : Window
         if (dialog.ShowDialog() == true) Edit(() => { item.Name = input.Text.Trim(); if (create) _items.Add(item); });
     }
 
+    internal double FolderCenter(DockItem item)
+    {
+        var tile = _panel.Children.OfType<Border>().FirstOrDefault(t => t.Tag == item);
+        return Left + (tile?.TranslatePoint(new Point(tile.ActualWidth / 2, 0), this).X ?? ActualWidth / 2);
+    }
+
     private void ShowFolder(DockItem item)
     {
+        if (_folder?.Group == item) { _folder.Dismiss(); return; }
         _folder?.Close();
         _folder = new FolderWindow(this, item);
         _folder.Closed += (_, _) => _folder = null;

@@ -224,7 +224,7 @@ public partial class DockWindow
             tile.ReleaseMouseCapture();
             e.Handled = true;
             if (item.IsGroup) ShowFolder(item);
-            else { _folder?.Close(); OpenApp(item, tile); }
+            else { _folder?.Dismiss(); OpenApp(item, tile); }
         };
         tile.MouseRightButtonUp += (_, e) => {
             e.Handled = true;

@@ -7,7 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Threading;
+using System.Windows.Media.Animation;
 using TuckDock.Models;
 using TuckDock.Services;
 using static TuckDock.Services.Strings;
@@ -18,6 +18,9 @@ internal sealed class FolderWindow : Window
 {
     private readonly DockWindow _dock;
     private readonly DockItem _group;
+    private bool _closing;
+    private bool _renaming;
+    internal DockItem Group => _group;
     private readonly WrapPanel _grid = new() { Background = Brushes.Transparent, MinHeight = 80 };
 
     internal FolderWindow(DockWindow dock, DockItem group)
@@ -35,19 +38,68 @@ internal sealed class FolderWindow : Window
         SizeToContent = SizeToContent.Height;
         var title = new TextBlock { Text = group.Name, FontSize = 17, FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(10, 6, 10, 14), TextTrimming = TextTrimming.CharacterEllipsis };
+        title.ToolTip = L("双击重命名", "Double-click to rename");
+        title.Cursor = Cursors.IBeam;
+        title.MouseLeftButtonDown += (_, e) => {
+            if (e.ClickCount != 2) return;
+            _renaming = true;
+            try { dock.Rename(group); title.Text = group.Name; }
+            finally { _renaming = false; }
+        };
+        var close = new Button {
+            Name = "CloseFolder", Content = "×", Width = 26, Height = 26, FontSize = 18,
+            Background = new SolidColorBrush(Color.FromRgb(222, 229, 240)), BorderThickness = new Thickness(0),
+            Foreground = Brushes.DarkSlateGray, Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 5, 0),
+            Clip = new EllipseGeometry(new Point(13, 13), 13, 13), ToolTip = L("关闭文件夹", "Close folder")
+        };
+        System.Windows.Automation.AutomationProperties.SetName(close, (string)close.ToolTip);
+        close.Click += (_, _) => Dismiss();
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition());
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(close, 1);
+        header.Children.Add(title);
+        header.Children.Add(close);
         var panel = new StackPanel();
-        panel.Children.Add(title);
+        panel.Children.Add(header);
         panel.Children.Add(new ScrollViewer { Content = _grid, MaxHeight = 330, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = new Border { Background = new SolidColorBrush(Color.FromArgb(246, 239, 244, 252)),
             Padding = new Thickness(14), CornerRadius = new CornerRadius(22), Child = panel };
         dock.AcceptDrops(_grid, group.Children!);
         Refresh();
         SizeChanged += (_, _) => {
-            Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
+            Left = Math.Max(6, Math.Min(SystemParameters.PrimaryScreenWidth - Width - 6, dock.FolderCenter(group) - Width / 2));
             Top = Math.Max(0, dock.Top - ActualHeight - 10);
         };
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
-        Deactivated += (_, _) => { if (IsVisible && !_dock.Editing) Close(); };
+        Loaded += (_, _) => { if (!_closing) Animate(true); };
+        KeyDown += (_, e) => { if (e.Key == Key.Escape) Dismiss(); };
+        Deactivated += (_, _) => { if (!_renaming && !_dock.Editing) Dismiss(); };
+    }
+
+    internal void Dismiss()
+    {
+        if (_closing || !IsVisible) return;
+        _closing = true;
+        IsHitTestVisible = false;
+        Animate(false);
+    }
+
+    private void Animate(bool opening)
+    {
+        if (!SystemParameters.ClientAreaAnimation) { if (!opening) Close(); return; }
+        var body = (Border)Content;
+        var scale = new ScaleTransform();
+        body.RenderTransformOrigin = new Point(.5, 1);
+        body.RenderTransform = scale;
+        var duration = TimeSpan.FromMilliseconds(opening ? 150 : 120);
+        var zoom = new DoubleAnimation(opening ? .95 : 1, opening ? 1 : .95, duration)
+            { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
+        var fade = new DoubleAnimation(opening ? 0 : body.Opacity, opening ? 1 : 0, duration);
+        if (!opening) fade.Completed += (_, _) => { if (IsVisible) Close(); };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, zoom);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, zoom);
+        body.BeginAnimation(OpacityProperty, fade);
     }
 
     internal void Refresh()
