@@ -59,6 +59,56 @@ internal static class TestRunner
             Assert(new WavePlan(s,100,0,true).Total <= 800 && new WavePlan(s,100,0,false).Total <= 650, "长栏上限");
             Assert(new WavePlan(s,1,0,true).Delay(0) == 0, "单图标");
         });
+        Run("Pins_UnpinRoundTripEmptyAndNested", () => {
+            string dir = NewTempDir();
+            try {
+                var db = new DockConfigService(dir);
+                var child = new DockItem { Name="二级", Children = new() { new DockItem {Name="记事本",Path="notepad.exe"} } };
+                var pins = new List<DockItem> { new DockItem { Name="AI 工具", Children=new() {child, new DockItem { Name="命令", Path="cmd.exe" } } } };
+                var store = new ShortcutStore(dir,dir);
+                DockTree.Unpin(pins,pins[0],db.Recent,store,new());
+                db.Save(pins);
+                var reload = new DockConfigService(dir);
+                Assert(reload.Load().Count==0 && reload.Recent.Count==1, "仅余历史不恢复默认项");
+                var group=reload.Recent[0];
+                Assert(group.Name=="AI 工具" && group.Children![0].Children![0].Name=="记事本" && group.Children[1].Path=="cmd.exe","嵌套顺序");
+                DockTree.Repin(pins,reload.Recent,group,group);
+                Assert(pins.Count==1 && reload.Recent.Count==0,"恢复后移除记录");
+                DockTree.Dissolve(pins,group);
+                Assert(pins.Count==2 && pins[0].IsGroup && pins[1].Path=="cmd.exe","只展开一层");
+            } finally { Cleanup(dir); }
+        });
+        Run("Pins_HistoryLimitAndDuplicate", () => {
+            var history = new List<DockItem>();
+            var pins = new List<DockItem>();
+            for(int i=0;i<33;i++){
+                var item = new DockItem {Name="item"+i, Path="app"+i+".exe"};
+                pins.Add(item);
+                DockTree.Unpin(pins,item,history,new ShortcutStore("unused","unused"),new());
+            }
+            Assert(history.Count==30 && history[0].Name=="item32" && history[29].Name=="item3","上限和顺序");
+            pins.Add(new DockItem {Name="alias",Path="APP32.EXE"});
+            DockTree.Repin(pins,history,history[0],history[0]);
+            Assert(pins.Count==1 && pins[0].Name=="item32" && history.Count==29,"重新固定去重");
+        });
+        Run("Pins_CollectedGroupReturnsActualPath", () => {
+            string dir=NewTempDir();
+            try {
+                var store = new ShortcutStore(dir,dir);
+                string link=Path.Combine(dir,"a.lnk");
+                File.WriteAllText(link,"old");
+                string stored=store.Collect(link);
+                File.WriteAllText(link,"new");
+                var group = new DockItem {Name="G",Children=new(){new DockItem{Name="A",Path=stored}}};
+                var pins=new List<DockItem>{group};
+                var history=new List<DockItem>();
+                var journal=new List<(string From,string To)>();
+                DockTree.Unpin(pins, group, history, store, journal);
+                string returned=history[0].Children![0].Path;
+                Assert(returned!=link && File.ReadAllText(link)=="new" && File.ReadAllText(returned)=="old" && journal.Count==1,"不覆盖桌面同名文件");
+                Assert(journal[0].To==returned && journal[0].From==stored,"可回退路径");
+            } finally { Cleanup(dir); }
+        });
         Run("Smart_NewAndLegacy", () => {
             string dir = NewTempDir();
             try {

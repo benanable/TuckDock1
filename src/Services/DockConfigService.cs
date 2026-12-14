@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using TuckDock.Models;
 
@@ -21,6 +22,9 @@ namespace TuckDock.Services;
 public class DockConfigService
 {
     private const string FileName = "dock.txt";
+    // 历史与布局共用一次原子替换。旧解析器会忽略没有制表符的历史行。
+    private const string RecentPrefix = "[recent-v1] ";
+    internal List<DockItem> Recent { get; } = new();
 
     private readonly string _dir;
     private readonly string _file;
@@ -94,6 +98,7 @@ public class DockConfigService
     /// </summary>
     public List<DockItem> Load()
     {
+        Recent.Clear();
         if (!File.Exists(_file))
         {
             LogService.Info("配置文件不存在，使用默认项");
@@ -103,11 +108,11 @@ public class DockConfigService
         try
         {
             string[] lines = File.ReadAllLines(_file, Encoding.UTF8);
-            var items = ParseFile(lines);
+            var items = ReadLayout(lines);
 
             // 文件里有内容却解析不出任何条目 —— 说明内容损坏。
             // 用户主动清空时文件是 0 字节（Save 写入空数组），两种情形必须区分开。
-            if (lines.Length > 0 && items.Count == 0)
+            if (items.Count == 0 && (lines.Any(l => !IsRecent(l)) || lines.Length > 0 && Recent.Count == 0))
             {
                 LogService.Error("配置文件内容无法解析，尝试从备份恢复");
                 List<DockItem>? recovered = TryLoadBackup();
@@ -137,6 +142,12 @@ public class DockConfigService
 
         var lines = new List<string>();
         Serialize(items, 0, lines);
+        foreach (var record in Recent.Take(DockTree.HistoryLimit))
+        {
+            var tree = new List<string>();
+            Serialize(new[] { record }, 0, tree);
+            lines.Add(RecentPrefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join("\n", tree))));
+        }
 
         string temp = _file + ".tmp";
         try
@@ -172,6 +183,25 @@ public class DockConfigService
         LogService.Info($"已保存 {lines.Count} 个条目");
     }
 
+    private static bool IsRecent(string line) => line.StartsWith(RecentPrefix, StringComparison.Ordinal) && !line.Contains("\t");
+
+    private List<DockItem> ReadLayout(string[] lines)
+    {
+        Recent.Clear();
+        foreach (var row in lines.Where(IsRecent))
+        {
+            if (Recent.Count == DockTree.HistoryLimit) break;
+            try
+            {
+                string text = Encoding.UTF8.GetString(Convert.FromBase64String(row.Substring(RecentPrefix.Length)));
+                var record = ParseFile(text.Split('\n'));
+                if (record.Count == 1) Recent.Add(record[0]);
+            }
+            catch (FormatException) { LogService.Warn("跳过损坏的取消固定记录"); }
+        }
+        return ParseFile(lines.Where(line => !IsRecent(line)).ToArray());
+    }
+
     private List<DockItem>? TryLoadBackup()
     {
         if (!File.Exists(BackupPath))
@@ -181,7 +211,7 @@ public class DockConfigService
 
         try
         {
-            var items = ParseFile(File.ReadAllLines(BackupPath, Encoding.UTF8));
+            var items = ReadLayout(File.ReadAllLines(BackupPath, Encoding.UTF8));
             foreach (DockItem item in items)
             {
                 item.RefreshAvailability();

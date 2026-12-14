@@ -271,7 +271,10 @@ public partial class DockWindow : Window
         });
         if (_undo != null) Option(menu, L("撤销上次整理", "Undo last edit"), () => {
             _folder?.Close();
-            Edit(() => { _items.Clear(); _items.AddRange(_undo!); }, false);
+            Edit(() => {
+                _items.Clear(); _items.AddRange(_undo!);
+                _config.Recent.Clear(); _config.Recent.AddRange(_undoRecent!);
+            }, false);
         });
         Option(menu, T("dock.search"), () => new SearchWindow().Show());
         menu.Items.Add(new Separator());

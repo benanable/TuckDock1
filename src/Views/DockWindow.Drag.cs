@@ -17,6 +17,7 @@ namespace TuckDock.Views;
 public partial class DockWindow
 {
     private List<DockItem>? _undo;
+    private List<DockItem>? _undoRecent;
     private DockItem? _dragged;
     private List<DockItem>? _source;
     private Border? _hint;
@@ -29,17 +30,22 @@ public partial class DockWindow
     private void Edit(Action update, bool undoable = true, bool refreshFolder = true)
     {
         var before = DockTree.Snapshot(_items);
+        var history = DockTree.Snapshot(_config.Recent);
         _moves.Clear();
         try
         {
             update();
             _config.Save(_items);
             _undo = undoable && _moves.Count == 0 ? before : null;
+            _undoRecent = _undo == null ? null : history;
         }
         catch (Exception ex)
         {
             _items.Clear();
             _items.AddRange(before);
+            _config.Recent.Clear();
+            _config.Recent.AddRange(history);
+            _undo = _undoRecent = null;
             foreach (var move in _moves.AsEnumerable().Reverse())
             {
                 try { File.Move(move.To, move.From); }
@@ -51,6 +57,23 @@ public partial class DockWindow
         _moves.Clear();
         RenderDock();
         if (refreshFolder) _folder?.Refresh();
+    }
+
+    private void Dissolve(List<DockItem> list, DockItem item)
+    {
+        if (_folder?.Group == item) _folder.Close();
+        Edit(() => DockTree.Dissolve(list, item));
+    }
+
+    private void Unpin(List<DockItem> list, DockItem item)
+    {
+        string prompt = item.IsGroup ? L("取消固定整个文件夹？可在“应用管理”中恢复。已收纳的快捷方式将还原到桌面。",
+            "Unpin this folder? Restore it in Apps. Collected shortcuts will return to the desktop.") :
+            string.Format(T("dock.remove.confirm"), item.Name);
+        if (MessageBox.Show(prompt, "TuckDock", MessageBoxButton.OKCancel, MessageBoxImage.Question,
+            MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        if (_folder?.Group == item) _folder.Close();
+        Edit(() => DockTree.Unpin(list, item, _config.Recent, _store, _moves));
     }
 
     private void Export(DockItem item)
@@ -88,6 +111,7 @@ public partial class DockWindow
             }
             foreach (string file in files)
             {
+                DockTree.Forget(_config.Recent, file);
                 string path = Settings.Collect ? _store.Collect(file) : file;
                 if (path != file) _moves.Add((file, path));
                 string name = Directory.Exists(path) ? Path.GetFileName(path) : Path.GetFileNameWithoutExtension(path);
@@ -242,19 +266,11 @@ public partial class DockWindow
                 if (Path.IsPathRooted(path) && Path.GetDirectoryName(path) is string parent)
                     Option(menu, L("打开所在文件夹", "Open location"), () => ItemLauncher.Open(new DockItem { Path = parent, Name = parent }));
             }
+            if (item.IsGroup)
+                Option(menu, L("解散文件夹", "Dissolve folder"), () => Dissolve(list, item));
             if (list != _items)
                 Option(menu, L("移出到 Dock", "Move to Dock"), () => Edit(() => DockTree.Move(list, item, _items, _items.Count, null, "")));
-            Option(menu, L("取消固定", "Unpin"), () => {
-                if (MessageBox.Show(string.Format(T("dock.remove.confirm"), item.Name), "TuckDock",
-                    MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
-                Edit(() => {
-                    int pos = list.IndexOf(item);
-                    list.RemoveAt(pos);
-                    if (item.Children != null) list.InsertRange(pos, item.Children);
-                    if (_store.Stored(item.Path) && File.Exists(item.Path))
-                        _moves.Add((item.Path, _store.Restore(item.Path)));
-                });
-            });
+            Option(menu, L("取消固定", "Unpin"), () => Unpin(list, item));
             ShowMenu(menu, tile);
         };
         AcceptDrops(tile, list, tile, item);
