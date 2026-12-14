@@ -39,7 +39,7 @@ try {
     $dock.UpdateLayout()
     $now=@($dock.Left,$dock.Top,$dock.ActualWidth,$dock.ActualHeight,$panel.Children[3].TranslatePoint([Windows.Point]::new(0,0),$panel).X) -join ','
     Test-Condition ($bounds -eq $now) 'Hover leaves dock and adjacent icons fixed'
-    Test-Condition ($panel.Children[2].Child.RenderTransform -is [Windows.Media.TransformGroup]) 'Only artwork has hover transform'
+    Test-Condition ($panel.Children[2].Child.Child.RenderTransform -is [Windows.Media.TransformGroup]) 'Only artwork has hover transform'
     $panel.ClearPointer()
     Test-Condition ($dock.Settings.Zoom -eq 125) 'Default single icon magnification'
     $dock.Settings.ShowDesktopToggle=$true
@@ -78,7 +78,7 @@ try {
     $dockType.GetMethod('Tick', $flags).Invoke($dock, @())
     Test-Condition ($panel.Children.Count -ge $initial + 5) 'Running tiles'
     $prefs = [TuckDock.Views.SettingsWindow]::new($dock.Settings, $dock, [Action]{})
-    foreach ($page in 0..4) { $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs, @([int]$page)) }
+    foreach ($page in 0..5) { $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs, @([int]$page)) }
     Test-Condition ($null -ne $prefs.Content) 'Settings pages'
     $prefs.ShowActivated = $false
     $prefs.IsHitTestVisible = $false
@@ -139,6 +139,20 @@ try {
     1..2 | ForEach-Object { $dockType.GetMethod('ShowFolder',$flags).Invoke($dock,@($group.PSObject.BaseObject)) }
     Wait-Folder
     Test-Condition ($null -eq $dockType.GetField('_folder',$flags).GetValue($dock)) 'Same tile toggles folder'
+    $motion=$dockType.GetField('_motion',$flags).GetValue($dock)
+    $active=$motion.GetType().GetProperty('Active',$flags)
+    $dockType.GetMethod('PreviewMotion',$flags).Invoke($dock,@())
+    if([Windows.SystemParameters]::ClientAreaAnimation){
+        Test-Condition ($active.GetValue($motion)) 'Animated preview starts'
+        Wait-Folder
+        Test-Condition ($panel.Children[0].Child.RenderTransform -is [Windows.Media.TransformGroup]) 'Wave transforms independent of hover'
+        $motion.GetType().GetMethod('Play',$flags).Invoke($motion,@($dock.Settings.PSObject.BaseObject,$true,$null))
+        1..4 | ForEach-Object { Wait-Folder }
+        Test-Condition (!$active.GetValue($motion) -and $dock.Content.Opacity -eq 1 -and $dock.IsVisible) 'Reverse mid-wave and settle'
+    }
+    $dockType.GetMethod('PreviewMotion',$flags).Invoke($dock,@())
+    1..7 | ForEach-Object { Wait-Folder }
+    Test-Condition (!$active.GetValue($motion) -and $dock.IsVisible -and $panel.Children[0].Child.Opacity -eq 1) 'Complete hide and reveal preview'
     $dock.AutoHide.Collapse()
     Test-Condition (!$dock.IsVisible) 'Collapse'
     $dock.AutoHide.Expand($false)

@@ -56,7 +56,8 @@ public class DockPanel : Panel
     internal static void Magnify(Border tile, double factor, double lift, int ms)
     {
         // 运行中的图标多一层包裹，第二个子元素为指示点。
-        var art = tile.Child is Grid { Name: "RunningIcon" } grid ? grid.Children[0] : tile.Child;
+        var content = tile.Child is Decorator layer && layer.GetType() == typeof(Decorator) ? layer.Child : tile.Child;
+        var art = content is Grid { Name: "RunningIcon" } grid ? grid.Children[0] : content;
         if (art.RenderTransform is not TransformGroup group)
         {
             art.RenderTransformOrigin = new Point(.5, .5);

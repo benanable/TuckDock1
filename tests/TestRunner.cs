@@ -43,6 +43,22 @@ internal static class TestRunner
             Assert(DockAvoidance.Dodge(p,true,false,false,false), "桌面按时收起");
             Assert(new DockAvoidance().Show(0,false,true,false,false,true,false,200,0), "零延迟唤出");
         });
+        Run("Wave_OrderAndDuration", () => {
+            var s = new AppSettings("unused");
+            var p = new WavePlan(s, 7, 5, true);
+            Assert(p.Delay(5) == 0 && p.Delay(4) == p.Delay(6) && p.Delay(0) > p.Delay(1), "从指针向外");
+            var reverse = new WavePlan(s, 7, 5, false);
+            Assert(reverse.Delay(5) > reverse.Delay(4) && reverse.Delay(0) == 0, "反向收起");
+            s.Direction = 0;
+            p = new WavePlan(s, 7, 5, true);
+            Assert(p.Delay(0) == 0 && p.Delay(6) == 210, "从左到右");
+            s.Direction = 1;
+            p = new WavePlan(s, 8, 0, true);
+            Assert(p.Delay(3)==0 && p.Delay(4)==0 && p.Delay(0)==p.Delay(7), "偶数中心");
+            s.Speed = 50;
+            Assert(new WavePlan(s,100,0,true).Total <= 800 && new WavePlan(s,100,0,false).Total <= 650, "长栏上限");
+            Assert(new WavePlan(s,1,0,true).Delay(0) == 0, "单图标");
+        });
         Run("Smart_NewAndLegacy", () => {
             string dir = NewTempDir();
             try {

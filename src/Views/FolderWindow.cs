@@ -130,7 +130,7 @@ internal sealed class FolderWindow : Window
 
     private void Animate(bool opening)
     {
-        if (!SystemParameters.ClientAreaAnimation) { if (!opening) Close(); return; }
+        if (!_dock.Settings.Motion || !SystemParameters.ClientAreaAnimation) { if (!opening) Close(); return; }
         var body = (Border)Content;
         var scale = new ScaleTransform();
         body.RenderTransformOrigin = new Point(.5, 1);

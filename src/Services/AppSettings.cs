@@ -89,6 +89,26 @@ public class AppSettings
     internal bool KeepDrag { get; set; } = true;
     internal int StatusMode { get; set; } = 0;
 
+    internal int Direction { get; set; } = 2;
+    internal int RevealEffect { get; set; } = 0;
+    internal int HideEffect { get; set; } = 0;
+    internal int Speed { get; set; } = 100;
+    internal int Bounce { get; set; } = 10;
+    internal int Stagger { get; set; } = 35;
+
+    internal void ResetMotion()
+    {
+        Motion = Hover = FolderHover = true;
+        Direction = 2;
+        Speed = 100;
+        RevealEffect = HideEffect = 0;
+        Bounce = 10;
+        Stagger = 35;
+        Zoom = 125;
+        Lift = 6;
+        HoverMs = 160;
+    }
+
     public string FilePath => _path;
 
     public void Load()
@@ -136,6 +156,12 @@ public class AppSettings
                     case "KeepFolder": KeepFolder = value == "1"; break;
                     case "KeepDrag": KeepDrag = value == "1"; break;
                     case "StatusMode" when int.TryParse(value, out int nStatusMode): hasStatusMode = true; StatusMode = Math.Max(0, Math.Min(2, nStatusMode)); break;
+                    case "Direction" when int.TryParse(value, out int nDirection): Direction = Math.Max(0, Math.Min(2, nDirection)); break;
+                    case "RevealEffect" when int.TryParse(value, out int nRevealEffect): RevealEffect = Math.Max(0, Math.Min(3, nRevealEffect)); break;
+                    case "HideEffect" when int.TryParse(value, out int nHideEffect): HideEffect = Math.Max(0, Math.Min(3, nHideEffect)); break;
+                    case "Speed" when int.TryParse(value, out int nSpeed): Speed = Math.Max(50, Math.Min(200, nSpeed)); break;
+                    case "Bounce" when int.TryParse(value, out int nBounce): Bounce = Math.Max(0, Math.Min(16, nBounce)); break;
+                    case "Stagger" when int.TryParse(value, out int nStagger): Stagger = Math.Max(0, Math.Min(90, nStagger)); break;
                     case "Tint":
                         if (System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$")) Tint = value;
                         break;
@@ -233,6 +259,12 @@ public class AppSettings
             sb.AppendLine("KeepFolder=" + (KeepFolder ? "1" : "0"));
             sb.AppendLine("KeepDrag=" + (KeepDrag ? "1" : "0"));
             sb.AppendLine("StatusMode=" + StatusMode);
+            sb.AppendLine("Direction=" + Direction);
+            sb.AppendLine("RevealEffect=" + RevealEffect);
+            sb.AppendLine("HideEffect=" + HideEffect);
+            sb.AppendLine("Speed=" + Speed);
+            sb.AppendLine("Bounce=" + Bounce);
+            sb.AppendLine("Stagger=" + Stagger);
             sb.AppendLine("Tint=" + Tint);
             File.WriteAllText(temp, sb.ToString(), Encoding.UTF8);
             if (File.Exists(_path)) File.Replace(temp, _path, _path + ".bak");

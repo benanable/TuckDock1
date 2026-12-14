@@ -44,7 +44,7 @@ public sealed class SettingsWindow : Window
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         layout.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(241, 245, 251)),
             Padding = new Thickness(14, 24, 14, 14), Child = _nav });
-        var body = new ScrollViewer  { Content = _page, Padding = new Thickness(28, 24, 28, 18),
+        var body = new ScrollViewer { Content = _page, Padding = new Thickness(28, 24, 28, 18),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetColumn(body, 1);
         layout.Children.Add(body);
@@ -53,12 +53,12 @@ public sealed class SettingsWindow : Window
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }
 
-    internal void ShowDesktopPage() => Build(3);
+    internal void ShowDesktopPage() => Build(4);
 
     private void Build(int index)
     {
         Title = T("settings.title");
-        string[] names = { T("settings.general"), T("settings.appearance"), "Dock", L("桌面与任务栏", "Desktop & tray"), L("关于与诊断", "About") };
+        string[] names = { T("settings.general"), T("settings.appearance"), "Dock", L("动画", "Animation"), L("桌面与任务栏", "Desktop & tray"), L("关于与诊断", "About") };
         _nav.Children.Clear();
         _nav.Children.Add(new TextBlock { Text = "TuckDock", Foreground = _blue, FontWeight = FontWeights.Bold,
             FontSize = 21, Margin = new Thickness(10, 0, 0, 24) });
@@ -71,6 +71,7 @@ public sealed class SettingsWindow : Window
                 Child = new TextBlock { Text = names[i], Foreground = i == index ? _blue : _ink, FontWeight = FontWeights.Medium }
             }, names[i], () => Build(id)));
         }
+        ((ScrollViewer)((Grid)Content).Children[1]).ScrollToTop();
         _page.Children.Clear();
         _page.Children.Add(new TextBlock { Text = names[index], FontWeight = FontWeights.SemiBold, FontSize = 23,
             Margin = new Thickness(0, 0, 0, 14) });
@@ -155,19 +156,21 @@ public sealed class SettingsWindow : Window
                 }
                 Range(L("图标大小", "Icon size"), 36, 68, _prefs.Size, v => _prefs.Size = v);
                 Range(L("间距", "Spacing"), 2, 18, _prefs.Gap, v => _prefs.Gap = v);
-                Range(L("悬停放大 %", "Zoom %"), 100, 150, _prefs.Zoom, v => _prefs.Zoom = v);
                 Check(L("显示正在运行的应用", "Running apps"), _prefs.Running, v => _prefs.Running = v);
                 Check(L("显示 Windows 搜索", "Windows Search"), _prefs.Search, v => _prefs.Search = v);
                 Check(L("显示开始菜单入口", "Start button"), _prefs.Start, v => _prefs.Start = v);
                 break;
             case 3:
+                AnimationPage();
+                break;
+            case 4:
                 Check(L("隐藏 Windows 任务栏", "Hide Windows taskbar"), _dock.TaskbarHidden, v => {
                     if (v != _dock.TaskbarHidden) _dock.ToggleTaskbar();
-                    Build(3);
+                    Build(4);
                 });
                 Check(L("隐藏桌面图标", "Hide desktop icons"), !_dock.Icons.DesiredVisible, v => {
                     if (v == _dock.Icons.DesiredVisible) _dock.ToggleIcons();
-                    Build(3);
+                    Build(4);
                 });
                 Check(L("记住显隐选择，下次启动时应用", "Remember visibility on launch"), _prefs.RememberVisibility,
                     v => _prefs.SetRememberVisibility(v, !_dock.Icons.DesiredVisible, _dock.TaskbarHidden));
@@ -177,7 +180,7 @@ public sealed class SettingsWindow : Window
                 Check(L("显示右下角状态区", "Show status area"), _prefs.Status, v => _prefs.Status = v);
                 Choice(L("状态区", "Status"), new[] { L("跟随主栏规则", "Follow Dock"), L("定时收起", "Auto-hide"), L("始终显示", "Always show") },
                     _prefs.StatusMode, v => _prefs.StatusMode = v);
-                ActionRow(L("恢复桌面与任务栏", "Restore desktop and taskbar"), () => { _dock.Restore(); Build(3); });
+                ActionRow(L("恢复桌面与任务栏", "Restore desktop and taskbar"), () => { _dock.Restore(); Build(4); });
                 ActionRow(L("Windows 任务栏自动隐藏设置", "Windows taskbar settings"), () => ItemLauncher.Open(new DockItem { Name = "Windows", Path = "ms-settings:taskbar" }));
                 Hint(L("点 ∧ 打开原生托盘。右键主栏空白处可恢复或退出。", "Use ∧ for the native tray. Right-click the dock background to restore or quit."));
                 break;
@@ -191,6 +194,28 @@ public sealed class SettingsWindow : Window
                 Hint("github.com/theGu218/TuckDock");
                 break;
         }
+    }
+
+    private void AnimationPage()
+    {
+        Check(L("启用动画", "Enable animations"), _prefs.Motion, v => _prefs.Motion = v);
+        Choice(L("展开效果", "Reveal"), new[] { L("鱼跃龙门", "Leap"), L("整体上浮", "Slide up"), L("淡入", "Fade in"), L("无动画", "None") },
+            _prefs.RevealEffect, v => _prefs.RevealEffect = v);
+        Choice(L("收起效果", "Hide"), new[] { L("珠落水面", "Sink"), L("整体下沉", "Slide down"), L("淡出", "Fade out"), L("无动画", "None") },
+            _prefs.HideEffect, v => _prefs.HideEffect = v);
+        Choice(L("展开方向", "Wave origin"), new[] { L("从左到右", "From left"), L("从中心向两侧", "From center"), L("跟随鼠标", "From pointer") },
+            _prefs.Direction, v => _prefs.Direction = v);
+        Hint(L("收起时顺序反转。跟随鼠标时，从触底处向两侧展开。", "Hiding reverses the wave. Pointer mode starts from the bottom edge you touch."));
+        Range(L("速度 %", "Speed %"), 50, 200, _prefs.Speed, v => _prefs.Speed = v);
+        Range(L("跳跃高度", "Jump height"), 0, 16, _prefs.Bounce, v => _prefs.Bounce = v);
+        Range(L("间隔（毫秒）", "Stagger (ms)"), 0, 90, _prefs.Stagger, v => _prefs.Stagger = v);
+        ActionRow(L("预览收起和展开", "Preview hide and reveal"), _dock.PreviewMotion);
+        Check(L("悬停时放大单个图标", "Magnify one icon on hover"), _prefs.Hover, v => _prefs.Hover = v);
+        Range(L("悬停放大 %", "Zoom %"), 100, 150, _prefs.Zoom, v => _prefs.Zoom = v);
+        Range(L("上浮距离", "Lift"), 0, 16, _prefs.Lift, v => _prefs.Lift = v);
+        Range(L("时长（毫秒）", "Duration (ms)"), 60, 400, _prefs.HoverMs, v => _prefs.HoverMs = v);
+        Check(L("文件夹内轻微放大", "Subtle magnification in folders"), _prefs.FolderHover, v => _prefs.FolderHover = v);
+        ActionRow(L("恢复默认动画", "Reset animation"), () => { _prefs.ResetMotion(); Save(); Build(3); });
     }
 
     private void Save() { _prefs.Save(); _changed(); }

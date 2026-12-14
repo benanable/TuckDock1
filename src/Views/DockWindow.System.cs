@@ -83,7 +83,7 @@ public partial class DockWindow
             if (!Taskbar.SetVisible(false, out string error)) Warn(error);
             RenderDock();
         }
-        if (!Settings.Running || _dragged != null || _menu || _folder != null || Mouse.LeftButton == MouseButtonState.Pressed) return;
+        if (_motion.Active || !Settings.Running || _dragged != null || _menu || _folder != null || Mouse.LeftButton == MouseButtonState.Pressed) return;
         _windows = AppWindow.Read();
         string signature = string.Join("|", _windows.Select(w => w.Handle.ToInt64()).OrderBy(h => h));
         if (signature == _signature) return;

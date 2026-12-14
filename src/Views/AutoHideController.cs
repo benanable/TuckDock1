@@ -25,6 +25,7 @@ public class AutoHideController : IDisposable
     public bool Suspended { get; set; }
     public bool Enabled { get; set; } = true;
     internal AppSettings? Preferences { get; set; }
+    internal DockMotion? Motion { get; set; }
     internal bool Smart { get; set; }
     public bool IsExpanded => _expanded;
     public event Action? Expanded;
@@ -47,6 +48,7 @@ public class AutoHideController : IDisposable
         _policy.Reset(Clock.ElapsedMilliseconds);
         _window.BeginAnimation(Window.OpacityProperty, null);
         _window.BeginAnimation(Window.TopProperty, null);
+        if (!playEntrance) Motion?.Stop();
         if (!_window.IsVisible) _window.Show();
         PositionAtBottom();
         if (playEntrance)
@@ -67,23 +69,39 @@ public class AutoHideController : IDisposable
         if (!_expanded) return;
         _expanded = false;
         if (animate) Animate(false);
-        else _window.Hide();
+        else { Motion?.Stop(); _window.Hide(); }
+    }
+
+    internal void FinishMotion()
+    {
+        if (Motion?.Active != true) return;
+        Motion.Stop();
+        if (!_expanded) _window.Hide();
     }
 
     private void Animate(bool entering)
     {
-        if (!SystemParameters.ClientAreaAnimation || _window.Opacity == 0)
+        if (Motion != null && Preferences != null)
+        {
+            Motion.Play(Preferences, entering, () => {
+                if (!_expanded && !_disposed) _window.Hide();
+                if (entering) _policy.Reset(Clock.ElapsedMilliseconds);
+            });
+            return;
+        }
+        int effect = Preferences == null ? 1 : entering ? Preferences.RevealEffect : Preferences.HideEffect;
+        if (effect == 3 || Preferences?.Motion == false || !SystemParameters.ClientAreaAnimation || _window.Opacity == 0)
         {
             if (!entering) _window.Hide();
             return;
         }
-        var duration = TimeSpan.FromMilliseconds(entering ? 180 : 150);
+        var duration = TimeSpan.FromMilliseconds((entering ? 180 : 150) * 100.0 / (Preferences?.Speed ?? 100));
         var fade = new DoubleAnimation(entering ? 0 : _window.Opacity, entering ? _window.Opacity : 0, duration)
             { FillBehavior = FillBehavior.Stop };
         if (!entering) fade.Completed += (_, _) => { if (!_expanded && !_disposed) _window.Hide(); };
         var slide = new DoubleAnimation(_window.Top + (entering ? 8 : 0), _window.Top + (entering ? 0 : 8), duration)
             { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
-        _window.BeginAnimation(Window.TopProperty, slide);
+        if (effect != 2) _window.BeginAnimation(Window.TopProperty, slide);
         _window.BeginAnimation(Window.OpacityProperty, fade);
     }
 
@@ -119,7 +137,8 @@ public class AutoHideController : IDisposable
         bool busy = ContactOverride?.Invoke() == true;
         bool show = _policy.Show(now, _expanded, edge, over, busy,
             _manual || covered, full, Preferences?.IdleMs ?? (Smart ? 800 : IdleHideMs), Preferences?.EdgeMs ?? 150);
-        if (show) Expand(); else Hide(!full);
+        if (!_expanded && Motion?.Active == true && over && !full) show = true;
+        if (show) Expand(); else if (full || Motion?.Active != true) Hide(!full);
     }
 
     private Size ScreenSizeDips()
@@ -147,6 +166,7 @@ public class AutoHideController : IDisposable
         }
 
         _disposed = true;
+        Motion?.Stop();
         _timer.Stop();
     }
 

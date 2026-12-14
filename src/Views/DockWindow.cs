@@ -22,6 +22,7 @@ public partial class DockWindow : Window
 {
     private readonly DockPanel _panel = new() { Background = Brushes.Transparent, Margin = new Thickness(13, 8, 13, 8) };
     private readonly Border _frame = new();
+    private readonly DockMotion _motion;
     private readonly DockConfigService _config;
     private readonly List<DockItem> _items;
     private readonly ShortcutStore _store;
@@ -52,7 +53,8 @@ public partial class DockWindow : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
         UseLayoutRounding = true;
-        AutoHide = new AutoHideController(this);
+        _motion = new DockMotion(_frame, _panel);
+        AutoHide = new AutoHideController(this) { Motion = _motion };
         AutoHide.ContactOverride = () => (_dragged != null && Settings.KeepDrag) || _menu ||
             Application.Current.Windows.Cast<Window>().Any(w => w.IsVisible && (w is SettingsWindow or SearchWindow || w is FolderWindow && Settings.KeepFolder));
         if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged += ThemeChanged;
@@ -73,7 +75,7 @@ public partial class DockWindow : Window
         SizeChanged += (_, _) => { AutoHide.PositionAtBottom(); ShellActions.Glass(this, Settings); };
         Loaded += (_, _) => {
             RenderDock();
-            if (!_preview) { Tick(); Entrance(); _sync.Start(); }
+            if (!_preview) { Tick(); _motion.Play(Settings, true); _sync.Start(); }
         };
         _sync.Tick += (_, _) => {
             bool iconsBefore = Icons.DesiredVisible, taskbarBefore = Taskbar.DesiredVisible;
@@ -136,19 +138,12 @@ public partial class DockWindow : Window
             Dispatcher.BeginInvoke(new Action(() => { if (IsLoaded && Settings.FollowTheme) RenderDock(); }));
     }
 
-    private void Entrance()
+    internal void PreviewMotion()
     {
-        if (!SystemParameters.ClientAreaAnimation) return;
-        int i = 0;
-        foreach (UIElement tile in _panel.Children)
-        {
-            var transform = new TranslateTransform();
-            tile.RenderTransform = transform;
-            transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(160)) {
-                BeginTime = TimeSpan.FromMilliseconds(Math.Min(i++, 8) * 10),
-                EasingFunction = new BackEase { Amplitude = .4, EasingMode = EasingMode.EaseOut }
-            });
-        }
+        AutoHide.Suspended = false;
+        AutoHide.Expand(false);
+        _motion.Stop();
+        _motion.Play(Settings, false, () => _motion.Play(Settings, true));
     }
 
     internal Brush IconInk { get; private set; } = Brushes.White;
@@ -211,6 +206,7 @@ public partial class DockWindow : Window
 
     public void RenderDock()
     {
+        AutoHide.FinishMotion();
         AutoHide.Preferences = Settings;
         AutoHide.IdleHideMs = Settings.IdleMs;
         AutoHide.Enabled = !_preview && Settings.AutoHide;
@@ -238,7 +234,12 @@ public partial class DockWindow : Window
         foreach (DockItem item in _items) _panel.Children.Add(Tile(item, _items));
         _panel.BeforeRunning = _panel.Children.Count;
         RunningTiles();
-        foreach (Border tile in _panel.Children) tile.Child.IsHitTestVisible = false;
+        foreach (Border tile in _panel.Children)
+        {
+            var art = tile.Child;
+            tile.Child = null;
+            tile.Child = new Decorator { Child = art, IsHitTestVisible = false };
+        }
         _panel.InvalidateVisual();
         UpdateLayout();
         AutoHide.PositionAtBottom();
