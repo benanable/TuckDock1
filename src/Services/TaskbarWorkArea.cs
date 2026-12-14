@@ -32,10 +32,23 @@ internal sealed class TaskbarWorkArea
 
     private static AreaRect Screen => new(0, 0, GetSystemMetrics(0), GetSystemMetrics(1));
     private static bool Read(out AreaRect work) => SystemParametersInfo(0x30, 0, out work, 0);
-    private static bool Apply(AreaRect rect)
+    private static bool Apply(AreaRect previous, AreaRect rect)
     {
-        // SPIF_SENDCHANGE 通知运行中的应用重新布局。不要使用 SPIF_UPDATEINIFILE。
-        return SetWorkArea(0x2f, 0, ref rect, 2) && Read(out var applied) && applied.Equals(rect);
+        // 广播 WM_SETTINGCHANGE 会让 Explorer 立即重新占用刚释放的底部。
+        // 只更新本次会话。仅调整仍严格贴合旧工作区的最大化窗口，保留还原尺寸和焦点。
+        if (!Read(out var now) || !now.Equals(previous) ||
+            !SetWorkArea(0x2f, 0, ref rect, 0) || !Read(out var applied) || !applied.Equals(rect)) return false;
+        EnumWindows((h, _) => {
+            if (!IsWindowVisible(h) || !IsZoomed(h) || IsIconic(h) ||
+                DwmGetWindowAttribute(h, 9, out var frame, 16) != 0 || !frame.Equals(previous) ||
+                !GetWindowRect(h, out var raw)) return true;
+            int height = raw.Bottom - raw.Top + rect.Bottom - previous.Bottom;
+            // SWP_NOMOVE | NOZORDER | NOACTIVATE | NOOWNERZORDER | ASYNCWINDOWPOS
+            if (height > 0 && !SetWindowPos(h, IntPtr.Zero, 0, 0, raw.Right - raw.Left, height, 0x4216))
+                LogService.Warn("最大化窗口未响应工作区更新");
+            return true;
+        }, IntPtr.Zero);
+        return true;
     }
 
     internal void Release()
@@ -48,7 +61,7 @@ internal sealed class TaskbarWorkArea
             // 将恢复坐标和已有的任务栏恢复记录绑定。记录不可写时保留原工作区。
             if (!File.Exists(_flag)) return;
             File.AppendAllText(_flag, $"area={work},{screen.Right},{screen.Bottom}" + Environment.NewLine);
-            if (!Apply(full)) LogService.Warn("Windows 未确认工作区扩展");
+            if (!Apply(work, full)) LogService.Warn("Windows 未确认工作区扩展");
             else LogService.Info($"任务栏工作区 {work} -> {full}");
         }
         catch (Exception ex) { LogService.Warn("保留系统工作区 " + ex.Message); }
@@ -83,13 +96,20 @@ internal sealed class TaskbarWorkArea
                 if (!TryRestoreRect(lines[i], current, Screen, out var old)) return true;
                 if (!TaskbarService.TryFindTaskbar(out var hwnd) || !GetWindowRect(hwnd, out var bar)) return false;
                 if (bar.Top != old.Bottom || bar.Bottom != current.Bottom) return true;
-                return Apply(old);
+                return Apply(current, old);
             }
             return true;
         }
         catch (Exception ex) { LogService.Warn("恢复工作区失败 " + ex.Message); return false; }
     }
 
+    private delegate bool WindowCallback(IntPtr hwnd, IntPtr context);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowCallback callback, IntPtr context);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int key, out AreaRect rect, int size);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, int flags);
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out AreaRect rect);
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
