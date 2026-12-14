@@ -34,9 +34,15 @@ internal sealed class DockMotion(Border frame, DockPanel panel)
             double y = _startY + ((rising ? 0 : 32) - _startY) * eased;
             if (rising)
             {
-                // 在跃起后轻微回落。反向播放时按剩余距离缩小回弹。
-                double amplitude = bounce * Math.Min(1, Math.Abs(_startY) / 24);
-                y -= amplitude * Math.Sin(Math.PI * 1.6 * t) * Math.Sin(Math.PI * t) * (1 - t * .6);
+                // 高度以最终停靠点为基准。中途折返时只按剩余距离回弹。
+                double height = bounce * Math.Max(0, Math.Min(1, _startY / 24));
+                static double Smooth(double u) => u * u * (3 - 2 * u);
+                if (t <= .52)
+                    y = -height + (_startY + height) * Math.Pow(1 - t / .52, 2);
+                else if (t <= .78)
+                    y = -height + 1.16 * height * Smooth((t - .52) / .26);
+                else
+                    y = .16 * height * (1 - Smooth((t - .78) / .22));
             }
             Set(y, _startScale + ((rising ? 1 : .65) - _startScale) * eased,
                 _startOpacity + ((rising ? 1 : 0) - _startOpacity) * (rising ? eased : t));

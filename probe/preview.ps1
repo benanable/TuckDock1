@@ -158,6 +158,14 @@ try {
     $dockType.GetMethod('PreviewMotion',$flags).Invoke($dock,@())
     1..7 | ForEach-Object { Wait-Folder }
     Test-Condition (!$active.GetValue($motion) -and $dock.IsVisible -and $panel.Children[0].Child.Opacity -eq 1) 'Complete hide and reveal preview'
+    if([Windows.SystemParameters]::ClientAreaAnimation){
+        $motion.GetType().GetMethod('Play',$flags).Invoke($motion,@($dock.Settings.PSObject.BaseObject,$true,$null))
+        $origin=$motion.GetType().GetField('_anchor',$flags).GetValue($motion)
+        $motion.GetType().GetMethod('Draw',$flags).Invoke($motion,@([double](360 * .52)))
+        $y=$panel.Children[$origin].Child.RenderTransform.Children[1].Y
+        Test-Condition ([Math]::Abs($y + 10) -lt .01) "Configured jump height (Y=$y)"
+        $motion.GetType().GetMethod('Stop',$flags).Invoke($motion,@())
+    }
     $db=$dockType.GetField('_config',$flags).GetValue($dock)
     $record=[TuckDock.Models.DockItem]::new()
     $record.Name='Restore me'
