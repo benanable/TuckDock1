@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Exe)
+param([Parameter(Mandatory=$true)][string]$Exe, [string]$FolderShot)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName System.Windows.Forms
@@ -153,6 +153,9 @@ try {
         do { [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{},[Windows.Threading.DispatcherPriority]::Background);Start-Sleep -Milliseconds 14 } while ([datetime]::UtcNow -lt $until)
     }
     Wait-Folder
+    if ($FolderShot) {
+        $assembly.GetType('TuckDock.AppHost').GetMethod('SaveWindowRender',$static).Invoke($null,@($folder,$FolderShot))
+    }
     $header=$folder.Content.Child.Children[0]
     $edit=$header.Children | Where-Object Name -eq 'EditName'
     $input=$header.Children | Where-Object Name -eq 'FolderName'
@@ -180,6 +183,48 @@ try {
     1..2 | ForEach-Object { $dockType.GetMethod('ShowFolder',$flags).Invoke($dock,@($group.PSObject.BaseObject)) }
     Wait-Folder
     Test-Condition ($null -eq $dockType.GetField('_folder',$flags).GetValue($dock)) 'Same tile toggles folder'
+    $dockType.GetMethod('ShowFolder',$flags).Invoke($dock,@($group.PSObject.BaseObject))
+    $folder=$dockType.GetField('_folder',$flags).GetValue($dock)
+    Wait-Folder
+    function Invoke-DockClick($target) {
+        $up=[Windows.Input.MouseButtonEventArgs]::new([Windows.Input.Mouse]::PrimaryDevice,0,[Windows.Input.MouseButton]::Left)
+        $up.RoutedEvent=[Windows.Input.Mouse]::PreviewMouseUpEvent
+        $target.RaiseEvent($up)
+        Test-Condition (!$up.Handled) 'Click reaches original target'
+    }
+    $groupTile=$panel.Children | Where-Object Tag -eq $group | Select-Object -First 1
+    $monitor=$folder.GetType().GetField('_monitor',$flags).GetValue($folder)
+    $registered=$monitor.GetType().GetField('_registered',$flags)
+    $check=$monitor.GetType().GetMethod('CheckTarget',$flags)
+    Test-Condition ($registered.GetValue($monitor)) 'Folder registers mouse observation'
+    $check.Invoke($monitor,@([Windows.Interop.WindowInteropHelper]::new($folder).Handle))
+    $check.Invoke($monitor,@([Windows.Interop.WindowInteropHelper]::new($dock).Handle))
+    Test-Condition ($registered.GetValue($monitor)) 'Inside and Dock presses do not preempt dragging'
+    $dockType.GetField('_dragged',$flags).SetValue($dock,$group.PSObject.BaseObject)
+    $check.Invoke($monitor,@([IntPtr]::new(1)))
+    $dockType.GetField('_dragged',$flags).SetValue($dock,$null)
+    Test-Condition ($registered.GetValue($monitor)) 'Drag protects folder'
+    Invoke-DockClick $groupTile
+    Wait-Folder
+    Test-Condition $folder.IsVisible 'Original tile defers toggle to normal click'
+    $dockType.GetField('_menu',$flags).SetValue($dock,$true)
+    Invoke-DockClick $dock.Content
+    $dockType.GetField('_menu',$flags).SetValue($dock,$false)
+    Wait-Folder
+    Test-Condition $folder.IsVisible 'Context menu protects folder'
+    $folder.GetType().GetMethod('BeginRename',$flags).Invoke($folder,@())
+    $folder.GetType().GetField('_name',$flags).GetValue($folder).Text='Outside'
+    Invoke-DockClick $dock.Content
+    Wait-Folder
+    Test-Condition (!$folder.IsVisible -and $config.Load()[0].Name -eq 'Outside') 'Outside click saves name and closes folder'
+    Test-Condition ($panel.Children.Contains($groupTile) -and $groupTile.ToolTip -eq 'Outside') 'Rename preserves click target'
+    Test-Condition (!$registered.GetValue($monitor)) 'Monitor stops after dismissal'
+    $dockType.GetMethod('ShowFolder',$flags).Invoke($dock,@($group.PSObject.BaseObject))
+    $folder=$dockType.GetField('_folder',$flags).GetValue($dock)
+    $monitor=$folder.GetType().GetField('_monitor',$flags).GetValue($folder)
+    $check.Invoke($monitor,@([IntPtr]::new(1)))
+    Wait-Folder
+    Test-Condition (!$folder.IsVisible) 'External press without focus change dismisses folder'
     $motion=$dockType.GetField('_motion',$flags).GetValue($dock)
     $active=$motion.GetType().GetProperty('Active',$flags)
     $dockType.GetMethod('PreviewMotion',$flags).Invoke($dock,@())

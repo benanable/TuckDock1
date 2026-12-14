@@ -67,6 +67,12 @@ public partial class DockWindow : Window
         };
         Content = _frame;
         AcceptDrops(_frame, _items);
+        PreviewMouseUp += (_, e) => {
+            if (_folder == null || Editing) return;
+            // The folder tile has its own toggle and rename handlers.
+            if (e.OriginalSource is Border tile && tile.Tag == _folder.Group) return;
+            _folder.Dismiss();
+        };
         _panel.MouseMove += (_, e) => { if (_dragged == null && e.LeftButton == MouseButtonState.Released) _panel.SetPointer(e.GetPosition(_panel).X); };
         _panel.PreviewMouseLeftButtonDown += (_, _) => _panel.ClearPointer();
         _panel.MouseLeave += (_, _) => _panel.LeavePointer();
@@ -293,7 +299,13 @@ public partial class DockWindow : Window
         ShowMenu(menu, _frame);
     }
 
-    internal void RenameGroup(DockItem item, string value) => Edit(() => item.Name = value, refreshFolder: false);
+    internal void RenameGroup(DockItem item, string value)
+    {
+        Edit(() => item.Name = value, refreshFolder: false);
+        // Rebuilding the panel during mouse-up would detach the original click target.
+        var tile = _panel.Children.OfType<Border>().FirstOrDefault(t => t.Tag == item);
+        if (tile != null) tile.ToolTip = item.Name;
+    }
 
     internal void Rename(DockItem item, bool create = false)
     {
@@ -315,7 +327,7 @@ public partial class DockWindow : Window
 
     private void ShowFolder(DockItem item)
     {
-        if (_folder?.Group == item) { _folder.Dismiss(); return; }
+        if (_folder?.Group == item && !_folder.IsClosing) { _folder.Dismiss(); return; }
         _folder?.Close();
         _folder = new FolderWindow(this, item);
         _folder.Closed += (_, _) => _folder = null;

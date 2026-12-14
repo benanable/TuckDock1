@@ -19,7 +19,9 @@ internal sealed class FolderWindow : Window
     private readonly DockWindow _dock;
     private readonly DockItem _group;
     private readonly HoverMotion _hover;
-    private bool _closing;
+    private bool _closing, _nameMenu;
+    internal bool IsClosing => _closing;
+    private OutsideClickMonitor? _monitor;
     private readonly TextBlock _title = new() { FontSize = 17, FontWeight = FontWeights.SemiBold,
         Margin = new Thickness(10, 6, 6, 14), TextTrimming = TextTrimming.CharacterEllipsis, Cursor = Cursors.IBeam };
     private readonly TextBox _name = new() { Name = "FolderName", FontSize = 16, MaxLength = 48, Padding = new Thickness(6, 3, 4, 3),
@@ -54,7 +56,9 @@ internal sealed class FolderWindow : Window
         _title.MouseLeftButtonDown += (_, e) => { e.Handled = true; BeginRename(); };
         _edit.Click += (_, _) => { if (EditingName) FinishRename(true); else BeginRename(); };
         UpdateAction();
-        _name.LostKeyboardFocus += (_, e) => { if (e.NewFocus != _edit) FinishRename(true); };
+        _name.ContextMenuOpening += (_, _) => _nameMenu = true;
+        _name.ContextMenuClosing += (_, _) => _nameMenu = false;
+        _name.LostKeyboardFocus += (_, e) => { if (!_nameMenu && e.NewFocus != _edit) FinishRename(true); };
         PreviewMouseDown += (_, _) => { if (!_name.IsMouseOver && !_edit.IsMouseOver) FinishRename(true); };
         PreviewKeyDown += (_, e) => {
             if (!EditingName || e.Key is not (Key.Escape or Key.Enter)) return;
@@ -93,7 +97,15 @@ internal sealed class FolderWindow : Window
         };
         Loaded += (_, _) => { if (!_closing) Animate(true); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Dismiss(); };
-        Deactivated += (_, _) => { if (!_dock.Editing) Dismiss(); };
+        SourceInitialized += (_, _) => _monitor = new OutsideClickMonitor(
+            new WindowInteropHelper(this).Handle, new WindowInteropHelper(_dock).Handle, OutsideClick);
+        Closed += (_, _) => _monitor?.Dispose();
+        Deactivated += (_, _) => OutsideClick();
+    }
+
+    private void OutsideClick()
+    {
+        if (!_dock.Editing && !_nameMenu) Dismiss();
     }
 
     private bool EditingName => _name.Visibility == Visibility.Visible;
@@ -130,6 +142,7 @@ internal sealed class FolderWindow : Window
     {
         if (_closing || !IsVisible) return;
         _closing = true;
+        _monitor?.Dispose();
         _hover.Reset();
         FinishRename(true);
         IsHitTestVisible = false;

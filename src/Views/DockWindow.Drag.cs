@@ -52,11 +52,13 @@ public partial class DockWindow
                 catch (Exception rollback) { Warn(rollback.Message + "\n" + move.To); }
             }
             _folder?.Close();
+            refreshFolder = true;
             Warn(ex.Message);
         }
         _moves.Clear();
+        if (!refreshFolder) return;
         RenderDock();
-        if (refreshFolder) _folder?.Refresh();
+        _folder?.Refresh();
     }
 
     private void Dissolve(List<DockItem> list, DockItem item)
@@ -255,7 +257,7 @@ public partial class DockWindow
             var menu = new ContextMenu();
             if (item.IsGroup)
                 Option(menu, L("重命名", "Rename"), () => {
-                    if (_folder?.Group != item) ShowFolder(item);
+                    if (_folder?.Group != item || _folder.IsClosing) ShowFolder(item);
                     _folder?.BeginRename();
                 });
             else
