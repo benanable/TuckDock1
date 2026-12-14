@@ -1,8 +1,8 @@
 # TuckDock 0.2.0 Preview 3
 
-Windows 10/11 主屏的应用启动栏和独立状态区。当前为本地试用版，双击图形程序即可启动，无需保留终端。开机自启默认关闭。
+Windows 10/11 主屏的应用启动栏和独立状态区。当前为预发布版，双击图形程序即可启动，无需保留终端。开机自启默认关闭。
 
-[上一个公开版本 Preview 2](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.2) · [更新记录](CHANGELOG.md)
+[免安装版 ZIP](https://github.com/theGu218/TuckDock/releases/download/v0.2.0-preview.3/TuckDock-0.2.0-preview.3-portable.zip) · [安装程序](https://github.com/theGu218/TuckDock/releases/download/v0.2.0-preview.3/TuckDock-0.2.0-preview.3-setup.exe) · [发布说明与校验值](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.3)
 
 **从旧版升级**请先退出旧版。首次打开“设置 → 常规”，可选“应用新版推荐布局”或“保留当前布局”。前者启用智能避让，采用 44 大小的图标、跟随系统明暗的玻璃背景和 22 圆角，收起两个显隐按钮。两种选择均保留已有应用、文件夹和系统显隐偏好。
 
