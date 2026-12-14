@@ -81,6 +81,41 @@ internal sealed class AppWindow
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
     private static readonly int Self = Process.GetCurrentProcess().Id;
 
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int length);
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] private static extern int ReadFrame(IntPtr hwnd, int key, out AreaRect rect, int size);
+    private static long _nextScan;
+    private static readonly List<AreaRect> Frames = new();
+    private static bool _fullscreen;
+
+    // 两个窗口共用一次轻量扫描，不读取应用标题、图标或进程路径。
+    internal static (bool Covered, bool FullScreen) Coverage(long now, AreaRect area, int width, int height)
+    {
+        if (now >= _nextScan)
+        {
+            _nextScan = now + 150;
+            Frames.Clear();
+            _fullscreen = false;
+            var foreground = GetForegroundWindow();
+            var cls = new StringBuilder(128);
+            EnumWindows((h, _) => {
+                if (!IsWindowVisible(h) || IsIconic(h) || GetWindow(h, 4) != IntPtr.Zero ||
+                    (GetWindowLong(h, -20) & 0x80) != 0) return true;
+                GetWindowThreadProcessId(h, out int pid);
+                if (pid == Self || (DwmGetWindowAttribute(h, 14, out int cloak, 4) == 0 && cloak != 0) ||
+                    ReadFrame(h, 9, out var r, 16) != 0 || r.Right <= r.Left || r.Bottom <= r.Top) return true;
+                GetClassName(h, cls, cls.Capacity);
+                if (cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd"
+                    or "TopLevelWindowForOverflowXamlIsland" or "NotifyIconOverflowWindow") return true;
+                Frames.Add(r);
+                if (h == foreground)
+                    _fullscreen = DockAvoidance.FullScreen(r, width, height, IsZoomed(h), (GetWindowLong(h, -16) & 0xc00000) == 0xc00000);
+                return true;
+            }, IntPtr.Zero);
+        }
+        return (Frames.Exists(frame => DockAvoidance.Overlaps(frame, area)), _fullscreen);
+    }
+
     internal static List<AppWindow> Read()
     {
         var result = new List<AppWindow>();

@@ -27,6 +27,7 @@ public class AppSettings
 
     /// <summary>Dock 自动隐藏（默认开启）。</summary>
     public bool AutoHide { get; set; } = true;
+    internal bool SmartHide { get; set; } = true;
 
     public bool ShowDesktopToggle { get; set; }
     public bool ShowTaskbarToggle { get; set; }
@@ -37,6 +38,8 @@ public class AppSettings
         OfferLayout = false;
         if (!recommended) return;
         ShowDesktopToggle = ShowTaskbarToggle = false;
+        SmartHide = AutoHide = true;
+        StatusAutoHide = false;
     }
     public bool RememberVisibility { get; set; } = true;
     public bool HideDesktop { get; set; }
@@ -68,6 +71,7 @@ public class AppSettings
         try
         {
             OfferLayout = true;
+            SmartHide = false; // 旧配置继续使用定时收起，直到用户选择新布局。
             foreach (string line in File.ReadAllLines(_path, Encoding.UTF8))
             {
                 int split = line.IndexOf('=');
@@ -82,6 +86,7 @@ public class AppSettings
                 switch (key)
                 {
                     case "LayoutReviewed": OfferLayout = value != "1"; break;
+                    case "SmartHide": SmartHide = value == "1"; break;
                     case "Tint":
                         if (System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$")) Tint = value;
                         break;
@@ -140,6 +145,7 @@ public class AppSettings
             sb.AppendLine("Language=" + Language);
             sb.AppendLine("LayoutReviewed=" + (OfferLayout ? "0" : "1"));
             sb.AppendLine("AutoHide=" + (AutoHide ? "1" : "0"));
+            sb.AppendLine("SmartHide=" + (SmartHide ? "1" : "0"));
 
             sb.AppendLine("ShowDesktopToggle=" + (ShowDesktopToggle ? "1" : "0"));
             sb.AppendLine("ShowTaskbarToggle=" + (ShowTaskbarToggle ? "1" : "0"));

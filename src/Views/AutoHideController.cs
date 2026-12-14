@@ -1,147 +1,96 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using TuckDock.Services;
 
 namespace TuckDock.Views;
 
-/// <summary>
-/// Dock 自动隐藏（c11，覆盖 c5 的时序）。
-///
-/// 行为：平时完全隐藏；鼠标触及屏幕「物理底边」热区即弹出；弹出后外框贴物理底边不动，
-/// 入场动效落在图标上（由 <see cref="Expanded"/> 事件通知 Dock 逐个水滴弹出）；
-/// 弹出后连续 60 秒鼠标未接触 Dock 区域则自动收回。
-///
-/// 关键点：
-/// - 隐藏任务栏不会改变 SystemParameters.WorkArea，定位/热区一律按屏幕物理底边判定。
-/// - 用 Win32 GetCursorPos 全局轮询：Dock 收起后不可见，收不到 WPF 鼠标事件。
-/// - 子窗口（文件夹/搜索/设置）打开期间视为「接触」，由 <see cref="ContactOverride"/> 告知。
-/// </summary>
 public class AutoHideController : IDisposable
 {
-    private const int PollIntervalMs = 100;
-    public int IdleHideMs { get; set; } = 60_000;
-    public bool RightAligned { get; set; }
-    public bool AboveTaskbar { get; set; }
-    public bool Suspended { get; set; }
-    private const double EdgeTriggerPixels = 2;   // 光标到物理底边多少 DIP 内算「触底」
-
+    private static readonly Stopwatch Clock = Stopwatch.StartNew();
+    private readonly DockAvoidance _policy = new();
     private readonly Window _window;
     private readonly DispatcherTimer _timer;
     private bool _expanded = true;
     private bool _disposed;
-    private DateTime _lastContact = DateTime.UtcNow;
+    private bool _manual;
+
+    public int IdleHideMs { get; set; } = 60_000;
+    public bool RightAligned { get; set; }
+    public bool AboveTaskbar { get; set; }
+    public bool Suspended { get; set; }
+    public bool Enabled { get; set; } = true;
+    internal bool Smart { get; set; }
+    public bool IsExpanded => _expanded;
+    public event Action? Expanded;
+    public Func<bool>? ContactOverride { get; set; }
 
     public AutoHideController(Window window)
     {
         _window = window;
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(PollIntervalMs) };
+        _policy.Reset(Clock.ElapsedMilliseconds);
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         _timer.Tick += (_, _) => Poll();
         _timer.Start();
     }
 
-    /// <summary>是否启用自动隐藏。开启=隐藏/触底弹出/60 秒收回（默认）；关闭=始终显示。</summary>
-    public bool Enabled { get; set; } = true;
-
-    /// <summary>当前是否处于展开状态。</summary>
-    public bool IsExpanded => _expanded;
-
-    /// <summary>每次弹出时触发（Dock 订阅它播放图标水滴入场）。</summary>
-    public event Action? Expanded;
-
-    /// <summary>返回 true 表示当前应视为「接触」（如有子窗口打开），此时不计时收回。</summary>
-    public Func<bool>? ContactOverride { get; set; }
-
-    /// <summary>弹出：显示窗口、贴物理底边、触发入场动效。外框本身不做纵向位移。</summary>
     public void Expand(bool playEntrance = true)
     {
-        if (_expanded && _window.IsVisible)
-        {
-            return;
-        }
-
+        _manual = false;
+        if (_expanded && _window.IsVisible) return;
         _expanded = true;
-        _lastContact = DateTime.UtcNow;
-
-        if (!_window.IsVisible)
-        {
-            _window.Show();
-        }
-
+        _policy.Reset(Clock.ElapsedMilliseconds);
+        if (!_window.IsVisible) _window.Show();
         PositionAtBottom();
-
-        if (playEntrance)
-        {
-            Expanded?.Invoke();
-        }
+        if (playEntrance) Expanded?.Invoke();
     }
 
-    /// <summary>收回：完全隐藏窗口（不留提示条）。</summary>
     public void Collapse()
     {
-        if (!_expanded)
-        {
-            return;
-        }
+        _manual = true;
+        Hide();
+    }
 
+    private void Hide()
+    {
+        if (!_expanded) return;
         _expanded = false;
         _window.Hide();
     }
 
-    /// <summary>把窗口放到屏幕物理底边水平居中（不避让任务栏、不留间隙）。内容变化后需重调。</summary>
     public void PositionAtBottom()
     {
         _window.UpdateLayout();
-        Size screen = ScreenSizeDips();
-        _window.Left = RightAligned ? Math.Max(0, screen.Width - _window.ActualWidth - 8) : (screen.Width - _window.ActualWidth) / 2;
-        _window.Top = (AboveTaskbar ? SystemParameters.WorkArea.Bottom : screen.Height) - _window.ActualHeight;
+        var screen = ScreenSizeDips();
+        _window.Left = RightAligned ? Math.Max(0, screen.Width - _window.ActualWidth - 10) : (screen.Width - _window.ActualWidth) / 2;
+        _window.Top = (AboveTaskbar ? SystemParameters.WorkArea.Bottom : screen.Height) - _window.ActualHeight - 10;
     }
 
     private void Poll()
     {
-        if (_disposed || Suspended || !TryGetCursor(out Point cursor))
-        {
-            return;
-        }
+        if (_disposed || Suspended || !_window.IsLoaded || !GetCursorPos(out var p)) return;
+        if (!Enabled && !_manual) { Expand(false); return; }
 
-        // 关闭自动隐藏 = 始终显示。
-        if (!Enabled)
-        {
-            Expand(playEntrance: false);
-            return;
-        }
-
-        double bottom = ScreenSizeDips().Height;
-        bool atBottomEdge = cursor.Y >= bottom - EdgeTriggerPixels &&
-            (!RightAligned || cursor.X >= _window.Left - 20);
-        bool overDock = _expanded
-            && _window.IsVisible
-            && cursor.X >= _window.Left - 40
-            && cursor.X <= _window.Left + _window.ActualWidth + 40
-            && cursor.Y >= _window.Top - 20;
-        bool contact = overDock || atBottomEdge || (ContactOverride?.Invoke() ?? false);
-
-        if (!_expanded)
-        {
-            if (atBottomEdge)
-            {
-                Expand();
-            }
-            return;
-        }
-
-        if (contact)
-        {
-            _lastContact = DateTime.UtcNow;
-        }
-        else if ((DateTime.UtcNow - _lastContact).TotalMilliseconds >= IdleHideMs)
-        {
-            Collapse();
-        }
+        var now = Clock.ElapsedMilliseconds;
+        int width = GetSystemMetrics(0), height = GetSystemMetrics(1);
+        var screen = ScreenSizeDips();
+        double dx = width / screen.Width, dy = height / screen.Height;
+        var area = new AreaRect((int)(_window.Left * dx), (int)(_window.Top * dy),
+            (int)Math.Ceiling((_window.Left + _window.ActualWidth) * dx),
+            (int)Math.Ceiling((_window.Top + _window.ActualHeight) * dy));
+        bool near = p.X >= area.Left - 10 * dx && p.X < area.Right + 10 * dx && p.X >= 0 && p.X < width;
+        bool edge = near && p.Y >= height - 2 && p.Y < height;
+        bool over = near && p.Y >= area.Top - 4 * dy && p.Y < height;
+        var (covered, full) = AppWindow.Coverage(now, area, width, height);
+        bool busy = ContactOverride?.Invoke() == true;
+        bool show = _policy.Show(now, _expanded, edge, over, busy,
+            _manual || !Smart || covered, full, Smart ? 800 : IdleHideMs);
+        if (show) Expand(); else Hide();
     }
 
-    /// <summary>屏幕物理尺寸（DIP）。优先用设备->DIP 变换换算 GetSystemMetrics 的物理像素。</summary>
     private Size ScreenSizeDips()
     {
         int physicalW = GetSystemMetrics(SM_CXSCREEN);
@@ -157,26 +106,6 @@ public class AutoHideController : IDisposable
         }
 
         return new Size(SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
-    }
-
-    private bool TryGetCursor(out Point cursorInDips)
-    {
-        cursorInDips = default;
-        if (!GetCursorPos(out POINT p))
-        {
-            return false;
-        }
-
-        PresentationSource? source = PresentationSource.FromVisual(_window);
-        if (source?.CompositionTarget is null)
-        {
-            cursorInDips = new Point(p.X, p.Y);
-            return true;
-        }
-
-        Matrix transform = source.CompositionTarget.TransformFromDevice;
-        cursorInDips = transform.Transform(new Point(p.X, p.Y));
-        return true;
     }
 
     public void Dispose()

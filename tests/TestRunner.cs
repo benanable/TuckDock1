@@ -17,6 +17,44 @@ internal static class TestRunner
 
     private static int Main()
     {
+        Run("Smart_NewAndLegacy", () => {
+            string dir = NewTempDir();
+            try {
+                var settings = new AppSettings(dir);
+                Assert(settings.AutoHide && settings.SmartHide, "默认智能避让");
+                File.WriteAllText(settings.FilePath, "AutoHide=1\nDelay=28\nStatusAutoHide=1");
+                settings.Load();
+                Assert(!settings.SmartHide && settings.StatusAutoHide, "升级保留原始定时模式");
+                settings.ChooseLayout(true);
+                settings.Save();
+                var next = new AppSettings(dir);
+                next.Load();
+                Assert(next.SmartHide && next.AutoHide && !next.StatusAutoHide && next.Delay == 28, "迁移后保留旧延迟");
+            } finally { Cleanup(dir); }
+        });
+        Run("Dodge_SplitAndFullScreen", () => {
+            var dock = new AreaRect(700,1300,1700,1425);
+            var status = new AreaRect(2150,1320,2540,1425);
+            var split = new AreaRect(0,0,1280,1440);
+            Assert(DockAvoidance.Overlaps(split,dock) && !DockAvoidance.Overlaps(split,status), "左右分屏按区域避让");
+            Assert(!DockAvoidance.Overlaps(new AreaRect(0,0,2560,1300),dock), "边界接触不重叠");
+            var full = new AreaRect(0,0,2560,1440);
+            Assert(!DockAvoidance.FullScreen(full,2560,1440,true,true), "普通最大化可唤出");
+            Assert(DockAvoidance.FullScreen(full,2560,1440,false,false), "无边框全屏禁止打扰");
+            Assert(!DockAvoidance.FullScreen(split,2560,1440,false,false), "分屏允许触底");
+        });
+        Run("Dodge_DwellAndGrace", () => {
+            var d = new DockAvoidance();
+            Assert(!d.Show(100,false,true,false,false,true,false,800), "刚触底");
+            Assert(!d.Show(230,false,true,false,false,true,false,800), "停留未满");
+            Assert(d.Show(250,false,true,false,false,true,false,800), "150ms 唤出");
+            Assert(d.Show(950,true,false,true,false,true,false,800), "跨过底部间隙");
+            Assert(d.Show(1749,true,false,false,false,true,false,800), "收起前等待");
+            Assert(!d.Show(1750,true,false,false,false,true,false,800), "800ms 收起");
+            Assert(d.Show(2000,false,false,false,false,false,false,800), "桌面自动展开");
+            Assert(!d.Show(2200,true,true,true,false,true,true,800), "全屏禁止弹出");
+            Assert(d.Show(2600,true,false,false,true,true,false,800), "菜单或拖动期间保持");
+        });
         Run("Visibility_FailedRestoreDoesNotRehide", () => {
             string dir = NewTempDir();
             try {

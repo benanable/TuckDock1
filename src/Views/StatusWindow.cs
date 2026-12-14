@@ -73,7 +73,8 @@ internal sealed class StatusWindow : Window
     {
         IsHitTestVisible = !preview;
         _dock.StyleFrame(_frame);
-        _hide.Enabled = !preview && _dock.Settings.StatusAutoHide;
+        _hide.Smart = _dock.Settings.AutoHide && _dock.Settings.SmartHide && !_dock.Settings.StatusAutoHide;
+        _hide.Enabled = !preview && (_hide.Smart || _dock.Settings.StatusAutoHide);
         _hide.IdleHideMs = _dock.Settings.Delay * 1000;
         _hide.AboveTaskbar = _dock.Taskbar.DesiredVisible;
         if (!IsLoaded || !_hide.Enabled) _hide.Expand(false);

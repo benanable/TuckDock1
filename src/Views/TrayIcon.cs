@@ -46,7 +46,7 @@ public class TrayIcon : IDisposable
 
         var autoHideItem = new WinForms.ToolStripMenuItem(Strings.T("tray.autohide"))
         {
-            Checked = _dock.AutoHide.Enabled,
+            Checked = _dock.Settings.AutoHide,
             CheckOnClick = true,
         };
         autoHideItem.CheckedChanged += (_, _) =>
@@ -54,7 +54,7 @@ public class TrayIcon : IDisposable
             _dock.Settings.AutoHide = autoHideItem.Checked;
             _dock.Settings.Save();
             _dock.AutoHide.Suspended = false;
-            _dock.AutoHide.Enabled = autoHideItem.Checked;
+            _dock.RenderDock();
             if (!autoHideItem.Checked)
             {
                 _dock.AutoHide.Expand();

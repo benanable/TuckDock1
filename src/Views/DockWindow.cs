@@ -183,6 +183,7 @@ public partial class DockWindow : Window
     {
         AutoHide.IdleHideMs = Settings.Delay * 1000;
         AutoHide.Enabled = !_preview && Settings.AutoHide;
+        AutoHide.Smart = Settings.SmartHide;
         AutoHide.AboveTaskbar = Taskbar.DesiredVisible;
         _panel.BaseSize = Settings.Size;
         _panel.Spacing = Settings.Gap;

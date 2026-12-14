@@ -79,7 +79,7 @@ public sealed class SettingsWindow : Window
             case 0:
                 if (_prefs.OfferLayout)
                 {
-                    Hint(L("新版布局将桌面和任务栏按钮收进右键菜单，保留你的应用和文件夹。", "The new layout moves visibility buttons to the context menu and keeps your apps."));
+                    Hint(L("新版布局启用智能避让，将桌面和任务栏按钮收进右键菜单。应用和文件夹保持原样。", "Use smart dodge and move visibility buttons to the context menu. Your apps stay in place."));
                     ActionRow(L("应用新版推荐布局", "Use recommended layout"), () => { _prefs.ChooseLayout(true); Save(); Build(0); });
                     ActionRow(L("保留当前布局", "Keep current layout"), () => { _prefs.ChooseLayout(false); Save(); Build(0); });
                 }
@@ -124,8 +124,19 @@ public sealed class SettingsWindow : Window
                 });
                 break;
             case 2:
-                Check(L("触底唤出，空闲后收起", "Auto-hide and reveal at bottom"), _prefs.AutoHide, v => _prefs.AutoHide = v);
-                Range(L("收起等待秒数", "Idle seconds"), 2, 180, _prefs.Delay, v => _prefs.Delay = v);
+                var mode = new ComboBox { ItemsSource = new[] { L("始终显示", "Always show"), L("自动隐藏", "Auto-hide"),
+                    L("智能避让（推荐）", "Smart dodge (recommended)") },
+                    SelectedIndex = !_prefs.AutoHide ? 0 : _prefs.SmartHide ? 2 : 1, Padding = new Thickness(8) };
+                mode.SelectionChanged += (_, _) => {
+                    _prefs.AutoHide = mode.SelectedIndex != 0;
+                    _prefs.SmartHide = mode.SelectedIndex == 2;
+                    _dock.AutoHide.Suspended = false;
+                    Save();
+                    Build(2);
+                };
+                _page.Children.Add(mode);
+                if (mode.SelectedIndex == 1) Range(L("收起等待秒数", "Idle seconds"), 2, 180, _prefs.Delay, v => _prefs.Delay = v);
+                if (mode.SelectedIndex == 2) Hint(L("窗口遮挡时收起。鼠标停在屏幕底部中央唤出主栏，右下角唤出状态区。", "When covered, hover at the bottom center for apps or bottom right for status."));
                 Range(L("图标大小", "Icon size"), 36, 68, _prefs.Size, v => _prefs.Size = v);
                 Range(L("间距", "Spacing"), 2, 18, _prefs.Gap, v => _prefs.Gap = v);
                 Range(L("悬停放大 %", "Zoom %"), 100, 150, _prefs.Zoom, v => _prefs.Zoom = v);
@@ -148,7 +159,7 @@ public sealed class SettingsWindow : Window
                 Check(L("在 Dock 显示「桌面」按钮", "Show desktop button"), _prefs.ShowDesktopToggle, v => _prefs.ShowDesktopToggle = v);
                 Check(L("在 Dock 显示「任务栏」按钮", "Show taskbar button"), _prefs.ShowTaskbarToggle, v => _prefs.ShowTaskbarToggle = v);
                 Check(L("显示右下角状态区", "Show status area"), _prefs.Status, v => _prefs.Status = v);
-                Check(L("状态区独立自动收起", "Auto-hide status area"), _prefs.StatusAutoHide, v => _prefs.StatusAutoHide = v);
+                Check(L("状态区单独使用定时收起", "Use idle timer for status area"), _prefs.StatusAutoHide, v => _prefs.StatusAutoHide = v);
                 ActionRow(L("恢复桌面与任务栏", "Restore desktop and taskbar"), () => { _dock.Restore(); Build(3); });
                 ActionRow(L("Windows 任务栏自动隐藏设置", "Windows taskbar settings"), () => ItemLauncher.Open(new DockItem { Name = "Windows", Path = "ms-settings:taskbar" }));
                 Hint(L("点右下角 ∧ 访问原生托盘。完全隐藏后仍可右键 Dock 空白处恢复或退出。", "Use ∧ for the native tray. Right-click the dock background to restore or quit."));

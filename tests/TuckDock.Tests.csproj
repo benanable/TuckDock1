@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Compile Include="TestRunner.cs" />
+    <Compile Include="..\src\Services\DockAvoidance.cs" />
     <Compile Include="..\src\Services\TaskbarWorkArea.cs" />
     <Compile Include="..\src\Models\DockTree.cs" />
     <Compile Include="..\src\Services\ShortcutStore.cs" />
