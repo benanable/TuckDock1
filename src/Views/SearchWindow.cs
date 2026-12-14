@@ -20,6 +20,8 @@ public class SearchWindow : Window
     private readonly TextBlock _status;
     private List<string> _files = new();
 
+    internal System.Action<Models.DockItem> OpenResult { get; set; } = ItemLauncher.Open;
+
     public SearchWindow()
     {
         WindowStyle = WindowStyle.None;
@@ -152,7 +154,7 @@ public class SearchWindow : Window
 
         string target = matched[index];
         LogService.Info("搜索窗口打开：" + target);
-        ItemLauncher.Open(new Models.DockItem { Name = System.IO.Path.GetFileName(target), Path = target });
+        OpenResult(new Models.DockItem { Name = System.IO.Path.GetFileName(target), Path = target });
         Close();
     }
 
@@ -164,7 +166,8 @@ public class SearchWindow : Window
         }
         else if (e.Key == Key.Enter)
         {
-            OpenSelected();
+            e.Handled = true;
+            if (!e.IsRepeat) OpenSelected();
         }
     }
 }

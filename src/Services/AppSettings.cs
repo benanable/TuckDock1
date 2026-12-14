@@ -50,6 +50,15 @@ public class AppSettings
     public bool Collect { get; set; }
     public bool Status { get; set; } = true;
     public bool Running { get; set; } = true;
+    private readonly System.Collections.Generic.Dictionary<string, LaunchMode> _launchModes =
+        new(StringComparer.OrdinalIgnoreCase);
+    internal LaunchMode ModeFor(string key) => _launchModes.TryGetValue(key, out var mode) ? mode : LaunchMode.Smart;
+
+    internal void SetLaunchMode(string key, LaunchMode mode)
+    {
+        if (mode == LaunchMode.Smart) _launchModes.Remove(key);
+        else _launchModes[key] = mode;
+    }
     public bool Glass { get; set; } = true;
     public bool Search { get; set; } = true;
     public bool Start { get; set; } = true;
@@ -120,6 +129,7 @@ public class AppSettings
 
         try
         {
+            _launchModes.Clear();
             OfferLayout = true;
             FollowTheme = false;
             SmartHide = false; // 旧配置继续使用定时收起，直到用户选择新布局。
@@ -172,6 +182,12 @@ public class AppSettings
                     case "HideTaskbar": HideTaskbar = value == "1"; break;
                     case "Collect": Collect = value == "1"; break;
                     case "Status": Status = value == "1"; break;
+                    case "LaunchMode":
+                        int bar = value.IndexOf('|');
+                        if (bar > 0 && bar + 1 < value.Length && Enum.TryParse(value.Substring(0, bar), out LaunchMode mode)
+                            && Enum.IsDefined(typeof(LaunchMode), mode))
+                            SetLaunchMode(value.Substring(bar + 1), mode);
+                        break;
                     case "Running": Running = value == "1"; break;
                     case "Glass": Glass = value == "1"; break;
                     case "Search": Search = value == "1"; break;
@@ -232,6 +248,8 @@ public class AppSettings
             sb.AppendLine("Collect=" + (Collect ? "1" : "0"));
             sb.AppendLine("Status=" + (Status ? "1" : "0"));
             sb.AppendLine("Running=" + (Running ? "1" : "0"));
+            foreach (var entry in _launchModes)
+                sb.AppendLine($"LaunchMode={entry.Value}|{entry.Key}");
             sb.AppendLine("Glass=" + (Glass ? "1" : "0"));
             sb.AppendLine("Search=" + (Search ? "1" : "0"));
             sb.AppendLine("Start=" + (Start ? "1" : "0"));

@@ -90,6 +90,10 @@ try {
     $prefs.Opacity = 0
     $prefs.Show()
     $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs,@(4))
+    $launch=$prefs.GetType().GetField('_page',$flags).GetValue($prefs).Children |
+        ForEach-Object { if ($_ -is [Windows.Controls.StackPanel]) { $_.Children } } |
+        Where-Object Name -eq 'LaunchMode'
+    Test-Condition ($launch.Items.Count -eq 3 -and $launch.SelectedIndex -eq 0) 'Pinned application launch strategies'
     $nav=$prefs.GetType().GetField('_nav',$flags).GetValue($prefs)
     Test-Condition ($nav.Children.Count -eq 8) 'Seven settings pages'
     $catalog=$assembly.GetType('TuckDock.Services.SystemPins').GetMethod('List',$static).Invoke($null,@())

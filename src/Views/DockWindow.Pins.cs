@@ -12,6 +12,10 @@ namespace TuckDock.Views;
 
 public partial class DockWindow
 {
+    internal IEnumerable<DockItem> PinnedApps => DockTree.Leaves(_items).Where(i =>
+        i.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+        i.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase));
+
     internal IReadOnlyList<DockItem> Recent => _config.Recent;
     internal void ClearRecent() => Edit(() => _config.Recent.Clear(), false);
 

@@ -29,6 +29,44 @@ internal static class TestRunner
     [STAThread]
     private static int Main()
     {
+        Run("Launch_SameTargetAndRetry", () => {
+            var gate = new LaunchCoordinator();
+            const string app = @"C:\Tools\Editor.exe";
+            Assert(gate.Decide(app, 0, false, false) == LaunchAction.Start, "首次启动");
+            Assert(gate.Decide(app.ToLowerInvariant(), 600, false, false) == LaunchAction.Wait, "跨入口去重");
+            Assert(gate.Decide(app, 900, true, false) == LaunchAction.Activate, "窗口优先");
+            Assert(gate.Decide(app, 1400, true, false) == LaunchAction.Wait, "避免刚激活就最小化");
+            Assert(gate.Decide("A.url", 0, false, false) == LaunchAction.Start &&
+                   gate.Decide("B.url", 5, false, false) == LaunchAction.Start, "不同游戏");
+            Assert(gate.Decide("A.url", 400, false, false) == LaunchAction.Wait, "相同入口防连点");
+            Assert(gate.Decide("A.url", 850, false, false) == LaunchAction.Start, "文档与协议只短暂去重");
+            gate.Failed("A.url", 850);
+            Assert(gate.Decide("A.url", 851, false, false) == LaunchAction.Start, "失败后可重试");
+        });
+        Run("Launch_Preferences", () => {
+            string dir = NewTempDir();
+            try {
+                var p = new AppSettings(dir);
+                p.SetLaunchMode(@"C:\应用=1\app.exe", LaunchMode.Reuse);
+                p.Save();
+                var next = new AppSettings(dir);
+                next.Load();
+                Assert(next.ModeFor(@"c:\应用=1\APP.EXE") == LaunchMode.Reuse, "按路径保存");
+                next.SetLaunchMode(@"c:\应用=1\APP.EXE", LaunchMode.Smart);
+                Assert(next.ModeFor(@"C:\应用=1\app.exe") == LaunchMode.Smart, "恢复智能模式");
+            } finally { Cleanup(dir); }
+        });
+        Run("Launch_TrayAndExplicitIntent", () => {
+            var gate = new LaunchCoordinator();
+            const string app = @"C:\Tools\clash-verge.exe";
+            Assert(gate.Decide(app, 0, false, true) == LaunchAction.Tray, "后台单实例");
+            Assert(gate.Decide(app, 100, false, true, force:true) == LaunchAction.Start, "手动启动");
+            Assert(gate.Decide("slow.exe", 1, false, false) == LaunchAction.Start, "开始");
+            Assert(gate.Decide("slow.exe", 3500, false, true) == LaunchAction.Wait, "进程存在，等待窗口");
+            Assert(gate.Decide("slow.exe", 8100, false, true) == LaunchAction.Start, "超时解锁");
+            Assert(gate.Decide("tray.exe", 0, false, true, LaunchMode.Reuse) == LaunchAction.Tray, "优先复用");
+            Assert(gate.Decide("new.exe", 0, true, true, LaunchMode.Always) == LaunchAction.Start, "始终请求启动");
+        });
         Run("Icons_CenterWithoutStretching", () => {
             var icon = IconNormalizer.Choose(() => SampleIcon(256, 0, 0, 72, 36))!;
             int side = icon.PixelWidth;

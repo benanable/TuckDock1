@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -75,6 +76,32 @@ public sealed partial class SettingsWindow
             Command(L("添加文件夹", "Add folder"), () => { if (SelectDirectory(this) is { } path) _dock.AddDirectory(path); }),
             Command(L("新建分组", "New group"), _dock.NewGroup)
         } });
+        var apps = _dock.PinnedApps.ToArray();
+        if (apps.Length > 0)
+        {
+            Section(L("应用启动方式", "Launch behavior"));
+            var target = new ComboBox { ItemsSource = apps, DisplayMemberPath = "Name", Width = 192, Padding = new Thickness(5) };
+            var mode = new ComboBox { Name = "LaunchMode", Width = 192, Padding = new Thickness(5),
+                ItemsSource = new[] { L("智能唤起", "Smart"), L("优先复用已有实例", "Reuse existing"), L("始终请求启动", "Always launch") } };
+            string key = "";
+            target.SelectionChanged += (_, _) => {
+                if (target.SelectedItem is not DockItem item) return;
+                key = _dock.AppPath(item);
+                target.ToolTip = item.Path;
+                mode.SelectedIndex = (int)_prefs.ModeFor(key);
+                mode.IsEnabled = key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+            };
+            mode.SelectionChanged += (_, _) => {
+                if (mode.SelectedIndex < 0 || (int)_prefs.ModeFor(key) == mode.SelectedIndex) return;
+                _prefs.SetLaunchMode(key, (LaunchMode)mode.SelectedIndex);
+                _prefs.Save();
+            };
+            target.SelectedIndex = 0;
+            Field(L("已固定应用", "Pinned app"), target);
+            Field(L("点击时", "On click"), mode);
+            Hint(L("托盘应用建议选“优先复用已有实例”。带参数的快捷方式保留原启动方式。",
+                "Choose Reuse for tray apps. Shortcuts with arguments keep their own launch behavior."));
+        }
         Section(L("最近取消固定", "Recently unpinned"));
         if (_dock.Recent.Count == 0)
             Hint(L("最近取消固定的 30 项会保存在本机，可整组恢复。", "The last 30 items stay on this device, including groups."));

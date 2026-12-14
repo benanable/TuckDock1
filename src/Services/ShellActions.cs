@@ -128,6 +128,37 @@ internal sealed class AppWindow
         return (maximized, ordinary, _anyOnPrimary, _fullscreen);
     }
 
+    internal static bool IsRunning(string path)
+    {
+        if (!System.IO.Path.IsPathRooted(path)) return false;
+        using var self = Process.GetCurrentProcess();
+        var processes = Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(path));
+        try
+        {
+            foreach (var process in processes)
+            {
+                try
+                {
+                    if (process.SessionId != self.SessionId) continue;
+                    var handle = OpenProcess(0x1000, false, process.Id);
+                    if (handle == IntPtr.Zero) continue;
+                    try
+                    {
+                        var name = new StringBuilder(32768);
+                        int size = name.Capacity;
+                        if (QueryFullProcessImageName(handle, 0, name, ref size) &&
+                            name.ToString().Equals(path, StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+                    finally { CloseHandle(handle); }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                { /* 进程已退出或无权读取，不凭同名判定。 */ }
+            }
+            return false;
+        }
+        finally { foreach (var p in processes) p.Dispose(); }
+    }
+
     internal static List<AppWindow> Read()
     {
         var result = new List<AppWindow>();

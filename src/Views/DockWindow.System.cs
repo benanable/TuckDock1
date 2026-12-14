@@ -91,7 +91,7 @@ public partial class DockWindow
         RenderDock();
     }
 
-    private string AppPath(DockItem item)
+    internal string AppPath(DockItem item)
     {
         if (!item.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return ShortcutExport.Resolve(item.Path);
         var stamp = File.GetLastWriteTimeUtc(item.Path);
@@ -136,15 +136,58 @@ public partial class DockWindow
             Stroke = Brushes.SlateGray, StrokeThickness = .6, VerticalAlignment = VerticalAlignment.Bottom } } };
     }
 
-    private void OpenApp(DockItem item, Border tile)
+    private readonly LaunchCoordinator _launch = new();
+    private readonly System.Diagnostics.Stopwatch _launchTime = System.Diagnostics.Stopwatch.StartNew();
+    private ToolTip? _feedback;
+
+    private void OpenApp(DockItem item, Border tile, bool force = false)
     {
         string path = AppPath(item);
-        var windows = _windows.Where(w => w.Path.Equals(path, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (!Settings.Running || windows.Count == 0) { ItemLauncher.Open(item); return; }
-        if (windows.Count == 1) { windows[0].Activate(); return; }
+        bool exe = path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+        var mode = Settings.ModeFor(path);
+        // 点击时重新查询。运行图标的两秒刷新周期和显示开关不影响窗口激活。
+        bool check = exe && !force && mode != LaunchMode.Always;
+        var windows = check ? AppWindow.Read().Where(w => w.Path.Equals(path, StringComparison.OrdinalIgnoreCase)).ToList()
+                            : new List<AppWindow>();
+        bool background = check && windows.Count == 0 && AppWindow.IsRunning(path);
+        long now = _launchTime.ElapsedMilliseconds;
+        var action = _launch.Decide(path, now, windows.Count != 0, background, mode, force);
+        if (action == LaunchAction.Wait) return;
+        if (_feedback != null) _feedback.IsOpen = false;
         var menu = new ContextMenu();
-        foreach (var win in windows) Option(menu, win.Title, win.Activate);
-        ShowMenu(menu, tile.IsVisible ? tile : _frame);
+        if (action == LaunchAction.Activate)
+        {
+            if (windows.Count == 1) { windows[0].Activate(); return; }
+            foreach (var win in windows) Option(menu, win.Title, win.Activate);
+        }
+        else if (action == LaunchAction.Tray)
+        {
+            menu.Items.Add(new MenuItem { IsEnabled = false, Header = L(
+                $"{item.Name} 正在后台运行，可从托盘打开", $"{item.Name} is running in the system tray") });
+            Option(menu, L("仍然启动", "Launch anyway"), () => OpenApp(item, _frame, true));
+        }
+        else
+        {
+            if (ItemLauncher.TryOpen(item, () => Dispatcher.InvokeAsync(() => _launch.Failed(path, now))) && exe && IsVisible)
+                ShowStarting(item.Name, tile);
+            return;
+        }
+        ShowMenu(menu, tile.IsVisible && Window.GetWindow(tile) == this ? tile : _frame);
+    }
+
+    private void ShowStarting(string name, Border tile)
+    {
+        var tip = _feedback = new ToolTip { Content = L($"正在打开 {name}…", $"Opening {name}…"),
+            PlacementTarget = Window.GetWindow(tile) == this ? tile : _frame,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Top, IsHitTestVisible = false };
+        tip.IsOpen = true;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
+        timer.Tick += (_, _) => {
+            timer.Stop();
+            tip.IsOpen = false;
+            if (_feedback == tip) _feedback = null;
+        };
+        timer.Start();
     }
 
     private void StopExtras() { _status?.Close(); _status = null; }

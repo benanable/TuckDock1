@@ -7,7 +7,9 @@ namespace TuckDock.Services;
 /// <summary>打开 Dock 条目的统一入口（Dock 与文件夹网格共用）。</summary>
 public static class ItemLauncher
 {
-    public static void Open(DockItem item)
+    public static void Open(DockItem item) => TryOpen(item, null);
+
+    internal static bool TryOpen(DockItem item, System.Action? failed)
     {
         try
         {
@@ -19,25 +21,30 @@ public static class ItemLauncher
                 request = new ProcessStartInfo(ShortcutExport.Resolve("explorer.exe"), item.Path) { UseShellExecute = true };
             if (item.IsFolder) request.Verb = "open";
             var process = Process.Start(request);
-            if (process != null) WatchStartup(process, item.Name);
+            if (process != null) WatchStartup(process, item.Name, failed);
             LogService.Info($"已请求打开 {item.Name}");
+            return true;
         }
         catch (System.Exception ex)
         {
+            failed?.Invoke();
             LogService.Error($"打开失败 {item.Name}", ex);
             System.Windows.MessageBox.Show($"无法打开 {item.Name}\n{ex.Message}", "TuckDock");
+            return false;
         }
     }
 
-    // Shell 接受请求后，目标仍可能在初始化阶段退出。仅监测明确的 DLL 初始化错误。
-    private static async void WatchStartup(Process process, string name)
+    // 中间启动器可能正常退出，只在非零退出时提前解除等待。
+    private static async void WatchStartup(Process process, string name, System.Action? failed)
     {
         try
         {
             using (process)
             {
                 bool exited = await System.Threading.Tasks.Task.Run(() => process.WaitForExit(2500));
-                if (!exited || process.ExitCode != unchecked((int)0xC0000142)) return;
+                if (!exited || process.ExitCode == 0) return;
+                failed?.Invoke();
+                if (process.ExitCode != unchecked((int)0xC0000142)) return;
                 LogService.Warn($"{name} 启动失败 0xc0000142");
             }
         }

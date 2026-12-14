@@ -87,6 +87,7 @@ public partial class DockWindow : Window
         Closed += (_, _) => {
             if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged -= ThemeChanged;
             _sync.Stop();
+            if (_feedback != null) _feedback.IsOpen = false;
             AutoHide.Dispose();
             StopExtras();
             if (!_preview) { Icons.RestoreOnExit(); Taskbar.RestoreOnExit(); }
@@ -279,7 +280,7 @@ public partial class DockWindow : Window
                 _config.Recent.Clear(); _config.Recent.AddRange(_undoRecent!);
             }, false);
         });
-        Option(menu, T("dock.search"), () => new SearchWindow().Show());
+        Option(menu, T("dock.search"), () => new SearchWindow { OpenResult = item => OpenApp(item, _frame) }.Show());
         menu.Items.Add(new Separator());
         if (TaskbarHidden) Option(menu, L("临时显示系统任务栏（15 秒）", "Show taskbar for 15 seconds"), RevealTaskbar);
         Option(menu, T(TaskbarHidden ? "dock.taskbar.show" : "dock.taskbar.hide"), ToggleTaskbar);

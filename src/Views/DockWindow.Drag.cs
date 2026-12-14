@@ -260,7 +260,7 @@ public partial class DockWindow
                 });
             else
             {
-                Option(menu, L("打开新实例", "Launch"), () => ItemLauncher.Open(item));
+                Option(menu, L("打开新实例", "Launch new instance"), () => OpenApp(item, tile, true));
                 Option(menu, L("发送到桌面", "Send to desktop"), () => Export(item));
                 string path = ShortcutExport.Resolve(item.Path);
                 if (Path.IsPathRooted(path) && Path.GetDirectoryName(path) is string parent)

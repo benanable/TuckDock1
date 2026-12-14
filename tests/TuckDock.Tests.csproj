@@ -22,6 +22,7 @@
     <Reference Include="WindowsBase" />
     <Compile Include="..\src\Services\IconNormalizer.cs" />
     <Compile Include="TestRunner.cs" />
+    <Compile Include="..\src\Services\LaunchCoordinator.cs" />
     <Compile Include="..\src\Services\WavePlan.cs" />
     <Compile Include="..\src\Services\DockAvoidance.cs" />
     <Compile Include="..\src\Services\TaskbarWorkArea.cs" />
