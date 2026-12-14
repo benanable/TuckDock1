@@ -7,7 +7,7 @@ internal static class HoverProfile
     // 距离以相邻中心间距为单位。末端淡出到零，避免远处突然跳变。
     internal static double Weight(double distance, int style, int influence)
     {
-        if (style == 0) return distance < .5 ? 1 : 0;
+        if (style == 0) return distance <= .75 ? 1 : 0;
         if (distance >= 3) return 0;
         double sigma = (style == 1 ? .41 : .64) + .004 * influence;
         double d = distance / sigma;

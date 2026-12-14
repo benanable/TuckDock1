@@ -67,6 +67,25 @@ internal static class TestRunner
             Assert(gate.Decide("tray.exe", 0, false, true, LaunchMode.Reuse) == LaunchAction.Tray, "优先复用");
             Assert(gate.Decide("new.exe", 0, true, true, LaunchMode.Always) == LaunchAction.Start, "始终请求启动");
         });
+        Run("Folder_OutsidePressAndRelease", () => {
+            var folder = new IntPtr(1);
+            var dock = new IntPtr(2);
+            var outside = new IntPtr(3);
+            var click = new FolderClick(folder, dock);
+            foreach (var target in new[] { IntPtr.Zero, folder, dock })
+            {
+                Assert(!click.ShouldClose(target, 1) && !click.ShouldClose(outside, 2), "点击源受保护");
+                Assert(!click.ShouldClose(outside, 1) && !click.ShouldClose(target, 2), "允许拖入");
+            }
+            Assert(!click.ShouldClose(outside, 1) && click.ShouldClose(outside, 2), "左键在外部松开");
+            Assert(!click.ShouldClose(outside, 4) && !click.ShouldClose(outside, 2) &&
+                click.ShouldClose(outside, 8), "右键配对");
+            Assert(!click.ShouldClose(outside, 8), "不重复收起");
+        });
+        Run("Hover_SingleNearestEdge", () => {
+            Assert(HoverProfile.Weight(.5,0,35)==1 && HoverProfile.Weight(.75,0,35)==1, "最近图标覆盖间隙和边缘");
+            Assert(HoverProfile.Weight(.751,0,35)==0, "边界外不触发");
+        });
         Run("Hover_ContinuousGapAndModes", () => {
             Assert(HoverProfile.Weight(0,1,35)==1 && HoverProfile.Weight(1,0,35)==0, "中心与单图标");
             double near = HoverProfile.Weight(1,1,35);

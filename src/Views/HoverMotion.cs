@@ -135,7 +135,7 @@ internal sealed class HoverMotion
             }
             else node.Target = HoverProfile.Weight(distance, _style, _influence);
         }
-        if (nearest != null && closest <= .75) nearest.Target = 1;
+        if (nearest != null) nearest.Target = HoverProfile.Weight(closest, _style, _influence);
     }
 
     private void Render(object? sender, EventArgs args)

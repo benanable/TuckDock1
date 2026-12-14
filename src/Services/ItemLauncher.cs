@@ -7,6 +7,8 @@ namespace TuckDock.Services;
 /// <summary>打开 Dock 条目的统一入口（Dock 与文件夹网格共用）。</summary>
 public static class ItemLauncher
 {
+    /// <summary>通过系统关联打开指定条目。</summary>
+    /// <param name="item">要打开的应用、文件或目录。</param>
     public static void Open(DockItem item) => TryOpen(item, null);
 
     internal static bool TryOpen(DockItem item, System.Action? failed)

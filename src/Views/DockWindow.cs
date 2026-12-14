@@ -69,7 +69,7 @@ public partial class DockWindow : Window
         AcceptDrops(_frame, _items);
         PreviewMouseUp += (_, e) => {
             if (_folder == null || Editing) return;
-            // The folder tile has its own toggle and rename handlers.
+            // 原文件夹图标单独处理开关和右键改名。
             if (e.OriginalSource is Border tile && tile.Tag == _folder.Group) return;
             _folder.Dismiss();
         };
@@ -302,7 +302,7 @@ public partial class DockWindow : Window
     internal void RenameGroup(DockItem item, string value)
     {
         Edit(() => item.Name = value, refreshFolder: false);
-        // Rebuilding the panel during mouse-up would detach the original click target.
+        // 改名时保留当前按钮，避免鼠标松开时点击目标被重建。
         var tile = _panel.Children.OfType<Border>().FirstOrDefault(t => t.Tag == item);
         if (tile != null) tile.ToolTip = item.Name;
     }

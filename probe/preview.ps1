@@ -194,14 +194,15 @@ try {
     }
     $groupTile=$panel.Children | Where-Object Tag -eq $group | Select-Object -First 1
     $monitor=$folder.GetType().GetField('_monitor',$flags).GetValue($folder)
-    $registered=$monitor.GetType().GetField('_registered',$flags)
+    $registered=$monitor.GetType().GetProperty('Registered',$flags)
     $check=$monitor.GetType().GetMethod('CheckTarget',$flags)
     Test-Condition ($registered.GetValue($monitor)) 'Folder registers mouse observation'
-    $check.Invoke($monitor,@([Windows.Interop.WindowInteropHelper]::new($folder).Handle))
-    $check.Invoke($monitor,@([Windows.Interop.WindowInteropHelper]::new($dock).Handle))
+    $check.Invoke($monitor,@([Windows.Interop.WindowInteropHelper]::new($folder).Handle,[int]1))
+    $check.Invoke($monitor,@([Windows.Interop.WindowInteropHelper]::new($dock).Handle,[int]1))
     Test-Condition ($registered.GetValue($monitor)) 'Inside and Dock presses do not preempt dragging'
     $dockType.GetField('_dragged',$flags).SetValue($dock,$group.PSObject.BaseObject)
-    $check.Invoke($monitor,@([IntPtr]::new(1)))
+    $check.Invoke($monitor,@([IntPtr]::new(1),[int]1))
+    $check.Invoke($monitor,@([IntPtr]::new(1),[int]2))
     $dockType.GetField('_dragged',$flags).SetValue($dock,$null)
     Test-Condition ($registered.GetValue($monitor)) 'Drag protects folder'
     Invoke-DockClick $groupTile
@@ -222,9 +223,16 @@ try {
     $dockType.GetMethod('ShowFolder',$flags).Invoke($dock,@($group.PSObject.BaseObject))
     $folder=$dockType.GetField('_folder',$flags).GetValue($dock)
     $monitor=$folder.GetType().GetField('_monitor',$flags).GetValue($folder)
-    $check.Invoke($monitor,@([IntPtr]::new(1)))
+    $check.Invoke($monitor,@([IntPtr]::new(1),[int]1))
     Wait-Folder
-    Test-Condition (!$folder.IsVisible) 'External press without focus change dismisses folder'
+    Test-Condition $folder.IsVisible 'External press can still drag into folder'
+    $check.Invoke($monitor,@([Windows.Interop.WindowInteropHelper]::new($folder).Handle,[int]2))
+    Wait-Folder
+    Test-Condition $folder.IsVisible 'External drop keeps folder open'
+    $check.Invoke($monitor,@([IntPtr]::new(1),[int]1))
+    $check.Invoke($monitor,@([IntPtr]::new(1),[int]2))
+    Wait-Folder
+    Test-Condition (!$folder.IsVisible) 'External click without focus change dismisses folder'
     $motion=$dockType.GetField('_motion',$flags).GetValue($dock)
     $active=$motion.GetType().GetProperty('Active',$flags)
     $dockType.GetMethod('PreviewMotion',$flags).Invoke($dock,@())

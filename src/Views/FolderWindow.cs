@@ -100,7 +100,12 @@ internal sealed class FolderWindow : Window
         SourceInitialized += (_, _) => _monitor = new OutsideClickMonitor(
             new WindowInteropHelper(this).Handle, new WindowInteropHelper(_dock).Handle, OutsideClick);
         Closed += (_, _) => _monitor?.Dispose();
-        Deactivated += (_, _) => OutsideClick();
+        Deactivated += (_, _) => {
+            // 从资源管理器拖入时，失焦会早于 DragEnter，等松手后再判断落点。
+            if (_monitor?.Registered == true &&
+                (Mouse.LeftButton == MouseButtonState.Pressed || Mouse.RightButton == MouseButtonState.Pressed)) return;
+            OutsideClick();
+        };
     }
 
     private void OutsideClick()
