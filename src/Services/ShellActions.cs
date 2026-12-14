@@ -88,7 +88,7 @@ internal sealed class AppWindow
     [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] private static extern int ReadFrame(IntPtr hwnd, int key, out AreaRect rect, int size);
     private static long _nextScan;
     private static readonly List<(AreaRect Rect, bool Zoomed)> Frames = new();
-    private static bool _fullscreen;
+    private static bool _fullscreen, _anyOnPrimary;
 
     // 两个窗口共用一次轻量扫描，不读取应用标题、图标或进程路径。
     internal static (bool Maximized, bool Ordinary, bool Any, bool FullScreen) Coverage(long now, AreaRect area, int width, int height)
@@ -97,7 +97,7 @@ internal sealed class AppWindow
         {
             _nextScan = now + 150;
             Frames.Clear();
-            _fullscreen = false;
+            _fullscreen = _anyOnPrimary = false;
             var foreground = GetForegroundWindow();
             var cls = new StringBuilder(128);
             EnumWindows((h, _) => {
@@ -109,7 +109,9 @@ internal sealed class AppWindow
                 GetClassName(h, cls, cls.Capacity);
                 if (cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd"
                     or "TopLevelWindowForOverflowXamlIsland" or "NotifyIconOverflowWindow") return true;
-                if (!DockAvoidance.Overlaps(r, new AreaRect(0, 0, width, height)) || r.Right-r.Left < 10 || r.Bottom-r.Top < 10) return true;
+                if (r.Right-r.Left < 10 || r.Bottom-r.Top < 10) return true;
+                // 桌面常驻只看主屏。遮挡判断按栏的实际位置，不能先丢弃其他屏幕上的窗口。
+                _anyOnPrimary |= DockAvoidance.Overlaps(r, new AreaRect(0, 0, width, height));
                 Frames.Add((r, IsZoomed(h)));
                 if (h == foreground)
                     _fullscreen = DockAvoidance.FullScreen(r, width, height, IsZoomed(h), (GetWindowLong(h, -16) & 0xc00000) == 0xc00000);
@@ -123,7 +125,7 @@ internal sealed class AppWindow
                 if (frame.Zoomed) maximized = true;
                 else ordinary = true;
             }
-        return (maximized, ordinary, Frames.Count != 0, _fullscreen);
+        return (maximized, ordinary, _anyOnPrimary, _fullscreen);
     }
 
     internal static List<AppWindow> Read()
