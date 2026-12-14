@@ -44,7 +44,20 @@ public partial class DockWindow
 
     internal StatusWindow? StatusPanel => _status;
 
+    private readonly NativeTray _nativeTray = new();
+
     internal void RevealTray()
+    {
+        if (!_nativeTray.Toggle())
+        {
+            var menu = new ContextMenu();
+            menu.Items.Add(new MenuItem { Header = L("未找到系统隐藏图标面板", "Tray overflow unavailable"), IsEnabled = false });
+            Option(menu, L("临时显示系统任务栏（15 秒）", "Show taskbar for 15 seconds"), RevealTaskbar);
+            ShowMenu(menu, (FrameworkElement?)_status ?? _frame);
+        }
+    }
+
+    private void RevealTaskbar()
     {
         if (!Taskbar.DesiredVisible)
         {

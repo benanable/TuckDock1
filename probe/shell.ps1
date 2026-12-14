@@ -7,7 +7,8 @@ Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 public static class Geo {
-[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c,string t);
+[DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern IntPtr FindWindow(string c,string t);
+public static IntPtr Find(string c){return FindWindow(c,null);}
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
 [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr w);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, [Out] int[] r);
@@ -22,12 +23,25 @@ return string.Join(",",r);
 }
 }
 "@
-$tray=[Geo]::FindWindow("Shell_TrayWnd",$null)
+$tray=[Geo]::Find("Shell_TrayWnd")
 
 if(![Geo]::IsWindowVisible($tray) -or (Get-Process TuckDock -ErrorAction SilentlyContinue)){throw "skip"}
 $before=[Geo]::Rect(0)
 $dir=Join-Path $env:TEMP ('TuckDock-check-'+[guid]::NewGuid())
-$c=[TuckDock.Services.TaskbarVisibilityController]::new($dir)
+$app=[Windows.Application]::new()
+$app.ShutdownMode='OnExplicitShutdown'
+$dock=[TuckDock.Views.DockWindow]::new($dir)
+$dock.Settings=[TuckDock.Services.AppSettings]::new($dir)
+$dock.Settings.Status=$false
+$c=$dock.Taskbar
+$toggle=$dock.GetType().GetMethod('RevealTray',[Reflection.BindingFlags]'NonPublic,Instance')
+function Test-Overflow {
+  foreach($cls in 'TopLevelWindowForOverflowXamlIsland','NotifyIconOverflowWindow'){
+    if([Geo]::IsWindowVisible([Geo]::Find($cls))){return $true}
+  }
+  return $false
+}
+if(Test-Overflow){throw 'Close the overflow popup first'}
 function New-TestWindow {
   $w=[Windows.Window]::new()
   $w.Opacity=0
@@ -60,8 +74,18 @@ try {
     if($rect.Split(',')[3] -ne $height){ throw "Bottom gap at $rect, expected $height" }
   }
   'PASS work area and existing/new maximized windows'
+  foreach($expected in $true,$false){
+    $toggle.Invoke($dock,@())
+    Wait-Ui 700
+    "popup=$(Test-Overflow) tray=$([Geo]::IsWindowVisible($tray)) area=$([Geo]::Rect(0))"
+    if([Geo]::IsWindowVisible($tray) -or (Test-Overflow) -ne $expected -or [Geo]::Rect(0).Split(',')[3] -ne $height){throw "Native popup expected=$expected without revealing taskbar"}
+    "PASS native overflow visible=$expected, taskbar hidden"
+  }
 } finally {
+  if(Test-Overflow){$toggle.Invoke($dock,@()); Wait-Ui 200}
   $c.RestoreOnExit()
+  $dock.Close()
+  $app.Shutdown()
   Wait-Ui 300
   $after=[Geo]::Rect(0)
   $restored=Get-TestRect $w

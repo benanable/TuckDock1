@@ -9,8 +9,10 @@ public class TaskbarVisibilityController
     internal const string FlagFileName = "taskbar-hidden.flag";
     private readonly VisibilityController _core;
 
-    public TaskbarVisibilityController(string stateDirectory)
-        => _core = new VisibilityController(stateDirectory, FlagFileName, new TaskbarTarget(stateDirectory));
+    public TaskbarVisibilityController(string stateDirectory) : this(stateDirectory, null) { }
+
+    internal TaskbarVisibilityController(string stateDirectory, System.Action? beforeHide)
+        => _core = new VisibilityController(stateDirectory, FlagFileName, new TaskbarTarget(stateDirectory) { BeforeHide = beforeHide });
 
     /// <summary>当前期望的任务栏可见性。</summary>
     public bool DesiredVisible => _core.DesiredVisible;

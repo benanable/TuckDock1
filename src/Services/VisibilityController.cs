@@ -31,11 +31,13 @@ public sealed class TaskbarTarget : IVisibilityTarget
 {
     public string DisplayName => "任务栏";
     private readonly TaskbarWorkArea? _area;
+    internal Action? BeforeHide { get; set; }
     public TaskbarTarget() { }
     internal TaskbarTarget(string stateDirectory) => _area = new TaskbarWorkArea(stateDirectory);
 
     public bool TrySetVisible(bool visible, out string error)
     {
+        if (!visible) BeforeHide?.Invoke();
         if (!TaskbarService.TrySetVisible(visible, out error)) return false;
         if (!visible) _area?.Release();
         else if (_area?.Restore() == false)

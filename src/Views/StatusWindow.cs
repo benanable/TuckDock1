@@ -42,7 +42,7 @@ internal sealed class StatusWindow : Window
         Background = Brushes.Transparent;
         SizeToContent = SizeToContent.WidthAndHeight;
         SourceInitialized += (_, _) => DockWindow.PreventActivation(this);
-        _hide = new AutoHideController(this) { RightAligned = true, ContactOverride = () => _dock.Editing };
+        _hide = new AutoHideController(this) { RightAligned = true, ContactOverride = () => _dock.Editing || NativeTray.IsOpen };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 3, 6, 3), Height = 44 };
         Border Add(TextBlock icon, string tip, Action action)
         {
@@ -51,7 +51,7 @@ internal sealed class StatusWindow : Window
             row.Children.Add(button);
             return button;
         }
-        Add(DockWindow.Glyph("\uE70E", 14), L("原生托盘 · 临时显示 15 秒", "Native tray · reveal for 15s"), dock.RevealTray);
+        Add(DockWindow.Glyph("\uE70E", 14), L("显示隐藏的图标", "Show hidden icons"), dock.RevealTray);
         Add(_network, L("网络与快速设置", "Network and quick settings"), () => ShellActions.Keys(0x5b, 0x41));
         var audio = Add(_sound, L("滚轮调音量 · 右键静音", "Scroll for volume · right-click to mute"), () => ShellActions.Keys(0x5b, 0x41));
         audio.MouseWheel += (_, e) => { ShellActions.Keys((ushort)(e.Delta > 0 ? 0xaf : 0xae)); UpdateStatus(); };

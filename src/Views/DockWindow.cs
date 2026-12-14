@@ -43,7 +43,7 @@ public partial class DockWindow : Window
         _store = new ShortcutStore(_config.DataDirectory, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
         _items = _config.Load();
         Icons = new IconVisibilityController(_config.DataDirectory);
-        Taskbar = new TaskbarVisibilityController(_config.DataDirectory);
+        Taskbar = new TaskbarVisibilityController(_config.DataDirectory, _nativeTray.Prepare);
         WindowStyle = WindowStyle.None;
         AllowDrop = true;
         AllowsTransparency = Topmost = true;
@@ -229,6 +229,7 @@ public partial class DockWindow : Window
         });
         Option(menu, T("dock.search"), () => new SearchWindow().Show());
         menu.Items.Add(new Separator());
+        if (TaskbarHidden) Option(menu, L("临时显示系统任务栏（15 秒）", "Show taskbar for 15 seconds"), RevealTaskbar);
         Option(menu, T(TaskbarHidden ? "dock.taskbar.show" : "dock.taskbar.hide"), ToggleTaskbar);
         Option(menu, T(Icons.DesiredVisible ? "dock.icons.hide" : "dock.icons.show"), ToggleIcons);
         Option(menu, L("恢复桌面与任务栏", "Restore desktop and taskbar"), Restore);
