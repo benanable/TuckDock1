@@ -1,5 +1,5 @@
 # Interactive smoke test. Requires a clear desktop; leave the cursor away from the bottom.
-param([string]$Exe, [string]$Fixture, [int]$Offset=0)
+param([string]$Exe, [string]$Fixture, [int]$Offset=0, [int]$TestTop=-1)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
 function Wait-Ui([int]$ms) {
@@ -19,6 +19,10 @@ if ($Fixture) {
     $window.Width=310
     $window.Height=200
     $window.Top=[Windows.SystemParameters]::WorkArea.Bottom-210
+    if($TestTop -ge 0){
+        $window.Top=$TestTop
+        $window.Height=80
+    }
     $width=[Windows.SystemParameters]::PrimaryScreenWidth
     try {
         foreach($left in @(($width/2-155),($width-310),0)) {
@@ -64,13 +68,21 @@ try {
         $ctrl.RightAligned=$right
         $ctrl.GetType().GetProperty('Smart',[Reflection.BindingFlags]'NonPublic,Instance').SetValue($ctrl,$true)
         $ctrl.PositionAtBottom()
-        if($Offset){
-            # Run on a free adjacent test surface without touching other maximized apps.
-            $w.Left+=$Offset
-            $ctrl.add_Expanded([Action]{ $w.Left+=$Offset }.GetNewClosure())
+        if($Offset -or $TestTop -ge 0){
+            # Reapply the test position after each reveal without touching other apps.
+            $position=[Action]{
+                $w.Left+=$Offset
+                if($TestTop -ge 0){
+                    # A reveal normally slides from the screen bottom. Keep this fixture in its test strip.
+                    $w.BeginAnimation([Windows.Window]::TopProperty,$null)
+                    $w.Top=$TestTop
+                }
+            }.GetNewClosure()
+            $position.Invoke()
+            $ctrl.add_Expanded($position)
         }
     }
-    $child=Start-Process -WindowStyle Hidden -PassThru -FilePath "$PSHOME\powershell.exe" -ArgumentList @('-NoProfile','-STA','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'-Fixture',$id,'-Offset',$Offset)
+    $child=Start-Process -WindowStyle Hidden -PassThru -FilePath "$PSHOME\powershell.exe" -ArgumentList @('-NoProfile','-STA','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'-Fixture',$id,'-Offset',$Offset,'-TestTop',$TestTop)
     Confirm-Layout $false $true
     Confirm-Layout $true $false
     Confirm-Layout $false $false
