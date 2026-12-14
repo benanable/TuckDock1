@@ -60,6 +60,11 @@ try {
     $link = $export.GetMethod('Write', $static).Invoke($null, @($root[0], $dir.PSObject.BaseObject))
     $target = $export.GetMethod('Target', $static).Invoke($null, @($link.PSObject.BaseObject))
     Test-Condition ([IO.File]::Exists($target) -and $target.EndsWith('explorer.exe')) 'Shortcut roundtrip'
+    $oldIcon = [TuckDock.Services.IconService]::GetIcon($link)
+    Test-Condition ($null -ne $oldIcon -and [object]::ReferenceEquals($oldIcon,[TuckDock.Services.IconService]::GetIcon($link))) 'Cache unchanged shortcut icon'
+    [IO.File]::SetLastWriteTimeUtc($link, [IO.File]::GetLastWriteTimeUtc($link).AddSeconds(4))
+    $newIcon = [TuckDock.Services.IconService]::GetIcon($link)
+    Test-Condition ($null -ne $newIcon -and ![object]::ReferenceEquals($oldIcon,$newIcon)) 'Refresh modified shortcut icon'
     $data = [Windows.DataObject]::new()
     $files = [Collections.Specialized.StringCollection]::new()
     $null = $files.Add($link)

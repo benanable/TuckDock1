@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -12,12 +13,12 @@ namespace TuckDock.Services
     /// 从任意文件提取真实图标（c6：256px + 缓存）。
     ///
     /// 优先取系统的超大图标（SHIL_JUMBO，256×256），高 DPI 下不糊；
-    /// 取不到时退回 SHGetFileInfo 的 32px 图标。
+    /// 识别左上角小图，比较系统大图和裁剪后的有效分辨率，最后回退到 SHGetFileInfo。
     /// 结果按路径缓存，Render 重建控件时不再重复提取（网络路径尤其慢）。
     /// </summary>
     public static class IconService
     {
-        private static readonly Dictionary<string, ImageSource?> Cache =
+        private static readonly Dictionary<string, (ImageSource? Image, DateTime Stamp, DateTime Refresh)> Cache =
             new(StringComparer.OrdinalIgnoreCase);
 
         private static readonly object Gate = new();
@@ -29,11 +30,20 @@ namespace TuckDock.Services
                 return null;
             }
 
+            // 本地快捷方式变更后，下次取图立即刷新。避免为 UNC 路径额外访问文件系统。
+            bool shortcut = ShortcutStore.IsShortcut(path);
+            var stamp = default(DateTime);
+            if (shortcut && path.Length > 2 && path[1] == ':')
+            {
+                try { stamp = File.GetLastWriteTimeUtc(path); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+            }
+
             lock (Gate)
             {
-                if (Cache.TryGetValue(path, out ImageSource? cached))
+                if (Cache.TryGetValue(path, out var cached) && cached.Stamp == stamp && DateTime.UtcNow < cached.Refresh)
                 {
-                    return cached;
+                    return cached.Image;
                 }
             }
 
@@ -41,7 +51,10 @@ namespace TuckDock.Services
 
             lock (Gate)
             {
-                Cache[path] = icon;
+                // 关联的图标资源可能独立更新。仅在下一次请求时检查，不启动轮询计时器。
+                var refresh = icon == null ? DateTime.UtcNow.AddSeconds(5) :
+                    shortcut ? DateTime.UtcNow.AddMinutes(5) : DateTime.MaxValue;
+                Cache[path] = (icon, stamp, refresh);
             }
 
             return icon;
@@ -56,20 +69,18 @@ namespace TuckDock.Services
             }
         }
 
-        private static ImageSource? Load(string path)
+        private static BitmapSource? Load(string path)
         {
-            try
-            {
-                return LoadJumbo(path) ?? LoadLarge(path);
-            }
-            catch
-            {
-                return null;
-            }
+            var icon = IconNormalizer.Choose(
+                () => LoadFromList(path, SHIL_JUMBO),
+                () => ShortcutExport.IconTarget(path) is { } target ? LoadFromList(target, SHIL_JUMBO) : null,
+                () => LoadFromList(path, SHIL_EXTRALARGE),
+                () => LoadLarge(path));
+            if (icon?.CanFreeze == true) icon.Freeze();
+            return icon;
         }
 
-        /// <summary>取 256px 超大图标（需要先拿到系统图标索引）。</summary>
-        private static ImageSource? LoadJumbo(string path)
+        private static BitmapSource? LoadFromList(string path, int listSize)
         {
             SHFILEINFO info = new();
             IntPtr result = SHGetFileInfo(
@@ -82,7 +93,7 @@ namespace TuckDock.Services
             }
 
             Guid iid = IID_IImageList;
-            if (SHGetImageList(SHIL_JUMBO, ref iid, out IImageList? imageList) != 0 || imageList is null)
+            if (SHGetImageList(listSize, ref iid, out IImageList? imageList) != 0 || imageList is null)
             {
                 return null;
             }
@@ -111,7 +122,7 @@ namespace TuckDock.Services
         }
 
         /// <summary>回退：SHGetFileInfo 的大图标（32px）。</summary>
-        private static ImageSource? LoadLarge(string path)
+        private static BitmapSource? LoadLarge(string path)
         {
             SHFILEINFO info = new();
             IntPtr result = SHGetFileInfo(
@@ -180,6 +191,7 @@ namespace TuckDock.Services
 
         private static readonly Guid IID_IImageList = new("46EB5926-582E-4017-9FDF-E8998DAA0950");
 
+        private const int SHIL_EXTRALARGE = 0x2;
         private const int SHIL_JUMBO = 0x4;
         private const int ILD_TRANSPARENT = 0x1;
 

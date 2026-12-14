@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using TuckDock.Models;
 using TuckDock.Services;
 
@@ -15,8 +17,54 @@ internal static class TestRunner
     private static int _passed;
     private static int _failed;
 
+    private static BitmapSource SampleIcon(int side, int x, int y, int w, int h)
+    {
+        var pixels = new byte[side * side * 4];
+        for (int row = y; row < y + h; row++)
+            for (int col = x; col < x + w; col++)
+                pixels[(row * side + col) * 4 + 3] = 255;
+        return BitmapSource.Create(side, side, 96, 96, PixelFormats.Bgra32, null, pixels, side * 4);
+    }
+
+    [STAThread]
     private static int Main()
     {
+        Run("Icons_CenterWithoutStretching", () => {
+            var icon = IconNormalizer.Choose(() => SampleIcon(256, 0, 0, 72, 36))!;
+            int side = icon.PixelWidth;
+            Assert(side == icon.PixelHeight && side >= 72 && side <= 84, "裁去空白，保留全部内容");
+            var pixels = new byte[side * side * 4];
+            icon.CopyPixels(pixels, side * 4, 0);
+            int count = 0;
+            for (int y = 0; y < side; y++)
+                for (int x = 0; x < side; x++)
+                {
+                    if (pixels[(y * side + x) * 4 + 3] == 0) continue;
+                    Assert(Math.Abs(x + .5 - side / 2.0) <= 36 && Math.Abs(y + .5 - side / 2.0) <= 18, "居中");
+                    count++;
+                }
+            Assert(count == 72 * 36, "不丢像素、不拉伸");
+        });
+        Run("Icons_PreserveIntentionalMargins", () => {
+            int calls = 0;
+            foreach (var original in new[] { SampleIcon(256, 110, 110, 36, 36), SampleIcon(256, 0, 0, 16, 210),
+                SampleIcon(256, 0, 0, 256, 256) })
+                Assert(IconNormalizer.Choose(() => original, () => { calls++; return null; }) == original, "保持原图");
+            Assert(calls == 0, "正常图标不再请求下一档");
+        });
+        Run("Icons_SelectByVisibleResolution", () => {
+            var tiny = SampleIcon(256, 2, 2, 32, 32);
+            var extra = SampleIcon(72, 2, 2, 68, 68);
+            Assert(IconNormalizer.Choose(() => tiny, () => extra) == extra, "优先有效分辨率更高的图标");
+            var crisp = SampleIcon(256, 0, 0, 96, 96);
+            Assert(IconNormalizer.Choose(() => crisp, () => extra)!.PixelWidth >= 96, "保留更清晰的裁剪图");
+        });
+        Run("Icons_FallbackOnEmptyOrError", () => {
+            var large = SampleIcon(32, 0, 0, 32, 32);
+            Assert(IconNormalizer.Choose(() => throw new InvalidOperationException(),
+                () => SampleIcon(256, 0, 0, 0, 0), () => large) == large, "失败或全透明时继续回退");
+            Assert(IconNormalizer.Choose(() => null, () => null) == null, "交给界面显示占位符");
+        });
         Run("Timing_PreferencesAndBounds", () => {
             string dir = NewTempDir();
             try {

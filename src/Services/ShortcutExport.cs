@@ -24,7 +24,19 @@ internal static class ShortcutExport
         return File.Exists(system) ? system : path;
     }
 
-    internal static string Target(string path)
+    internal static string Target(string path) => ReadTarget(path, forIcon: false);
+
+    // 仅当快捷方式未指定图标时，才尝试从其本地 EXE 获取更清晰的图像。
+    internal static string? IconTarget(string path)
+    {
+        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || path.Length < 3 || path[1] != ':')
+            return null;
+        string target = ReadTarget(path, forIcon: true);
+        return target.Length > 2 && target[1] == ':' && target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? target : null;
+    }
+
+    private static string ReadTarget(string path, bool forIcon)
     {
         object? shell = null, link = null;
         try
@@ -32,6 +44,12 @@ internal static class ShortcutExport
             shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!);
             link = ((dynamic)shell).CreateShortcut(path);
             string? target = ((dynamic)link).TargetPath;
+            if (forIcon)
+            {
+                string? location = ((dynamic)link).IconLocation;
+                return string.IsNullOrWhiteSpace(location) || location == ",0" || location == ", 0"
+                    ? target ?? path : path;
+            }
             string? arguments = ((dynamic)link).Arguments;
             return string.IsNullOrWhiteSpace(target) || !string.IsNullOrWhiteSpace(arguments) ? path : target!;
         }
