@@ -44,7 +44,7 @@ public sealed class SettingsWindow : Window
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         layout.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(241, 245, 251)),
             Padding = new Thickness(14, 24, 14, 14), Child = _nav });
-        var body = new ScrollViewer { Content = _page, Padding = new Thickness(28, 24, 28, 18),
+        var body = new ScrollViewer  { Content = _page, Padding = new Thickness(28, 24, 28, 18),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetColumn(body, 1);
         layout.Children.Add(body);
@@ -137,8 +137,22 @@ public sealed class SettingsWindow : Window
                     Build(2);
                 };
                 _page.Children.Add(mode);
-                if (mode.SelectedIndex == 1) Range(L("收起等待秒数", "Idle seconds"), 2, 180, _prefs.Delay, v => _prefs.Delay = v);
-                if (mode.SelectedIndex == 2) Hint(L("窗口遮挡时收起。鼠标停在屏幕底部中央唤出主栏，右下角唤出状态区。", "When covered, hover at the bottom center for apps or bottom right for status."));
+                if (mode.SelectedIndex != 0 || _prefs.StatusMode == 1)
+                {
+                    Number(L("离开后收起（秒）", "Hide after (s)"), .2, 180, _prefs.IdleMs / 1000.0, v => _prefs.IdleMs = (int)Math.Round(v * 1000));
+                    Number(L("触底等待（毫秒）", "Reveal delay (ms)"), 0, 1000, _prefs.EdgeMs, v => _prefs.EdgeMs = (int)v);
+                    Number(L("触底范围（像素）", "Edge size (px)"), 1, 15, _prefs.EdgePixels, v => _prefs.EdgePixels = (int)v);
+                    if (mode.SelectedIndex == 2)
+                    {
+                        Check(L("桌面无窗口时保持显示", "Stay visible on desktop"), _prefs.KeepDesktop, v => _prefs.KeepDesktop = v);
+                        Check(L("避让最大化窗口", "Dodge maximized windows"), _prefs.DodgeMaximized, v => _prefs.DodgeMaximized = v);
+                        Check(L("避让普通窗口和分屏", "Dodge overlapping windows"), _prefs.DodgeWindows, v => _prefs.DodgeWindows = v);
+                    }
+                    Check(L("全屏时禁止触底唤出", "Suppress reveal in full screen"), _prefs.BlockFullScreen, v => _prefs.BlockFullScreen = v);
+                    Check(L("鼠标停留时保持显示", "Stay visible on hover"), _prefs.KeepHover, v => _prefs.KeepHover = v);
+                    Check(L("打开文件夹时保持显示", "Stay visible with a folder open"), _prefs.KeepFolder, v => _prefs.KeepFolder = v);
+                    Check(L("拖动图标时保持显示", "Stay visible while dragging"), _prefs.KeepDrag, v => _prefs.KeepDrag = v);
+                }
                 Range(L("图标大小", "Icon size"), 36, 68, _prefs.Size, v => _prefs.Size = v);
                 Range(L("间距", "Spacing"), 2, 18, _prefs.Gap, v => _prefs.Gap = v);
                 Range(L("悬停放大 %", "Zoom %"), 100, 150, _prefs.Zoom, v => _prefs.Zoom = v);
@@ -161,7 +175,8 @@ public sealed class SettingsWindow : Window
                 Check(L("在 Dock 显示「桌面」按钮", "Show desktop button"), _prefs.ShowDesktopToggle, v => _prefs.ShowDesktopToggle = v);
                 Check(L("在 Dock 显示「任务栏」按钮", "Show taskbar button"), _prefs.ShowTaskbarToggle, v => _prefs.ShowTaskbarToggle = v);
                 Check(L("显示右下角状态区", "Show status area"), _prefs.Status, v => _prefs.Status = v);
-                Check(L("状态区单独使用定时收起", "Use idle timer for status area"), _prefs.StatusAutoHide, v => _prefs.StatusAutoHide = v);
+                Choice(L("状态区", "Status"), new[] { L("跟随主栏规则", "Follow Dock"), L("定时收起", "Auto-hide"), L("始终显示", "Always show") },
+                    _prefs.StatusMode, v => _prefs.StatusMode = v);
                 ActionRow(L("恢复桌面与任务栏", "Restore desktop and taskbar"), () => { _dock.Restore(); Build(3); });
                 ActionRow(L("Windows 任务栏自动隐藏设置", "Windows taskbar settings"), () => ItemLauncher.Open(new DockItem { Name = "Windows", Path = "ms-settings:taskbar" }));
                 Hint(L("点 ∧ 打开原生托盘。右键主栏空白处可恢复或退出。", "Use ∧ for the native tray. Right-click the dock background to restore or quit."));
@@ -199,6 +214,40 @@ public sealed class SettingsWindow : Window
 
     private void Hint(string text) => _page.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap,
         FontSize = 13, LineHeight = 22, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 5, 0, 12) });
+
+    private void Choice(string label, string[] options, int selected, Action<int> change)
+    {
+        var list = new ComboBox { ItemsSource = options, SelectedIndex = selected, Width = 192, Padding = new Thickness(5) };
+        list.SelectionChanged += (_, _) => { if (list.SelectedIndex >= 0) { change(list.SelectedIndex); Save(); } };
+        Field(label, list);
+    }
+
+    private void Field(string label, Control control)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 5, 0, 5) };
+        row.Children.Add(new TextBlock { Text = label, Width = 170, VerticalAlignment = VerticalAlignment.Center });
+        System.Windows.Automation.AutomationProperties.SetName(control, label);
+        row.Children.Add(control);
+        _page.Children.Add(row);
+    }
+
+    private void Number(string label, double min, double max, double value, Action<double> change)
+    {
+        var box = new TextBox { Width = 104, Padding = new Thickness(6, 4, 6, 4), Text = value.ToString("0.###"), ToolTip = $"{min} – {max}" };
+        void Commit()
+        {
+            if (double.TryParse(box.Text, out var n) && !double.IsNaN(n))
+            {
+                n = Math.Min(max, Math.Max(min, n));
+                n = min < 1 ? Math.Round(n, 3) : Math.Round(n);
+                if (n != value) { value = n; change(n); Save(); }
+            }
+            box.Text = value.ToString("0.###");
+        }
+        box.LostKeyboardFocus += (_, _) => Commit();
+        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Commit(); e.Handled = true; } };
+        Field(label, box);
+    }
 
     private void Range(string label, int min, int max, int current, Action<int> change)
     {

@@ -24,6 +24,7 @@ public class AutoHideController : IDisposable
     public bool AboveTaskbar { get; set; }
     public bool Suspended { get; set; }
     public bool Enabled { get; set; } = true;
+    internal AppSettings? Preferences { get; set; }
     internal bool Smart { get; set; }
     public bool IsExpanded => _expanded;
     public event Action? Expanded;
@@ -109,12 +110,15 @@ public class AutoHideController : IDisposable
             (int)Math.Ceiling((_window.Left + _window.ActualWidth - margin.Right) * dx),
             (int)Math.Ceiling((_window.Top + _window.ActualHeight - margin.Bottom) * dy));
         bool near = p.X >= area.Left - 10 * dx && p.X < area.Right + 10 * dx && p.X >= 0 && p.X < width;
-        bool edge = near && p.Y >= height - 2 && p.Y < height;
+        bool edge = near && p.Y >= height - (Preferences?.EdgePixels ?? 2) && p.Y < height;
         bool over = near && p.Y >= area.Top - 4 * dy && p.Y < height;
-        var (covered, full) = AppWindow.Coverage(now, area, width, height);
+        var (maximized, ordinary, any, full) = AppWindow.Coverage(now, area, width, height);
+        bool covered = DockAvoidance.Dodge(Preferences, Smart, maximized, ordinary, any);
+        full &= Preferences?.BlockFullScreen != false;
+        over &= Preferences?.KeepHover != false;
         bool busy = ContactOverride?.Invoke() == true;
         bool show = _policy.Show(now, _expanded, edge, over, busy,
-            _manual || !Smart || covered, full, Smart ? 800 : IdleHideMs);
+            _manual || covered, full, Preferences?.IdleMs ?? (Smart ? 800 : IdleHideMs), Preferences?.EdgeMs ?? 150);
         if (show) Expand(); else Hide(!full);
     }
 

@@ -80,9 +80,11 @@ internal sealed class StatusWindow : Window
             text.Effect = _dock.IconInk == Brushes.White ? new System.Windows.Media.Effects.DropShadowEffect
                 { BlurRadius = 4, ShadowDepth = 1, Opacity = .65 } : null;
         }
-        _hide.Smart = _dock.Settings.AutoHide && _dock.Settings.SmartHide && !_dock.Settings.StatusAutoHide;
-        _hide.Enabled = !preview && (_hide.Smart || _dock.Settings.StatusAutoHide);
-        _hide.IdleHideMs = _dock.Settings.Delay * 1000;
+        var settings = _dock.Settings;
+        _hide.Preferences = settings;
+        _hide.Smart = settings.StatusMode == 0 && settings.SmartHide;
+        _hide.Enabled = !preview && (settings.StatusMode == 1 || settings.StatusMode == 0 && settings.AutoHide);
+        _hide.IdleHideMs = settings.IdleMs;
         _hide.AboveTaskbar = _dock.Taskbar.DesiredVisible;
         if (!IsLoaded || !_hide.Enabled) _hide.Expand(false);
         UpdateStatus();

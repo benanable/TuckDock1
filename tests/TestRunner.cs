@@ -17,6 +17,32 @@ internal static class TestRunner
 
     private static int Main()
     {
+        Run("Timing_PreferencesAndBounds", () => {
+            string dir = NewTempDir();
+            try {
+                var p = new AppSettings(dir);
+                Assert(p.IdleMs == 1500 && p.EdgeMs == 150 && p.EdgePixels == 2, "新版时序");
+                File.WriteAllText(p.FilePath,"AutoHide=1\nDelay=28\nStatusAutoHide=1");
+                p.Load();
+                Assert(p.IdleMs == 28000 && p.StatusMode == 1, "保留旧定时");
+                p.IdleMs=350; p.EdgeMs=0; p.EdgePixels=9; p.StatusMode=2; p.KeepDesktop=false;
+                p.Save();
+                var next = new AppSettings(dir); next.Load();
+                Assert(next.IdleMs == 350 && next.EdgeMs == 0 && next.EdgePixels == 9 && !next.KeepDesktop && next.StatusMode == 2, "持久化");
+                File.WriteAllText(p.FilePath,"IdleMs=-3\nEdgeMs=3000\nEdgePixels=55");
+                next.Load();
+                Assert(next.IdleMs == 200 && next.EdgeMs == 1000 && next.EdgePixels == 15, "时序边界");
+            } finally { Cleanup(dir); }
+        });
+        Run("Timing_Conditions", () => {
+            var p = new AppSettings("unused") { DodgeMaximized=false };
+            Assert(!DockAvoidance.Dodge(p,true,true,false,true), "不避让最大化窗口");
+            Assert(DockAvoidance.Dodge(p,true,false,true,true), "避让普通窗口");
+            Assert(!DockAvoidance.Dodge(p,true,false,false,false), "桌面常驻");
+            p.KeepDesktop=false;
+            Assert(DockAvoidance.Dodge(p,true,false,false,false), "桌面按时收起");
+            Assert(new DockAvoidance().Show(0,false,true,false,false,true,false,200,0), "零延迟唤出");
+        });
         Run("Smart_NewAndLegacy", () => {
             string dir = NewTempDir();
             try {

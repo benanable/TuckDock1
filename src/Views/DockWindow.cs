@@ -53,8 +53,8 @@ public partial class DockWindow : Window
         ResizeMode = ResizeMode.NoResize;
         UseLayoutRounding = true;
         AutoHide = new AutoHideController(this);
-        AutoHide.ContactOverride = () => _dragged != null || _menu ||
-            Application.Current.Windows.Cast<Window>().Any(w => w.IsVisible && w is FolderWindow or SettingsWindow or SearchWindow);
+        AutoHide.ContactOverride = () => (_dragged != null && Settings.KeepDrag) || _menu ||
+            Application.Current.Windows.Cast<Window>().Any(w => w.IsVisible && (w is SettingsWindow or SearchWindow || w is FolderWindow && Settings.KeepFolder));
         if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged += ThemeChanged;
         _frame.Child = new ScrollViewer { Content = _panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, PanningMode = PanningMode.HorizontalOnly };
@@ -211,7 +211,8 @@ public partial class DockWindow : Window
 
     public void RenderDock()
     {
-        AutoHide.IdleHideMs = Settings.Delay * 1000;
+        AutoHide.Preferences = Settings;
+        AutoHide.IdleHideMs = Settings.IdleMs;
         AutoHide.Enabled = !_preview && Settings.AutoHide;
         AutoHide.Smart = Settings.SmartHide;
         AutoHide.AboveTaskbar = Taskbar.DesiredVisible;

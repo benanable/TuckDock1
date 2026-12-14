@@ -40,6 +40,7 @@ public class AppSettings
         ShowDesktopToggle = ShowTaskbarToggle = false;
         SmartHide = AutoHide = true;
         StatusAutoHide = false;
+        StatusMode = 0;
         Size = 44;
         ResetAppearance();
     }
@@ -76,6 +77,18 @@ public class AppSettings
     internal int Lift { get; set; } = 6;
     internal int HoverMs { get; set; } = 160;
 
+    internal int IdleMs { get; set; } = 1500;
+    internal int EdgeMs { get; set; } = 150;
+    internal int EdgePixels { get; set; } = 2;
+    internal bool KeepDesktop { get; set; } = true;
+    internal bool DodgeMaximized { get; set; } = true;
+    internal bool DodgeWindows { get; set; } = true;
+    internal bool BlockFullScreen { get; set; } = true;
+    internal bool KeepHover { get; set; } = true;
+    internal bool KeepFolder { get; set; } = true;
+    internal bool KeepDrag { get; set; } = true;
+    internal int StatusMode { get; set; } = 0;
+
     public string FilePath => _path;
 
     public void Load()
@@ -90,6 +103,7 @@ public class AppSettings
             OfferLayout = true;
             FollowTheme = false;
             SmartHide = false; // 旧配置继续使用定时收起，直到用户选择新布局。
+            bool hasTime = false, hasStatusMode = false;
             foreach (string line in File.ReadAllLines(_path, Encoding.UTF8))
             {
                 int split = line.IndexOf('=');
@@ -111,6 +125,17 @@ public class AppSettings
                     case "FolderHover": FolderHover = value == "1"; break;
                     case "Lift" when int.TryParse(value, out int nLift): Lift = Math.Max(0, Math.Min(16, nLift)); break;
                     case "HoverMs" when int.TryParse(value, out int nHoverMs): HoverMs = Math.Max(60, Math.Min(400, nHoverMs)); break;
+                    case "IdleMs" when int.TryParse(value, out int nIdleMs): hasTime = true; IdleMs = Math.Max(200, Math.Min(180000, nIdleMs)); break;
+                    case "EdgeMs" when int.TryParse(value, out int nEdgeMs): EdgeMs = Math.Max(0, Math.Min(1000, nEdgeMs)); break;
+                    case "EdgePixels" when int.TryParse(value, out int nEdgePixels): EdgePixels = Math.Max(1, Math.Min(15, nEdgePixels)); break;
+                    case "KeepDesktop": KeepDesktop = value == "1"; break;
+                    case "DodgeMaximized": DodgeMaximized = value == "1"; break;
+                    case "DodgeWindows": DodgeWindows = value == "1"; break;
+                    case "BlockFullScreen": BlockFullScreen = value == "1"; break;
+                    case "KeepHover": KeepHover = value == "1"; break;
+                    case "KeepFolder": KeepFolder = value == "1"; break;
+                    case "KeepDrag": KeepDrag = value == "1"; break;
+                    case "StatusMode" when int.TryParse(value, out int nStatusMode): hasStatusMode = true; StatusMode = Math.Max(0, Math.Min(2, nStatusMode)); break;
                     case "Tint":
                         if (System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$")) Tint = value;
                         break;
@@ -143,6 +168,8 @@ public class AppSettings
                         break;
                 }
             }
+            if (!hasTime) IdleMs = SmartHide ? 1500 : Delay * 1000;
+            if (!hasStatusMode) StatusMode = StatusAutoHide ? 1 : AutoHide && !SmartHide ? 2 : 0;
         }
         catch (Exception ex)
         {
@@ -182,7 +209,7 @@ public class AppSettings
             sb.AppendLine("Glass=" + (Glass ? "1" : "0"));
             sb.AppendLine("Search=" + (Search ? "1" : "0"));
             sb.AppendLine("Start=" + (Start ? "1" : "0"));
-            sb.AppendLine("StatusAutoHide=" + (StatusAutoHide ? "1" : "0"));
+            sb.AppendLine("StatusAutoHide=" + (StatusMode == 1 ? "1" : "0"));
             sb.AppendLine("Alpha=" + Alpha);
             sb.AppendLine("Size=" + Size);
             sb.AppendLine("Gap=" + Gap);
@@ -195,6 +222,17 @@ public class AppSettings
             sb.AppendLine("FolderHover=" + (FolderHover ? "1" : "0"));
             sb.AppendLine("Lift=" + Lift);
             sb.AppendLine("HoverMs=" + HoverMs);
+            sb.AppendLine("IdleMs=" + IdleMs);
+            sb.AppendLine("EdgeMs=" + EdgeMs);
+            sb.AppendLine("EdgePixels=" + EdgePixels);
+            sb.AppendLine("KeepDesktop=" + (KeepDesktop ? "1" : "0"));
+            sb.AppendLine("DodgeMaximized=" + (DodgeMaximized ? "1" : "0"));
+            sb.AppendLine("DodgeWindows=" + (DodgeWindows ? "1" : "0"));
+            sb.AppendLine("BlockFullScreen=" + (BlockFullScreen ? "1" : "0"));
+            sb.AppendLine("KeepHover=" + (KeepHover ? "1" : "0"));
+            sb.AppendLine("KeepFolder=" + (KeepFolder ? "1" : "0"));
+            sb.AppendLine("KeepDrag=" + (KeepDrag ? "1" : "0"));
+            sb.AppendLine("StatusMode=" + StatusMode);
             sb.AppendLine("Tint=" + Tint);
             File.WriteAllText(temp, sb.ToString(), Encoding.UTF8);
             if (File.Exists(_path)) File.Replace(temp, _path, _path + ".bak");

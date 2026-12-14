@@ -87,11 +87,11 @@ internal sealed class AppWindow
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int length);
     [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] private static extern int ReadFrame(IntPtr hwnd, int key, out AreaRect rect, int size);
     private static long _nextScan;
-    private static readonly List<AreaRect> Frames = new();
+    private static readonly List<(AreaRect Rect, bool Zoomed)> Frames = new();
     private static bool _fullscreen;
 
     // 两个窗口共用一次轻量扫描，不读取应用标题、图标或进程路径。
-    internal static (bool Covered, bool FullScreen) Coverage(long now, AreaRect area, int width, int height)
+    internal static (bool Maximized, bool Ordinary, bool Any, bool FullScreen) Coverage(long now, AreaRect area, int width, int height)
     {
         if (now >= _nextScan)
         {
@@ -109,13 +109,21 @@ internal sealed class AppWindow
                 GetClassName(h, cls, cls.Capacity);
                 if (cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd"
                     or "TopLevelWindowForOverflowXamlIsland" or "NotifyIconOverflowWindow") return true;
-                Frames.Add(r);
+                if (!DockAvoidance.Overlaps(r, new AreaRect(0, 0, width, height)) || r.Right-r.Left < 10 || r.Bottom-r.Top < 10) return true;
+                Frames.Add((r, IsZoomed(h)));
                 if (h == foreground)
                     _fullscreen = DockAvoidance.FullScreen(r, width, height, IsZoomed(h), (GetWindowLong(h, -16) & 0xc00000) == 0xc00000);
                 return true;
             }, IntPtr.Zero);
         }
-        return (Frames.Exists(frame => DockAvoidance.Overlaps(frame, area)), _fullscreen);
+        bool maximized = false, ordinary = false;
+        foreach (var frame in Frames)
+            if (DockAvoidance.Overlaps(frame.Rect, area))
+            {
+                if (frame.Zoomed) maximized = true;
+                else ordinary = true;
+            }
+        return (maximized, ordinary, Frames.Count != 0, _fullscreen);
     }
 
     internal static List<AppWindow> Read()
