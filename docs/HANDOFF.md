@@ -2,7 +2,7 @@
 
 ## 2026-12-14 试用版交接
 
-当前以 [PLAN.md 首节](PLAN.md) 和 [README](../README.md) 为准。main 为 `0.2.0-preview.4` 本机试用版，尚未发版。公开预发布仍为 `v0.2.0-preview.3`。回退前备份配置目录，旧版无法管理取消固定记录。优先体验单图标悬停、触底动画、改名和整组恢复。原生托盘和工作区验证使用 probe/shell.ps1，双栏独立避让使用 probe/avoidance.ps1。下文的 c1–c11 为历史记录。
+当前以 [PLAN.md 首节](PLAN.md) 和 [README](../README.md) 为准。当前预发布版为 `v0.2.0-preview.4`，上一版为 `v0.2.0-preview.3`。回退前备份配置目录，旧版无法管理取消固定记录。优先体验单图标悬停、触底动画、改名和整组恢复。原生托盘和工作区验证使用 probe/shell.ps1，双栏独立避让使用 probe/avoidance.ps1。下文的 c1–c11 为历史记录。
 
 检查目标文件本身的完整性级别，勿假定双击即可解除 Low。使用 `TUCKDOCK_OUTPUT` 指向普通用户目录构建，再通过 `--integrity` 确认。本地旧的 bin 和 dist 仍有历史构建。对外只使用同版本的 `-portable.zip`、`-setup.exe` 及 SHA-256 清单。先收集用户试用反馈，待验证范围见 [验证记录](VERIFICATION.md)。
 
