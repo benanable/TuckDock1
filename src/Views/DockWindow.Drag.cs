@@ -26,7 +26,7 @@ public partial class DockWindow
     private readonly List<(string From, string To)> _moves = new();
 
     // 保存失败时还原内存树，并尽力将本次收纳的快捷方式移回原位。
-    private void Edit(Action update, bool undoable = true)
+    private void Edit(Action update, bool undoable = true, bool refreshFolder = true)
     {
         var before = DockTree.Snapshot(_items);
         _moves.Clear();
@@ -50,7 +50,7 @@ public partial class DockWindow
         }
         _moves.Clear();
         RenderDock();
-        _folder?.Refresh();
+        if (refreshFolder) _folder?.Refresh();
     }
 
     private void Export(DockItem item)
@@ -230,7 +230,10 @@ public partial class DockWindow
             e.Handled = true;
             var menu = new ContextMenu();
             if (item.IsGroup)
-                Option(menu, L("重命名", "Rename"), () => Rename(item));
+                Option(menu, L("重命名", "Rename"), () => {
+                    if (_folder?.Group != item) ShowFolder(item);
+                    _folder?.BeginRename();
+                });
             else
             {
                 Option(menu, L("打开新实例", "Launch"), () => ItemLauncher.Open(item));

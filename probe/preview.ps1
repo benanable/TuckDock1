@@ -93,6 +93,9 @@ try {
     $group = [TuckDock.Models.DockItem]::new()
     $group.Name = 'Demo'
     $group.Children = $persisted
+    $root.Clear()
+    $root.Add($group)
+    $dock.RenderDock()
     $dockType.GetMethod('ShowFolder', $flags).Invoke($dock, @($group.PSObject.BaseObject))
     $folder = $dockType.GetField('_folder', $flags).GetValue($dock)
     Test-Condition ($folder.IsVisible) 'Open folder'
@@ -102,6 +105,23 @@ try {
     }
     Wait-Folder
     $header=$folder.Content.Child.Children[0]
+    $edit=$header.Children | Where-Object Name -eq 'EditName'
+    $input=$header.Children | Where-Object Name -eq 'FolderName'
+    Test-Condition ($edit -is [Windows.Controls.Button] -and $input -is [Windows.Controls.TextBox]) 'Inline rename controls'
+    function Invoke-NameButton { $edit.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent)) }
+    Invoke-NameButton
+    Test-Condition ($input.IsVisible -and $input.SelectedText -eq 'Demo') 'Select full folder name'
+    $input.Text='  Tools  '
+    Invoke-NameButton
+    Test-Condition ($config.Load()[0].Name -eq 'Tools' -and $folder.IsVisible) 'Rename persists without closing'
+    Invoke-NameButton
+    $input.Text='    '
+    Invoke-NameButton
+    Test-Condition ($group.Name -eq 'Tools') 'Reject blank name'
+    Invoke-NameButton
+    $input.Text='Discard'
+    $folder.GetType().GetMethod('FinishRename',$flags).Invoke($folder,@($false))
+    Test-Condition ($group.Name -eq 'Tools' -and !$input.IsVisible) 'Cancel inline rename'
     $close=$header.Children | Where-Object Name -eq 'CloseFolder'
     Test-Condition ($close -is [Windows.Controls.Button]) 'Accessible folder close button'
     Test-Condition ($folder.Left -ge 0 -and $folder.Left+$folder.Width -le [Windows.SystemParameters]::PrimaryScreenWidth) 'Folder bounds'

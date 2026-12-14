@@ -270,6 +270,8 @@ public partial class DockWindow : Window
         ShowMenu(menu, _frame);
     }
 
+    internal void RenameGroup(DockItem item, string value) => Edit(() => item.Name = value, refreshFolder: false);
+
     internal void Rename(DockItem item, bool create = false)
     {
         var input = new TextBox { Text = item.Name, Margin = new Thickness(14), Padding = new Thickness(6), MaxLength = 48 };

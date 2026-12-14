@@ -19,7 +19,13 @@ internal sealed class FolderWindow : Window
     private readonly DockWindow _dock;
     private readonly DockItem _group;
     private bool _closing;
-    private bool _renaming;
+    private readonly TextBlock _title = new() { FontSize = 17, FontWeight = FontWeights.SemiBold,
+        Margin = new Thickness(10, 6, 6, 14), TextTrimming = TextTrimming.CharacterEllipsis, Cursor = Cursors.IBeam };
+    private readonly TextBox _name = new() { Name = "FolderName", FontSize = 16, MaxLength = 48, Padding = new Thickness(6, 3, 4, 3),
+        Visibility = Visibility.Collapsed, Margin = new Thickness(2, 1, 6, 8) };
+    private readonly Button _edit = new() { Name = "EditName", Width = 28, Height = 26, VerticalAlignment = VerticalAlignment.Top,
+        BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Brushes.SlateGray,
+        FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), Margin = new Thickness(0, 3, 6, 0), Cursor = Cursors.Hand };
     internal DockItem Group => _group;
     private readonly WrapPanel _grid = new() { Background = Brushes.Transparent, MinHeight = 80 };
 
@@ -36,15 +42,17 @@ internal sealed class FolderWindow : Window
         Background = Brushes.Transparent;
         Width = 374;
         SizeToContent = SizeToContent.Height;
-        var title = new TextBlock { Text = group.Name, FontSize = 17, FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(10, 6, 10, 14), TextTrimming = TextTrimming.CharacterEllipsis };
-        title.ToolTip = L("双击重命名", "Double-click to rename");
-        title.Cursor = Cursors.IBeam;
-        title.MouseLeftButtonDown += (_, e) => {
-            if (e.ClickCount != 2) return;
-            _renaming = true;
-            try { dock.Rename(group); title.Text = group.Name; }
-            finally { _renaming = false; }
+        _title.Text = group.Name;
+        _title.ToolTip = L("单击重命名", "Click to rename");
+        _title.MouseLeftButtonDown += (_, e) => { e.Handled = true; BeginRename(); };
+        _edit.Click += (_, _) => { if (EditingName) FinishRename(true); else BeginRename(); };
+        UpdateAction();
+        _name.LostKeyboardFocus += (_, e) => { if (e.NewFocus != _edit) FinishRename(true); };
+        PreviewMouseDown += (_, _) => { if (!_name.IsMouseOver && !_edit.IsMouseOver) FinishRename(true); };
+        PreviewKeyDown += (_, e) => {
+            if (!EditingName || e.Key is not (Key.Escape or Key.Enter)) return;
+            e.Handled = true;
+            FinishRename(e.Key == Key.Enter);
         };
         var close = new Button {
             Name = "CloseFolder", Content = "×", Width = 26, Height = 26, FontSize = 18,
@@ -58,8 +66,12 @@ internal sealed class FolderWindow : Window
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition());
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(close, 1);
-        header.Children.Add(title);
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(_edit, 1);
+        Grid.SetColumn(close, 2);
+        header.Children.Add(_title);
+        header.Children.Add(_name);
+        header.Children.Add(_edit);
         header.Children.Add(close);
         var panel = new StackPanel();
         panel.Children.Add(header);
@@ -74,13 +86,44 @@ internal sealed class FolderWindow : Window
         };
         Loaded += (_, _) => { if (!_closing) Animate(true); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Dismiss(); };
-        Deactivated += (_, _) => { if (!_renaming && !_dock.Editing) Dismiss(); };
+        Deactivated += (_, _) => { if (!_dock.Editing) Dismiss(); };
+    }
+
+    private bool EditingName => _name.Visibility == Visibility.Visible;
+
+    private void UpdateAction()
+    {
+        _edit.Content = EditingName ? "\uE73E" : "\uE70F";
+        _edit.ToolTip = EditingName ? L("保存名称", "Save name") : L("重命名", "Rename");
+        System.Windows.Automation.AutomationProperties.SetName(_edit, (string)_edit.ToolTip);
+    }
+
+    internal void BeginRename()
+    {
+        _title.Visibility = Visibility.Collapsed;
+        _name.Text = _group.Name;
+        _name.Visibility = Visibility.Visible;
+        _name.Focus();
+        _name.SelectAll();
+        UpdateAction();
+    }
+
+    private void FinishRename(bool save)
+    {
+        if (!EditingName) return;
+        string value = _name.Text.Trim();
+        _name.Visibility = Visibility.Collapsed;
+        _title.Visibility = Visibility.Visible;
+        if (save && value.Length != 0 && value != _group.Name) _dock.RenameGroup(_group, value);
+        _title.Text = _group.Name;
+        UpdateAction();
     }
 
     internal void Dismiss()
     {
         if (_closing || !IsVisible) return;
         _closing = true;
+        FinishRename(true);
         IsHitTestVisible = false;
         Animate(false);
     }
@@ -104,6 +147,7 @@ internal sealed class FolderWindow : Window
 
     internal void Refresh()
     {
+        _title.Text = _group.Name;
         _grid.Children.Clear();
         foreach (var child in _group.Children!)
         {
