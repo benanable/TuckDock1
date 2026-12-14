@@ -22,6 +22,22 @@ public class DockPanel : Panel
     private const double Influence = 2.2; // 影响范围 = BaseSize * 这个系数
 
     private double _mouseX = double.NaN;
+    internal int AfterTools, BeforeRunning;
+    internal System.Windows.Media.Brush Divider = System.Windows.Media.Brushes.SlateGray;
+
+    protected override void OnRender(System.Windows.Media.DrawingContext dc)
+    {
+        base.OnRender(dc);
+        void Draw(int index)
+        {
+            if (index <= 0 || index >= InternalChildren.Count) return;
+            var tile = InternalChildren[index];
+            double x = System.Windows.Media.VisualTreeHelper.GetOffset(tile).X - Spacing / 2;
+            dc.DrawRoundedRectangle(Divider, null, new Rect(x - .5, ActualHeight * .19, 1, ActualHeight * .62), .5, .5);
+        }
+        Draw(AfterTools);
+        if (BeforeRunning != AfterTools) Draw(BeforeRunning);
+    }
 
     /// <summary>鼠标在面板内的横坐标（DIP）。NaN 表示未悬停。</summary>
     public void SetPointer(double x)

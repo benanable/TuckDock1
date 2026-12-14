@@ -79,7 +79,7 @@ public sealed class SettingsWindow : Window
             case 0:
                 if (_prefs.OfferLayout)
                 {
-                    Hint(L("新版布局启用智能避让，将桌面和任务栏按钮收进右键菜单。应用和文件夹保持原样。", "Use smart dodge and move visibility buttons to the context menu. Your apps stay in place."));
+                    Hint(L("推荐布局启用智能避让、44 号图标和默认玻璃外观，收起两个显隐按钮。保留应用与文件夹。", "Use smart dodge, 44px icons and default glass. Hide visibility buttons and keep your apps."));
                     ActionRow(L("应用新版推荐布局", "Use recommended layout"), () => { _prefs.ChooseLayout(true); Save(); Build(0); });
                     ActionRow(L("保留当前布局", "Keep current layout"), () => { _prefs.ChooseLayout(false); Save(); Build(0); });
                 }
@@ -98,6 +98,7 @@ public sealed class SettingsWindow : Window
                 });
                 break;
             case 1:
+                Check(L("跟随 Windows 明暗主题", "Follow Windows theme"), _prefs.FollowTheme, v => { _prefs.FollowTheme = v; Build(1); });
                 Check(L("使用系统玻璃效果", "Use system glass"), _prefs.Glass, v => _prefs.Glass = v);
                 Range(L("背景不透明度 %", "Opacity %"), 0, 100, _prefs.Alpha, v => _prefs.Alpha = v);
                 Range(L("圆角", "Corners"), 0, 36, _prefs.Radius, v => _prefs.Radius = v);
@@ -105,8 +106,8 @@ public sealed class SettingsWindow : Window
                 foreach (var hex in new[] { "#E3EFFF", "#213047", "#A5E9DD", "#C4B4FA", "#FFBBAF" })
                 {
                     var swatch = new Button { Width = 42, Height = 34, Background = (Brush)new BrushConverter().ConvertFromString(hex),
-                        Margin = new Thickness(0, 10, 10, 0), ToolTip = hex, Content = hex == _prefs.Tint ? "✓" : "" };
-                    swatch.Click += (_, _) => { _prefs.Tint = hex; Save(); Build(1); };
+                        Margin = new Thickness(0, 10, 10, 0), ToolTip = hex, Content = !_prefs.FollowTheme && hex == _prefs.Tint ? "✓" : "" };
+                    swatch.Click += (_, _) => { _prefs.FollowTheme = false; _prefs.Tint = hex; Save(); Build(1); };
                     colors.Children.Add(swatch);
                 }
                 _page.Children.Add(colors);
@@ -115,12 +116,13 @@ public sealed class SettingsWindow : Window
                         Color = System.Drawing.ColorTranslator.FromHtml(_prefs.Tint) };
                     if (picker.ShowDialog() == System.Windows.Forms.DialogResult.OK)
                     {
+                        _prefs.FollowTheme = false;
                         _prefs.Tint = $"#{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}";
                         Save(); Build(1);
                     }
                 });
                 ActionRow(L("恢复默认外观", "Reset appearance"), () => {
-                    _prefs.Tint = "#E3EFFF"; _prefs.Alpha = 23; _prefs.Glass = true; _prefs.Radius = 24; Save(); Build(1);
+                    _prefs.ResetAppearance(); Save(); Build(1);
                 });
                 break;
             case 2:
@@ -162,7 +164,7 @@ public sealed class SettingsWindow : Window
                 Check(L("状态区单独使用定时收起", "Use idle timer for status area"), _prefs.StatusAutoHide, v => _prefs.StatusAutoHide = v);
                 ActionRow(L("恢复桌面与任务栏", "Restore desktop and taskbar"), () => { _dock.Restore(); Build(3); });
                 ActionRow(L("Windows 任务栏自动隐藏设置", "Windows taskbar settings"), () => ItemLauncher.Open(new DockItem { Name = "Windows", Path = "ms-settings:taskbar" }));
-                Hint(L("点右下角 ∧ 访问原生托盘。完全隐藏后仍可右键 Dock 空白处恢复或退出。", "Use ∧ for the native tray. Right-click the dock background to restore or quit."));
+                Hint(L("点 ∧ 打开原生托盘。右键主栏空白处可恢复或退出。", "Use ∧ for the native tray. Right-click the dock background to restore or quit."));
                 break;
             default:
                 Hint("TuckDock  " + typeof(SettingsWindow).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)

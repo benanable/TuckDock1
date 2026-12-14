@@ -73,6 +73,13 @@ internal sealed class StatusWindow : Window
     {
         IsHitTestVisible = !preview;
         _dock.StyleFrame(_frame);
+        foreach (Border button in ((StackPanel)_frame.Child).Children)
+        {
+            if (button.Child is not TextBlock text) continue;
+            text.Foreground = _dock.IconInk;
+            text.Effect = _dock.IconInk == Brushes.White ? new System.Windows.Media.Effects.DropShadowEffect
+                { BlurRadius = 4, ShadowDepth = 1, Opacity = .65 } : null;
+        }
         _hide.Smart = _dock.Settings.AutoHide && _dock.Settings.SmartHide && !_dock.Settings.StatusAutoHide;
         _hide.Enabled = !preview && (_hide.Smart || _dock.Settings.StatusAutoHide);
         _hide.IdleHideMs = _dock.Settings.Delay * 1000;

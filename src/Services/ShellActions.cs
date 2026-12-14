@@ -51,8 +51,9 @@ internal static class ShellActions
         var blur = new Blur { Flags = 1 };
         if (settings.Glass && settings.Alpha > 0)
         {
-            blur.Region = CreateRoundRectRgn(0, 0, (int)(window.ActualWidth * dpi) + 1,
-                (int)(window.ActualHeight * dpi) + 1, diameter, diameter);
+            int inset = (int)Math.Round(((FrameworkElement)window.Content).Margin.Left * dpi);
+            blur.Region = CreateRoundRectRgn(inset, inset, (int)(window.ActualWidth * dpi) - inset + 1,
+                (int)(window.ActualHeight * dpi) - inset + 1, diameter, diameter);
             if (blur.Region != IntPtr.Zero) { blur.Enable = 1; blur.Flags = 3; }
         }
         try { DwmEnableBlurBehindWindow(new WindowInteropHelper(window).Handle, ref blur); }

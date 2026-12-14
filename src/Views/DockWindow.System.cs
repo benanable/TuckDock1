@@ -31,7 +31,13 @@ public partial class DockWindow
         for (int i = 0; i < 4; i++)
             logo.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(0, 126, 229)), Margin = new Thickness(.85) });
         if (Settings.Start) _panel.Children.Add(ButtonTile(logo, L("开始", "Start"), () => ShellActions.Keys(0x5b)));
-        if (Settings.Search) _panel.Children.Add(ButtonTile(Glyph("\uE721"), L("Windows 搜索", "Windows Search"), () => ShellActions.Keys(0x5b, 0x53)));
+        if (Settings.Search)
+        {
+            var search = Glyph("\uE721");
+            search.Foreground = IconInk;
+            if (IconInk != Brushes.White) search.Effect = null;
+            _panel.Children.Add(ButtonTile(search, L("Windows 搜索", "Windows Search"), () => ShellActions.Keys(0x5b, 0x53)));
+        }
         if (Settings.Status)
         {
             _status ??= new StatusWindow(this);

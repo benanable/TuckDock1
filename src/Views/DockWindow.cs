@@ -55,7 +55,7 @@ public partial class DockWindow : Window
         AutoHide = new AutoHideController(this);
         AutoHide.ContactOverride = () => _dragged != null || _menu ||
             Application.Current.Windows.Cast<Window>().Any(w => w.IsVisible && w is FolderWindow or SettingsWindow or SearchWindow);
-        AutoHide.Expanded += Entrance;
+        if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged += ThemeChanged;
         _frame.Child = new ScrollViewer { Content = _panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, PanningMode = PanningMode.HorizontalOnly };
         var scroll = (ScrollViewer)_frame.Child;
@@ -82,6 +82,7 @@ public partial class DockWindow : Window
             Tick();
         };
         Closed += (_, _) => {
+            if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged -= ThemeChanged;
             _sync.Stop();
             AutoHide.Dispose();
             StopExtras();
@@ -127,24 +128,52 @@ public partial class DockWindow : Window
         return new Image { Source = icon, Margin = new Thickness(mini ? 1 : 3), Stretch = Stretch.Uniform };
     }
 
+    private void ThemeChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color
+            or Microsoft.Win32.UserPreferenceCategory.VisualStyle)
+            Dispatcher.BeginInvoke(new Action(() => { if (IsLoaded && Settings.FollowTheme) RenderDock(); }));
+    }
+
     private void Entrance()
     {
+        if (!SystemParameters.ClientAreaAnimation) return;
         int i = 0;
         foreach (UIElement tile in _panel.Children)
         {
             var transform = new TranslateTransform();
             tile.RenderTransform = transform;
-            transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(38, 0, TimeSpan.FromMilliseconds(340)) {
-                BeginTime = TimeSpan.FromMilliseconds(Math.Min(i++, 12) * 36),
+            transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(160)) {
+                BeginTime = TimeSpan.FromMilliseconds(Math.Min(i++, 8) * 10),
                 EasingFunction = new BackEase { Amplitude = .4, EasingMode = EasingMode.EaseOut }
             });
         }
     }
 
+    internal Brush IconInk { get; private set; } = Brushes.White;
+
+    private Color FrameColor()
+    {
+        if (!Settings.FollowTheme) return (Color)ColorConverter.ConvertFromString(Settings.Tint);
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            if (key?.GetValue("AppsUseLightTheme") is 0) return Color.FromRgb(32, 43, 62);
+        }
+        catch (Exception ex) { LogService.Warn("无法读取系统颜色：" + ex.Message); }
+        return Color.FromRgb(232, 240, 251);
+    }
+
     internal void StyleFrame(Border frame)
     {
-        var color = (Color)ColorConverter.ConvertFromString(Settings.Tint);
-        color.A = (byte)Math.Max(1, Settings.Alpha * 255 / 100);
+        var color = FrameColor();
+        color.A = (byte)(Settings.Alpha * 255 / 100);
+        bool light = color.A > 95 && color.R * .299 + color.G * .587 + color.B * .114 > 150;
+        IconInk = light ? new SolidColorBrush(Color.FromRgb(29, 44, 65)) : Brushes.White;
+        _panel.Divider = new SolidColorBrush(light ? Color.FromArgb(80, 47, 66, 97) : Color.FromArgb(100, 255, 255, 255));
+        frame.Margin = new Thickness(6);
+        frame.Effect = color.A == 0 ? null : new System.Windows.Media.Effects.DropShadowEffect {
+            BlurRadius = 6, ShadowDepth = 1, Opacity = .22, Color = Color.FromRgb(9, 18, 35) };
         frame.Background = new SolidColorBrush(color);
         frame.CornerRadius = new CornerRadius(Settings.Radius);
         frame.BorderThickness = new Thickness(1);
@@ -194,8 +223,11 @@ public partial class DockWindow : Window
         Extras();
         if (Settings.ShowDesktopToggle) _panel.Children.Add(VisibilityButton(false));
         if (Settings.ShowTaskbarToggle) _panel.Children.Add(VisibilityButton(true));
+        _panel.AfterTools = _panel.Children.Count;
         foreach (DockItem item in _items) _panel.Children.Add(Tile(item, _items));
+        _panel.BeforeRunning = _panel.Children.Count;
         RunningTiles();
+        _panel.InvalidateVisual();
         UpdateLayout();
         AutoHide.PositionAtBottom();
     }

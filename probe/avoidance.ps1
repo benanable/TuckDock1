@@ -55,7 +55,8 @@ try {
         $w.Height=70
         $w.WindowStyle='None'
         $w.ShowActivated=$w.ShowInTaskbar=$false
-        $w.Opacity=0
+        $w.Opacity=.01
+        $w.IsHitTestVisible=$false
         $w.Show()
         $ctrl=[TuckDock.Views.AutoHideController]::new($w)
         $controllers+=$ctrl

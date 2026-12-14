@@ -40,6 +40,8 @@ public class AppSettings
         ShowDesktopToggle = ShowTaskbarToggle = false;
         SmartHide = AutoHide = true;
         StatusAutoHide = false;
+        Size = 44;
+        ResetAppearance();
     }
     public bool RememberVisibility { get; set; } = true;
     public bool HideDesktop { get; set; }
@@ -52,11 +54,20 @@ public class AppSettings
     public bool Start { get; set; } = true;
     public bool StatusAutoHide { get; set; }
     public string Tint { get; set; } = "#E3EFFF";
-    public int Alpha { get; set; } = 23;
-    public int Size { get; set; } = 50;
+    internal bool FollowTheme { get; set; } = true;
+    public int Alpha { get; set; } = 62;
+    public int Size { get; set; } = 44;
     public int Gap { get; set; } = 8;
     public int Delay { get; set; } = 60;
-    public int Radius { get; set; } = 24;
+    public int Radius { get; set; } = 22;
+
+    internal void ResetAppearance()
+    {
+        FollowTheme = Glass = true;
+        Tint = "#E3EFFF";
+        Alpha = 62;
+        Radius = 22;
+    }
     public int Zoom { get; set; } = 128;
 
     public string FilePath => _path;
@@ -71,6 +82,7 @@ public class AppSettings
         try
         {
             OfferLayout = true;
+            FollowTheme = false;
             SmartHide = false; // 旧配置继续使用定时收起，直到用户选择新布局。
             foreach (string line in File.ReadAllLines(_path, Encoding.UTF8))
             {
@@ -87,6 +99,7 @@ public class AppSettings
                 {
                     case "LayoutReviewed": OfferLayout = value != "1"; break;
                     case "SmartHide": SmartHide = value == "1"; break;
+                    case "FollowTheme": FollowTheme = value == "1"; break;
                     case "Tint":
                         if (System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$")) Tint = value;
                         break;
@@ -165,6 +178,7 @@ public class AppSettings
             sb.AppendLine("Delay=" + Delay);
             sb.AppendLine("Radius=" + Radius);
             sb.AppendLine("Zoom=" + Zoom);
+            sb.AppendLine("FollowTheme=" + (FollowTheme ? "1" : "0"));
             sb.AppendLine("Tint=" + Tint);
             File.WriteAllText(temp, sb.ToString(), Encoding.UTF8);
             if (File.Exists(_path)) File.Replace(temp, _path, _path + ".bak");

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using TuckDock.Services;
 
@@ -43,30 +44,55 @@ public class AutoHideController : IDisposable
         if (_expanded && _window.IsVisible) return;
         _expanded = true;
         _policy.Reset(Clock.ElapsedMilliseconds);
+        _window.BeginAnimation(Window.OpacityProperty, null);
+        _window.BeginAnimation(Window.TopProperty, null);
         if (!_window.IsVisible) _window.Show();
         PositionAtBottom();
-        if (playEntrance) Expanded?.Invoke();
+        if (playEntrance)
+        {
+            Animate(true);
+            Expanded?.Invoke();
+        }
     }
 
     public void Collapse()
     {
         _manual = true;
-        Hide();
+        Hide(false);
     }
 
-    private void Hide()
+    private void Hide(bool animate)
     {
         if (!_expanded) return;
         _expanded = false;
-        _window.Hide();
+        if (animate) Animate(false);
+        else _window.Hide();
+    }
+
+    private void Animate(bool entering)
+    {
+        if (!SystemParameters.ClientAreaAnimation || _window.Opacity == 0)
+        {
+            if (!entering) _window.Hide();
+            return;
+        }
+        var duration = TimeSpan.FromMilliseconds(entering ? 180 : 150);
+        var fade = new DoubleAnimation(entering ? 0 : _window.Opacity, entering ? _window.Opacity : 0, duration)
+            { FillBehavior = FillBehavior.Stop };
+        if (!entering) fade.Completed += (_, _) => { if (!_expanded && !_disposed) _window.Hide(); };
+        var slide = new DoubleAnimation(_window.Top + (entering ? 8 : 0), _window.Top + (entering ? 0 : 8), duration)
+            { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
+        _window.BeginAnimation(Window.TopProperty, slide);
+        _window.BeginAnimation(Window.OpacityProperty, fade);
     }
 
     public void PositionAtBottom()
     {
         _window.UpdateLayout();
         var screen = ScreenSizeDips();
-        _window.Left = RightAligned ? Math.Max(0, screen.Width - _window.ActualWidth - 10) : (screen.Width - _window.ActualWidth) / 2;
-        _window.Top = (AboveTaskbar ? SystemParameters.WorkArea.Bottom : screen.Height) - _window.ActualHeight - 10;
+        var inset = (_window.Content as FrameworkElement)?.Margin.Bottom ?? 0;
+        _window.Left = RightAligned ? Math.Max(0, screen.Width - _window.ActualWidth - 10 + inset) : (screen.Width - _window.ActualWidth) / 2;
+        _window.Top = (AboveTaskbar ? SystemParameters.WorkArea.Bottom : screen.Height) - _window.ActualHeight - 10 + inset;
     }
 
     private void Poll()
@@ -88,7 +114,7 @@ public class AutoHideController : IDisposable
         bool busy = ContactOverride?.Invoke() == true;
         bool show = _policy.Show(now, _expanded, edge, over, busy,
             _manual || !Smart || covered, full, Smart ? 800 : IdleHideMs);
-        if (show) Expand(); else Hide();
+        if (show) Expand(); else Hide(!full);
     }
 
     private Size ScreenSizeDips()

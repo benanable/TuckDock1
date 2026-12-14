@@ -27,6 +27,13 @@ try {
     $panel = $dockType.GetField('_panel', $flags).GetValue($dock)
     Test-Condition (!$dock.IsHitTestVisible) 'Isolated preview does not accept user clicks'
     Test-Condition ($panel.Children.Count -eq $initial + 2) 'Compact layout on first launch'
+    Test-Condition ($dock.Settings.Size -eq 44 -and $dock.Settings.Radius -eq 22) 'Floating layout defaults'
+    Test-Condition ($dock.Content.Margin.Bottom -gt 0 -and $dock.Content.Effect -ne $null) 'Space for soft shadow'
+    $dock.Settings.Alpha = 0
+    $dock.RenderDock()
+    Test-Condition ($dock.Content.Effect -eq $null -and $dock.Content.Background.Color.A -eq 0) 'Transparent background without shadow'
+    $dock.Settings.Alpha = 62
+    $dock.RenderDock()
     $dock.Settings.ShowDesktopToggle=$true
     $dock.Settings.ShowTaskbarToggle=$true
     $dock.RenderDock()
