@@ -1,14 +1,14 @@
-# TuckDock 0.2.0 Preview 4
+# TuckDock 0.2.0 Preview 5
 
 Windows 10/11 主屏的应用启动栏和独立状态区。当前为预发布版，双击图形程序即可启动，无需保留终端。开机自启默认关闭。
 
-[免安装版 ZIP](https://github.com/theGu218/TuckDock/releases/download/v0.2.0-preview.4/TuckDock-0.2.0-preview.4-portable.zip) · [安装程序](https://github.com/theGu218/TuckDock/releases/download/v0.2.0-preview.4/TuckDock-0.2.0-preview.4-setup.exe) · [发布说明与校验值](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.4)
+[免安装版 ZIP](https://github.com/theGu218/TuckDock/releases/download/v0.2.0-preview.5/TuckDock-0.2.0-preview.5-portable.zip) · [安装程序](https://github.com/theGu218/TuckDock/releases/download/v0.2.0-preview.5/TuckDock-0.2.0-preview.5-setup.exe) · [发布说明与校验值](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.5)
 
 **从旧版升级**请先退出旧版并备份配置目录。尚未选择布局的旧配置可在“设置 → 常规”选“应用新版推荐布局”或“保留当前布局”。前者启用智能避让，采用 44 大小的图标、跟随系统明暗的玻璃背景和 22 圆角，收起两个显隐按钮。两种选择均保留已有应用、文件夹和系统显隐偏好。
 
 ![主栏](docs/dock-window.png)　![状态区](docs/dock-window.status.png)
 
-**开发中的图标修复** 已合入 main，上方 Preview 4 下载包尚未包含。部分游戏快捷方式的图标会缩在左上角，更新后会自动恢复正常大小并居中。原始图标分辨率较低时，放大后仍可能偏模糊。见[验证记录](docs/VERIFICATION.md)。
+**图标修复**　部分游戏快捷方式的图标会缩在左上角，更新后会自动恢复正常大小并居中。原始图标分辨率较低时，放大后仍可能偏模糊。见[验证记录](docs/VERIFICATION.md)。
 
 ## 上手
 
@@ -23,7 +23,7 @@ Windows 10/11 主屏的应用启动栏和独立状态区。当前为预发布版
 
 正常退出会恢复由程序隐藏的项目，下次启动再应用记住的选择。点“恢复桌面与任务栏”会清除隐藏偏好。异常退出后检测到残留记录时，首次重启优先恢复，不自动隐藏。
 
-开发版也能在点击不抢焦点的窗口或 Dock 空白处时收起文件夹。编辑中的有效名称会保存，目标按钮仍能响应。打开菜单或正在拖放时暂不收起。
+点击不抢焦点的窗口或 Dock 空白处也能收起文件夹。外部按下、拖入文件夹再松手会保留弹窗。编辑中的有效名称会保存，目标按钮仍能响应。打开菜单或正在拖放时暂不收起。
 
 ![文件夹示例](docs/dock-window.folder.png)
 
@@ -33,7 +33,7 @@ Windows 10/11 主屏的应用启动栏和独立状态区。当前为预发布版
 
 最近取消固定的 30 项保存在本机，恢复分组时保留内部顺序和层级。找不到目标时可重新定位，取消会保留记录。已有相同入口时先询问是否移动。旧版取消固定的项目需要手动加回。
 
-开发版的“应用启动方式”可按应用设置。智能唤起优先激活已有窗口。Clash Verge 仅在后台运行时提示从托盘打开。其他托盘应用可选“优先复用已有实例”。“始终请求启动”保留程序自己的多开行为。右键“打开新实例”会直接请求启动。带参数的快捷方式各自独立。
+可在“应用启动方式”中按应用设置。智能唤起优先激活已有窗口。Clash Verge 仅在后台运行时提示从托盘打开。其他托盘应用可选“优先复用已有实例”。“始终请求启动”保留程序自己的多开行为。右键“打开新实例”会直接请求启动。带参数的快捷方式各自独立。
 
 ![应用管理](docs/dock-window.apps.png)
 
@@ -42,10 +42,10 @@ Windows 10/11 主屏的应用启动栏和独立状态区。当前为预发布版
 主栏居中，状态区靠右，底部留出 10 个逻辑像素。新配置默认智能避让，窗口遮住哪一栏就收起哪一栏。鼠标在对应底边停留 150 毫秒唤出，移开 1.5 秒后开始收起。默认全屏时禁止触底唤出。
 
 - **设置 → Dock** 可切换始终显示、自动隐藏和智能避让。离开后等待 0.2～180 秒，触底等待 0～1000 毫秒，触底范围 1～15 像素。旧版定时模式保留原等待时间。可单独设置悬停、拖动、打开文件夹和不同窗口状态下的行为。
-- **设置 → 动画** 默认只放大鼠标指向的图标，底板与邻居保持原位。默认从触底处向两侧依次跃起，收起时反向下沉。也可从左或中心展开，或独立选择整体滑动、淡入淡出和无动画。可调节速度、跳跃高度和间隔，点“预览收起和展开”试手感。系统禁用动画时会跳过动效。
+- **设置 → 动画** 悬停默认柔和联动，底板与点击区域保持原位。默认从触底处向两侧依次跃起，收起时反向下沉。也可从左或中心展开，或独立选择整体滑动、淡入淡出和无动画。可调节速度、跳跃高度和间隔，点“预览收起和展开”试手感。系统禁用动画时会跳过动效。
 - **设置 → 桌面与任务栏** 可让状态区跟随主栏规则、定时收起或始终显示。外观页可自选颜色，将不透明度设为 0 可去掉背景和阴影。
 
-开发版在“设置 → 动画”中增加单图标放大、柔和联动和波浪联动，默认柔和联动。联动强度控制影响范围。密集排列时会限制放大幅度。原有倍率、上浮距离和响应时长继续生效，文件夹内采用更轻的二维联动。
+也可切换成单图标放大或波浪联动。联动强度控制影响范围。密集排列时会限制放大幅度。原有倍率、上浮距离和响应时长继续生效，文件夹内采用更轻的二维联动。
 
 ![动画](docs/dock-window.animation.png)
 
@@ -64,13 +64,14 @@ Windows 10/11 主屏的应用启动栏和独立状态区。当前为预发布版
 使用 .NET SDK 10、C# 12、WPF 和 .NET Framework 4.8。若工程目录继承 Low 标签，使用自己的普通用户输出目录。建议先关闭运行中的版本。
 
 ```powershell
-$env:TUCKDOCK_OUTPUT = Join-Path $env:USERPROFILE 'Downloads\TuckDock-0.2.0-preview.4'
+$env:TUCKDOCK_OUTPUT = Join-Path $env:USERPROFILE 'Downloads\TuckDock-0.2.0-preview.5'
 .\build.ps1
 .\tests\run-tests.ps1
 .\verify.ps1
 $exe = Join-Path $env:TUCKDOCK_OUTPUT 'TuckDock.exe'
 & $exe --integrity | Out-String
 powershell.exe -NoProfile -STA -File .\probe\preview.ps1 -Exe $exe
+powershell.exe -NoProfile -STA -File .\probe\launch.ps1 -Exe $exe
 Start-Process -FilePath $exe -ArgumentList '--once' -Wait -WindowStyle Hidden
 ```
 

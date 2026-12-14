@@ -4,8 +4,8 @@
 #endif
 
 #define AppName "TuckDock"
-#define AppVersion "0.2.0-preview.4"
-#define NumericVersion "0.2.0.4"
+#define AppVersion "0.2.0-preview.5"
+#define NumericVersion "0.2.0.5"
 #define AppPublisher "theGu218"
 #define AppUrl "https://github.com/theGu218/TuckDock"
 #define AppExe "TuckDock.exe"
