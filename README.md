@@ -8,6 +8,8 @@ Windows 10/11 主屏的应用启动栏和独立状态区。当前为预发布版
 
 ![主栏](docs/dock-window.png)　![状态区](docs/dock-window.status.png)
 
+**开发中的图标修复** 已合入 main，上方 Preview 4 下载包尚未包含。部分游戏快捷方式的图标会缩在左上角，更新后会自动恢复正常大小并居中。原始图标分辨率较低时，放大后仍可能偏模糊。见[验证记录](docs/VERIFICATION.md)。
+
 ## 上手
 
 1. 退出旧版后双击试用目录中的 `TuckDock.exe`，使用普通用户权限。开机自启默认关闭。
