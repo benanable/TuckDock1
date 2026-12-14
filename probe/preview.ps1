@@ -26,6 +26,10 @@ try {
     $initial = $root.Count
     $panel = $dockType.GetField('_panel', $flags).GetValue($dock)
     Test-Condition (!$dock.IsHitTestVisible) 'Isolated preview does not accept user clicks'
+    Test-Condition ($panel.Children.Count -eq $initial + 2) 'Compact layout on first launch'
+    $dock.Settings.ShowDesktopToggle=$true
+    $dock.Settings.ShowTaskbarToggle=$true
+    $dock.RenderDock()
     Test-Condition ($panel.Children.Count -eq $initial + 4) 'Dock layout with both visibility controls'
     Test-Condition ($panel.Children[2].Name -eq 'DesktopToggle' -and $panel.Children[3].Name -eq 'TaskbarToggle') 'Taskbar next to desktop'
     $dock.Settings.ShowTaskbarToggle = $false

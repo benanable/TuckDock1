@@ -40,6 +40,8 @@ function New-ProbeDock {
     $window.Settings = [TuckDock.Services.AppSettings]::new($dir)
     $window.Settings.Load()
     $window.Settings.Status = $false
+    $window.Settings.ShowDesktopToggle = $true
+    $window.Settings.ShowTaskbarToggle = $true
     $window.Show()
     $window.RenderDock()
     return $window

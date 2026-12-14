@@ -74,14 +74,22 @@ internal static class TestRunner
             string dir = NewTempDir();
             try {
                 var prefs = new AppSettings(dir);
-                File.WriteAllText(prefs.FilePath, "AutoHide=1");
+                Assert(!prefs.ShowDesktopToggle && !prefs.ShowTaskbarToggle, "首次使用应精简主栏");
+                File.WriteAllText(prefs.FilePath, "AutoHide=1\nShowDesktopToggle=1\nShowTaskbarToggle=1");
                 prefs.Load();
-                Assert(prefs.ShowDesktopToggle && prefs.ShowTaskbarToggle, "升级后两个按钮都要显示");
+                Assert(prefs.ShowDesktopToggle && prefs.ShowTaskbarToggle, "升级保留显式选择");
                 prefs.ShowDesktopToggle = false;
                 prefs.Save();
                 var saved = new AppSettings(dir);
                 saved.Load();
-                Assert(!saved.ShowDesktopToggle && saved.ShowTaskbarToggle, "两个按钮应可独立设置");
+                Assert(!saved.ShowDesktopToggle && saved.ShowTaskbarToggle && saved.OfferLayout, "两个按钮应可独立设置");
+                saved.ChooseLayout(false);
+                Assert(saved.ShowTaskbarToggle && !saved.OfferLayout, "保留旧版选择");
+                saved.HideTaskbar = true;
+                saved.ChooseLayout(true);
+                saved.Save();
+                prefs.Load();
+                Assert(!prefs.OfferLayout && !prefs.ShowTaskbarToggle && prefs.HideTaskbar, "推荐布局只提示一次并保留系统状态");
             } finally { Cleanup(dir); }
         });
         Run("Visibility_ExternalState_NoInterference", () => {

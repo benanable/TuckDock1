@@ -28,8 +28,16 @@ public class AppSettings
     /// <summary>Dock 自动隐藏（默认开启）。</summary>
     public bool AutoHide { get; set; } = true;
 
-    public bool ShowDesktopToggle { get; set; } = true;
-    public bool ShowTaskbarToggle { get; set; } = true;
+    public bool ShowDesktopToggle { get; set; }
+    public bool ShowTaskbarToggle { get; set; }
+    internal bool OfferLayout { get; private set; }
+
+    internal void ChooseLayout(bool recommended)
+    {
+        OfferLayout = false;
+        if (!recommended) return;
+        ShowDesktopToggle = ShowTaskbarToggle = false;
+    }
     public bool RememberVisibility { get; set; } = true;
     public bool HideDesktop { get; set; }
     public bool HideTaskbar { get; set; }
@@ -59,6 +67,7 @@ public class AppSettings
 
         try
         {
+            OfferLayout = true;
             foreach (string line in File.ReadAllLines(_path, Encoding.UTF8))
             {
                 int split = line.IndexOf('=');
@@ -72,6 +81,7 @@ public class AppSettings
 
                 switch (key)
                 {
+                    case "LayoutReviewed": OfferLayout = value != "1"; break;
                     case "Tint":
                         if (System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$")) Tint = value;
                         break;
@@ -128,6 +138,7 @@ public class AppSettings
             var sb = new StringBuilder();
             sb.AppendLine("AutoStart=" + (AutoStart ? "1" : "0"));
             sb.AppendLine("Language=" + Language);
+            sb.AppendLine("LayoutReviewed=" + (OfferLayout ? "0" : "1"));
             sb.AppendLine("AutoHide=" + (AutoHide ? "1" : "0"));
 
             sb.AppendLine("ShowDesktopToggle=" + (ShowDesktopToggle ? "1" : "0"));

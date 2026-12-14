@@ -77,6 +77,12 @@ public sealed class SettingsWindow : Window
         switch (index)
         {
             case 0:
+                if (_prefs.OfferLayout)
+                {
+                    Hint(L("新版布局将桌面和任务栏按钮收进右键菜单，保留你的应用和文件夹。", "The new layout moves visibility buttons to the context menu and keeps your apps."));
+                    ActionRow(L("应用新版推荐布局", "Use recommended layout"), () => { _prefs.ChooseLayout(true); Save(); Build(0); });
+                    ActionRow(L("保留当前布局", "Keep current layout"), () => { _prefs.ChooseLayout(false); Save(); Build(0); });
+                }
                 Check(T("settings.autostart"), AutoStartService.IsEnabled(), value => {
                     if (AutoStartService.SetEnabled(value)) _prefs.AutoStart = value;
                     else { DockWindow.Warn(L("修改开机自启失败", "Startup change failed")); Build(0); }
