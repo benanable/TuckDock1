@@ -160,6 +160,9 @@ try {
     Test-Condition (!$active.GetValue($motion) -and $dock.IsVisible -and $panel.Children[0].Child.Opacity -eq 1) 'Complete hide and reveal preview'
     if([Windows.SystemParameters]::ClientAreaAnimation){
         $motion.GetType().GetMethod('Play',$flags).Invoke($motion,@($dock.Settings.PSObject.BaseObject,$true,$null))
+        if ($dock.Settings.HideTaskbar -or $dock.Settings.HideDesktop) { throw 'Unexpected preview settings' }
+        $dockType.GetMethod('ApplyVisibility',$flags).Invoke($dock,@())
+        Test-Condition ($active.GetValue($motion)) 'Startup visibility preserves the entrance animation'
         $origin=$motion.GetType().GetField('_anchor',$flags).GetValue($motion)
         $motion.GetType().GetMethod('Draw',$flags).Invoke($motion,@([double](360 * .52)))
         $y=$panel.Children[$origin].Child.RenderTransform.Children[1].Y

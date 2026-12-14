@@ -328,12 +328,15 @@ public partial class DockWindow : Window
 
     internal void ApplyVisibility()
     {
-        if (!Settings.RememberVisibility) return;
+        if (!Settings.RememberVisibility || (!Settings.HideDesktop && !Settings.HideTaskbar)) return;
+        bool entering = _motion.Active && AutoHide.IsExpanded;
         if (Settings.HideDesktop && Icons.DesiredVisible && !Icons.SetVisible(false, out string iconError))
             Warn(iconError);
         if (Settings.HideTaskbar && Taskbar.DesiredVisible && !Taskbar.SetVisible(false, out string barError))
             Warn(barError);
+        // 重建入口会清除旧图层，在新的任务栏位置继续显示启动动效。
         RenderDock();
+        if (entering) _motion.Play(Settings, true);
     }
 
     public void ToggleIcons()
