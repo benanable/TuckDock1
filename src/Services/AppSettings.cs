@@ -68,7 +68,13 @@ public class AppSettings
         Alpha = 62;
         Radius = 22;
     }
-    public int Zoom { get; set; } = 128;
+    public int Zoom { get; set; } = 125;
+
+    internal bool Motion { get; set; } = true;
+    internal bool Hover { get; set; } = true;
+    internal bool FolderHover { get; set; } = true;
+    internal int Lift { get; set; } = 6;
+    internal int HoverMs { get; set; } = 160;
 
     public string FilePath => _path;
 
@@ -100,6 +106,11 @@ public class AppSettings
                     case "LayoutReviewed": OfferLayout = value != "1"; break;
                     case "SmartHide": SmartHide = value == "1"; break;
                     case "FollowTheme": FollowTheme = value == "1"; break;
+                    case "Motion": Motion = value == "1"; break;
+                    case "Hover": Hover = value == "1"; break;
+                    case "FolderHover": FolderHover = value == "1"; break;
+                    case "Lift" when int.TryParse(value, out int nLift): Lift = Math.Max(0, Math.Min(16, nLift)); break;
+                    case "HoverMs" when int.TryParse(value, out int nHoverMs): HoverMs = Math.Max(60, Math.Min(400, nHoverMs)); break;
                     case "Tint":
                         if (System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$")) Tint = value;
                         break;
@@ -179,6 +190,11 @@ public class AppSettings
             sb.AppendLine("Radius=" + Radius);
             sb.AppendLine("Zoom=" + Zoom);
             sb.AppendLine("FollowTheme=" + (FollowTheme ? "1" : "0"));
+            sb.AppendLine("Motion=" + (Motion ? "1" : "0"));
+            sb.AppendLine("Hover=" + (Hover ? "1" : "0"));
+            sb.AppendLine("FolderHover=" + (FolderHover ? "1" : "0"));
+            sb.AppendLine("Lift=" + Lift);
+            sb.AppendLine("HoverMs=" + HoverMs);
             sb.AppendLine("Tint=" + Tint);
             File.WriteAllText(temp, sb.ToString(), Encoding.UTF8);
             if (File.Exists(_path)) File.Replace(temp, _path, _path + ".bak");

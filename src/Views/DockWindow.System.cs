@@ -132,7 +132,7 @@ public partial class DockWindow
     {
         UIElement art = tile.Child;
         tile.Child = null;
-        tile.Child = new Grid { Children = { art, new Ellipse { Width = 5, Height = 5, Fill = Brushes.White,
+        tile.Child = new Grid { Name = "RunningIcon", Children = { art, new Ellipse { Width = 5, Height = 5, Fill = Brushes.White,
             Stroke = Brushes.SlateGray, StrokeThickness = .6, VerticalAlignment = VerticalAlignment.Bottom } } };
     }
 

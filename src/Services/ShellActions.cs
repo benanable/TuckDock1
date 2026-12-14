@@ -52,7 +52,8 @@ internal static class ShellActions
         if (settings.Glass && settings.Alpha > 0)
         {
             int inset = (int)Math.Round(((FrameworkElement)window.Content).Margin.Left * dpi);
-            blur.Region = CreateRoundRectRgn(inset, inset, (int)(window.ActualWidth * dpi) - inset + 1,
+            int top = (int)Math.Round(((FrameworkElement)window.Content).Margin.Top * dpi);
+            blur.Region = CreateRoundRectRgn(inset, top, (int)(window.ActualWidth * dpi) - inset + 1,
                 (int)(window.ActualHeight * dpi) - inset + 1, diameter, diameter);
             if (blur.Region != IntPtr.Zero) { blur.Enable = 1; blur.Flags = 3; }
         }

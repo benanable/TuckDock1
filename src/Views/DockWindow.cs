@@ -66,6 +66,7 @@ public partial class DockWindow : Window
         Content = _frame;
         AcceptDrops(_frame, _items);
         _panel.MouseMove += (_, e) => { if (_dragged == null && e.LeftButton == MouseButtonState.Released) _panel.SetPointer(e.GetPosition(_panel).X); };
+        _panel.PreviewMouseLeftButtonDown += (_, _) => _panel.ClearPointer();
         _panel.MouseLeave += (_, _) => _panel.ClearPointer();
         _frame.MouseRightButtonUp += (_, e) => { e.Handled = true; MainMenu(); };
         SourceInitialized += (_, _) => PreventActivation(this);
@@ -216,8 +217,17 @@ public partial class DockWindow : Window
         AutoHide.AboveTaskbar = Taskbar.DesiredVisible;
         _panel.BaseSize = Settings.Size;
         _panel.Spacing = Settings.Gap;
-        _panel.MaxScale = Settings.Zoom / 100.0;
+        _panel.ClearPointer();
+        bool hover = Settings.Motion && Settings.Hover && SystemParameters.ClientAreaAnimation;
+        _panel.MaxScale = hover ? Settings.Zoom / 100.0 : 1;
+        _panel.Lift = hover ? Settings.Lift : 0;
+        _panel.HoverMs = Settings.HoverMs;
         StyleFrame(_frame);
+        // 在玻璃底板上方预留透明的动画空间，滚动视口不会裁切抬起的图标。
+        const double headroom = 28;
+        _frame.Margin = new Thickness(6, 6 + headroom, 6, 6);
+        ((ScrollViewer)_frame.Child).Margin = new Thickness(0, -headroom, 0, 0);
+        _panel.Margin = new Thickness(13, 8 + headroom, 13, 8);
         _panel.Children.Clear();
         if (!Settings.Running) { _windows.Clear(); _signature = ""; }
         Extras();
@@ -227,6 +237,7 @@ public partial class DockWindow : Window
         foreach (DockItem item in _items) _panel.Children.Add(Tile(item, _items));
         _panel.BeforeRunning = _panel.Children.Count;
         RunningTiles();
+        foreach (Border tile in _panel.Children) tile.Child.IsHitTestVisible = false;
         _panel.InvalidateVisual();
         UpdateLayout();
         AutoHide.PositionAtBottom();

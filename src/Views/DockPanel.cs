@@ -1,27 +1,20 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace TuckDock.Views;
 
-/// <summary>
-/// Dock 图标布局面板（c6）。
-///
-/// macOS 风格「相邻挤压」：悬停某个图标时，它会放大，左右相邻的图标
-/// 按距离衰减地一起放大，从而把整排图标横向撑开、产生挤压感。
-///
-/// 关键点：放大不能只靠 RenderTransform —— 那只是把图形画大，
-/// 不参与布局，邻居不会被推开。这里在 Measure/Arrange 里直接按
-/// 缩放后的尺寸排版，才能实现真正的挤压。
-/// </summary>
+/// <summary>固定每个入口的占位与命中范围，只变换图像，不移动运行指示点。</summary>
 public class DockPanel : Panel
 {
     public double BaseSize { get; set; } = 50;
     public double Spacing { get; set; } = 8;
     public double MaxScale { get; set; } = 1.28;
-    private const double Influence = 2.2; // 影响范围 = BaseSize * 这个系数
-
-    private double _mouseX = double.NaN;
+    private Border? _active;
+    internal double Lift = 6;
+    internal int HoverMs = 160;
     internal int AfterTools, BeforeRunning;
     internal System.Windows.Media.Brush Divider = System.Windows.Media.Brushes.SlateGray;
 
@@ -39,97 +32,55 @@ public class DockPanel : Panel
         if (BeforeRunning != AfterTools) Draw(BeforeRunning);
     }
 
-    /// <summary>鼠标在面板内的横坐标（DIP）。NaN 表示未悬停。</summary>
     public void SetPointer(double x)
     {
-        if (Math.Abs(x - _mouseX) < 0.5 || (double.IsNaN(x) && double.IsNaN(_mouseX)))
-        {
-            return;
-        }
-
-        _mouseX = x;
-        InvalidateMeasure();
-        InvalidateArrange();
+        int index = (int)(x / (BaseSize + Spacing));
+        var next = x >= 0 && index < Children.Count && x - index * (BaseSize + Spacing) <= BaseSize
+            ? Children[index] as Border : null;
+        if (next == _active) return;
+        ClearPointer();
+        if (next == null || MaxScale <= 1 && Lift == 0) return;
+        _active = next;
+        SetZIndex(next, 1);
+        Magnify(next, MaxScale, Lift, HoverMs);
     }
 
     public void ClearPointer()
     {
-        if (double.IsNaN(_mouseX))
-        {
-            return;
-        }
-
-        _mouseX = double.NaN;
-        InvalidateMeasure();
-        InvalidateArrange();
+        if (_active == null) return;
+        SetZIndex(_active, 0);
+        Magnify(_active, 1, 0, HoverMs + 20);
+        _active = null;
     }
 
-    private double ScaleFor(int index)
+    internal static void Magnify(Border tile, double factor, double lift, int ms)
     {
-        if (double.IsNaN(_mouseX))
+        // 运行中的图标多一层包裹，第二个子元素为指示点。
+        var art = tile.Child is Grid { Name: "RunningIcon" } grid ? grid.Children[0] : tile.Child;
+        if (art.RenderTransform is not TransformGroup group)
         {
-            return 1.0;
+            art.RenderTransformOrigin = new Point(.5, .5);
+            art.RenderTransform = group = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
         }
-
-        double center = index * (BaseSize + Spacing) + BaseSize / 2;
-        double distance = Math.Abs(center - _mouseX);
-        double ratio = 1.0 - distance / (BaseSize * Influence);
-
-        if (ratio <= 0)
-        {
-            return 1.0;
-        }
-
-        return 1.0 + (MaxScale - 1.0) * ratio * ratio;
+        var scale = (ScaleTransform)group.Children[0];
+        var move = (TranslateTransform)group.Children[1];
+        DoubleAnimation To(double value) => new(value, TimeSpan.FromMilliseconds(ms))
+            { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, To(factor));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, To(factor));
+        move.BeginAnimation(TranslateTransform.YProperty, To(-lift));
     }
-
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        double width = 0;
-        double maxHeight = BaseSize;
-
-        for (int i = 0; i < InternalChildren.Count; i++)
-        {
-            UIElement child = InternalChildren[i];
-            double scale = ScaleFor(i);
-            double size = BaseSize * scale;
-
-            child.Measure(new Size(size, size));
-
-            width += size;
-            if (i > 0)
-            {
-                width += Spacing;
-            }
-            maxHeight = Math.Max(maxHeight, size);
-        }
-
-        return new Size(width, maxHeight);
+        foreach (UIElement child in InternalChildren) child.Measure(new Size(BaseSize, BaseSize));
+        return new Size(Math.Max(0, InternalChildren.Count * (BaseSize + Spacing) - Spacing), BaseSize);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        double x = 0;
-        double maxHeight = 0;
-
         for (int i = 0; i < InternalChildren.Count; i++)
-        {
-            UIElement child = InternalChildren[i];
-            double scale = ScaleFor(i);
-            double size = BaseSize * scale;
-            double top = (finalSize.Height - size) / 2;
-
-            child.Arrange(new Rect(x, top, size, size));
-
-            x += size;
-            if (i + 1 < InternalChildren.Count)
-            {
-                x += Spacing;
-            }
-            maxHeight = Math.Max(maxHeight, size);
-        }
-
-        return new Size(Math.Max(finalSize.Width, x), Math.Max(finalSize.Height, maxHeight));
+            InternalChildren[i].Arrange(new Rect(i * (BaseSize + Spacing), 0, BaseSize, BaseSize));
+        return finalSize;
     }
 }

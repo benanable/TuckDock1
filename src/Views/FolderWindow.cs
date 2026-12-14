@@ -82,7 +82,7 @@ internal sealed class FolderWindow : Window
         Refresh();
         SizeChanged += (_, _) => {
             Left = Math.Max(6, Math.Min(SystemParameters.PrimaryScreenWidth - Width - 6, dock.FolderCenter(group) - Width / 2));
-            Top = Math.Max(0, dock.Top - ActualHeight - 10);
+            Top = Math.Max(0, dock.Top + ((FrameworkElement)dock.Content).Margin.Top - ActualHeight - 10);
         };
         Loaded += (_, _) => { if (!_closing) Animate(true); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Dismiss(); };
@@ -153,6 +153,14 @@ internal sealed class FolderWindow : Window
         {
             var tile = _dock.Tile(child, _group.Children);
             tile.Width = tile.Height = 52;
+            tile.Child.IsHitTestVisible = false;
+            if (_dock.Settings.Motion && _dock.Settings.Hover && _dock.Settings.FolderHover && SystemParameters.ClientAreaAnimation)
+            {
+                tile.MouseEnter += (_, _) => { if (!_dock.Editing && Mouse.LeftButton == MouseButtonState.Released)
+                    DockPanel.Magnify(tile, 1.10, 1, _dock.Settings.HoverMs); };
+                tile.MouseLeave += (_, _) => DockPanel.Magnify(tile, 1, 0, _dock.Settings.HoverMs);
+                tile.PreviewMouseLeftButtonDown += (_, _) => DockPanel.Magnify(tile, 1, 0, 80);
+            }
             var column = new StackPanel { Width = 81, Height = 86 };
             column.Children.Add(tile);
             column.Children.Add(new TextBlock { Text = child.Name, TextAlignment = TextAlignment.Center,

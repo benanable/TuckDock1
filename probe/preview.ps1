@@ -34,6 +34,14 @@ try {
     Test-Condition ($dock.Content.Effect -eq $null -and $dock.Content.Background.Color.A -eq 0) 'Transparent background without shadow'
     $dock.Settings.Alpha = 62
     $dock.RenderDock()
+    $bounds=@($dock.Left,$dock.Top,$dock.ActualWidth,$dock.ActualHeight,$panel.Children[3].TranslatePoint([Windows.Point]::new(0,0),$panel).X) -join ','
+    $panel.SetPointer(2*($panel.BaseSize+$panel.Spacing)+$panel.BaseSize/2)
+    $dock.UpdateLayout()
+    $now=@($dock.Left,$dock.Top,$dock.ActualWidth,$dock.ActualHeight,$panel.Children[3].TranslatePoint([Windows.Point]::new(0,0),$panel).X) -join ','
+    Test-Condition ($bounds -eq $now) 'Hover leaves dock and adjacent icons fixed'
+    Test-Condition ($panel.Children[2].Child.RenderTransform -is [Windows.Media.TransformGroup]) 'Only artwork has hover transform'
+    $panel.ClearPointer()
+    Test-Condition ($dock.Settings.Zoom -eq 125) 'Default single icon magnification'
     $dock.Settings.ShowDesktopToggle=$true
     $dock.Settings.ShowTaskbarToggle=$true
     $dock.RenderDock()

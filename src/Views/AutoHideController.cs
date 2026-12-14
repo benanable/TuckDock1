@@ -104,9 +104,10 @@ public class AutoHideController : IDisposable
         int width = GetSystemMetrics(0), height = GetSystemMetrics(1);
         var screen = ScreenSizeDips();
         double dx = width / screen.Width, dy = height / screen.Height;
-        var area = new AreaRect((int)(_window.Left * dx), (int)(_window.Top * dy),
-            (int)Math.Ceiling((_window.Left + _window.ActualWidth) * dx),
-            (int)Math.Ceiling((_window.Top + _window.ActualHeight) * dy));
+        var margin = (_window.Content as FrameworkElement)?.Margin ?? new Thickness();
+        var area = new AreaRect((int)((_window.Left + margin.Left) * dx), (int)((_window.Top + margin.Top) * dy),
+            (int)Math.Ceiling((_window.Left + _window.ActualWidth - margin.Right) * dx),
+            (int)Math.Ceiling((_window.Top + _window.ActualHeight - margin.Bottom) * dy));
         bool near = p.X >= area.Left - 10 * dx && p.X < area.Right + 10 * dx && p.X >= 0 && p.X < width;
         bool edge = near && p.Y >= height - 2 && p.Y < height;
         bool over = near && p.Y >= area.Top - 4 * dy && p.Y < height;
