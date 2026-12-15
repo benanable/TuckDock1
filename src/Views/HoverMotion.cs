@@ -101,7 +101,7 @@ internal sealed class HoverMotion
         if (_nodes.Count == 0) return;
         // 即使回到同一位置也要先撤销离开。相对上次接受的位置比较，缓慢移动仍能累积。
         _leaveAt = 0;
-        if (_pointer is Point last && (point - last).LengthSquared <= 2.25) return;
+        if (_pointer is Point last && !HoverProfile.Moved(point.X - last.X, point.Y - last.Y)) return;
         _pointer = point;
         _dirty = true;
         Start();

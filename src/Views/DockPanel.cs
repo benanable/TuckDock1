@@ -32,14 +32,13 @@ public class DockPanel : Panel
         if (BeforeRunning != AfterTools) Draw(BeforeRunning);
     }
 
-    private double _topAllowance;
+    internal double TopAllowance { get; private set; }
     internal bool HasPointer => _hover.HasPointer;
 
     internal void TrackPointer(Point point)
     {
         // 只有从图标区抬起鼠标时才容许越过上沿，不扩大可点击区域。
-        double top = HasPointer ? -_topAllowance : 0;
-        if (point.X >= 0 && point.X <= ActualWidth && point.Y >= top && point.Y <= ActualHeight + (HasPointer ? 2 : 0))
+        if (HoverProfile.InLane(point.X, point.Y, ActualWidth, ActualHeight, TopAllowance, HasPointer))
             SetPointer(point.X);
         else LeavePointer();
     }
@@ -47,7 +46,12 @@ public class DockPanel : Panel
     internal void BindHover(AppSettings prefs)
     {
         double zoom = MaxScale - 1;
-        _topAllowance = prefs.Lift + BaseSize * zoom / 2 + 2;
+        TopAllowance = prefs.Lift + BaseSize * zoom / 2 + 2;
+        foreach (Border tile in Children)
+        {
+            ToolTipService.SetPlacement(tile, System.Windows.Controls.Primitives.PlacementMode.Top);
+            ToolTipService.SetVerticalOffset(tile, -TopAllowance - 2);
+        }
         // 按最宽的文件夹底板计算，每侧有 2 个逻辑像素的边距。
         _hover.Bind(Children.Cast<Border>(), prefs, BaseSize + Spacing, zoom, prefs.Lift, BaseSize - 4);
     }

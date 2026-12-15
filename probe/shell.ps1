@@ -66,6 +66,11 @@ try {
   if (!$session -or $session -gt [DateTime]::UtcNow) { throw 'No valid logon time' }
   $dock.Settings.RememberVisibility=$true
   $dock.Settings.HideTaskbar=$true
+  $dock.Settings.Save()
+  $dock.Settings=[TuckDock.Services.AppSettings]::new($dir)
+  $dock.Settings.Load()
+  if(!$dock.Settings.RememberVisibility -or !$dock.Settings.HideTaskbar -or $dock.Settings.HideDesktop){throw 'Startup preference round trip failed'}
+  'PASS read saved hide preference'
   $dock.GetType().GetMethod('ApplyVisibility',$instance).Invoke($dock,@())
   if ($c.DesiredVisible -or [Geo]::IsWindowVisible($tray)) { throw 'Startup did not hide taskbar' }
   'PASS remembered hide on startup'
@@ -101,5 +106,6 @@ try {
   if($w2){$w2.Close()}
   "restored=$after window=$restored"
   if(![Geo]::IsWindowVisible($tray) -or $after -ne $before -or $restored -ne $before){throw "restore failed"}
+  [IO.File]::Delete((Join-Path $dir 'settings.txt'))
   if([IO.Directory]::Exists($dir) -and ![IO.Directory]::GetFileSystemEntries($dir).Length){[IO.Directory]::Delete($dir)}
 }

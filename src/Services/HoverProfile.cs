@@ -4,6 +4,14 @@ namespace TuckDock.Services;
 
 internal static class HoverProfile
 {
+    internal static bool Moved(double dx, double dy) => dx * dx + dy * dy > 1.5 * 1.5;
+
+    internal static bool InLane(double x, double y, double width, double height, double topAllowance, bool engaged)
+    {
+        double edge = engaged ? 2 : 0;
+        return x >= -edge && x <= width + edge && y >= (engaged ? -topAllowance : 0) && y <= height + edge;
+    }
+
     // 距离以相邻中心间距为单位。末端淡出到零，避免远处突然跳变。
     internal static double Weight(double distance, int style, int influence, bool grid = false)
     {

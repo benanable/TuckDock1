@@ -70,6 +70,8 @@ public class VisibilityController
     {
         _flagPath = Path.Combine(stateDirectory, flagFileName);
         _target = target;
+        // 启动兜底仍有残留时，等待 Explorer 恢复。即使禁用自动隐藏也需要执行。
+        if (File.Exists(_flagPath)) _startupAttemptsRemaining = StartupAttempts - 1;
         if (target.TryGetVisible(out bool visible)) _desiredVisible = visible;
     }
 
@@ -79,7 +81,7 @@ public class VisibilityController
     /// <summary>设置并立即应用可见性；成功后同步标记文件。</summary>
     public bool SetVisible(bool visible, out string error)
     {
-        CancelStartupHide();
+        _startupAttemptsRemaining = 0;
         return Apply(visible, out error);
     }
 
@@ -123,48 +125,57 @@ public class VisibilityController
     }
 
     // 首次渲染后立即尝试，余下机会交给主栏现有的两秒同步，不阻塞等待 Explorer。
-    private int _remaining;
-    internal void CancelStartupHide() => _remaining = 0;
+    private const int StartupAttempts = 16;
+    private int _startupAttemptsRemaining;
+    private bool _hideRequested;
+    internal void CancelStartupHide() => _hideRequested = false;
 
     internal void HideAtStartup()
     {
         if (_owned) return;
-        _remaining = 16;
+        _hideRequested = true;
+        _startupAttemptsRemaining = StartupAttempts;
         SyncToDesired();
     }
 
-    private void TryStartupHide()
+    private void TryStartupVisibility()
     {
-        _remaining--;
+        _startupAttemptsRemaining--;
         string error = "系统窗口尚未就绪";
+        bool pendingRestore = File.Exists(_flagPath);
+        if (!pendingRestore && !_hideRequested)
+        {
+            _startupAttemptsRemaining = 0;
+            return;
+        }
         if (_target.TryGetVisible(out bool actual))
         {
             _desiredVisible = actual;
             // 先处理仍未恢复的旧记录，不能直接覆盖其中的工作区坐标。
-            if (File.Exists(_flagPath))
+            if (pendingRestore)
             {
                 if (!Apply(true, out error) || File.Exists(_flagPath))
                 {
-                    if (_remaining == 0) LogService.Warn(_target.DisplayName + "恢复未完成，停止自动隐藏：" + error);
+                    if (_startupAttemptsRemaining == 0) LogService.Warn(_target.DisplayName + "恢复未完成，已停止重试：" + error);
                     return;
                 }
                 actual = true;
             }
-            if (actual && Apply(false, out error) && _owned)
+            if (!_hideRequested || (actual && Apply(false, out error) && _owned))
             {
-                _remaining = 0;
+                _startupAttemptsRemaining = 0;
                 return;
             }
         }
-        if (_remaining == 0) LogService.Warn(_target.DisplayName + "登录时未能自动隐藏，停止重试：" + error);
+        if (_startupAttemptsRemaining == 0) LogService.Warn(_target.DisplayName + "启动显隐未完成，停止重试：" + error);
     }
 
     /// <summary>按期望状态校正实际状态（定时轮询用）。</summary>
     public void SyncToDesired()
     {
-        if (_remaining > 0)
+        if (_startupAttemptsRemaining > 0)
         {
-            TryStartupHide();
+            TryStartupVisibility();
             return;
         }
         if (!_owned)
@@ -195,7 +206,7 @@ public class VisibilityController
     /// <summary>恢复可见并清除标记。退出路径统一调用这里。</summary>
     public void RestoreOnExit()
     {
-        CancelStartupHide();
+        _startupAttemptsRemaining = 0;
         if (!_owned) return;
 
         if (SetVisible(true, out string error))

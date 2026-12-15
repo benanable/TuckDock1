@@ -86,7 +86,7 @@ public partial class DockWindow
         if (_motion.Active || !Settings.Running || _dragged != null || _menu || _folder != null || Mouse.LeftButton == MouseButtonState.Pressed) return;
         // 同一应用增减窗口不改变图标。在指针离开后再调整主栏宽度，点击时仍实时查询。
         if (_panel.HasPointer) return;
-        _windows = AppWindow.Read();
+        if (!_preview) _windows = AppWindow.Read();
         var paths = _windows.Select(w => w.Path).Distinct(StringComparer.OrdinalIgnoreCase);
         string signature = string.Join("|", paths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase));
         if (signature == _signature) return;
@@ -105,7 +105,7 @@ public partial class DockWindow
 
     private void RunningTiles()
     {
-        if (!Settings.Running || _preview) return;
+        if (!Settings.Running || _windows.Count == 0) return;
         var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var tile in _panel.Children.OfType<Border>().ToList())
         {

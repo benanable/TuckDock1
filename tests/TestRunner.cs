@@ -82,6 +82,13 @@ internal static class TestRunner
                 click.ShouldClose(outside, 8), "右键配对");
             Assert(!click.ShouldClose(outside, 8), "不重复收起");
         });
+        Run("Hover_MicroMovementAndEdges", () => {
+            Assert(!HoverProfile.Moved(1.5,0) && HoverProfile.Moved(1.51,0), "微动阈值");
+            Assert(HoverProfile.Moved(1.2,1.2), "二维累计位移");
+            Assert(!HoverProfile.InLane(-1,4,120,40,26,false), "首次进入要在栏内");
+            Assert(HoverProfile.InLane(-1,4,120,40,26,true) && HoverProfile.InLane(121,4,120,40,26,true), "两端容错");
+            Assert(!HoverProfile.InLane(123,4,120,40,26,true) && !HoverProfile.InLane(80,-27,120,40,26,true), "真正离开");
+        });
         Run("Hover_SingleNearestEdge", () => {
             Assert(HoverProfile.Weight(.5,0,35)==1 && HoverProfile.Weight(.75,0,35)==1, "最近图标覆盖间隙和边缘");
             Assert(HoverProfile.Weight(.751,0,35)==0, "边界外不触发");
@@ -313,6 +320,25 @@ internal static class TestRunner
                 Assert(VisibilityController.PauseAfterCrash(dir, time), "本次登录有异常则保护恢复入口");
             } finally { Cleanup(dir); }
         });
+        Run("Visibility_PendingRecoveryWithoutHide", () => {
+            string dir = NewTempDir();
+            try {
+                var flag = Path.Combine(dir,"test.flag");
+                File.WriteAllText(flag,"pid=1");
+                var target = new FakeTarget { Visible = false, Ready = false, SetResult = false };
+                VisibilityController.RecoverStaleState(dir, "test.flag", target);
+                var control = new VisibilityController(dir, "test.flag", target);
+                control.CancelStartupHide();
+                control.SyncToDesired();
+                Assert(File.Exists(flag), "未就绪保留记录");
+                target.Ready = target.SetResult = true;
+                control.SyncToDesired();
+                Assert(target.Visible && !File.Exists(flag), "异常恢复也要等待 Explorer 再补试");
+                target.Visible = false;
+                control.SyncToDesired();
+                Assert(!target.Visible, "恢复完成不接管后续用户操作");
+            } finally { Cleanup(dir); }
+        });
         Run("Visibility_StartupWaitsForExplorerThenRestores", () => {
             string dir = NewTempDir();
             try {
@@ -333,23 +359,27 @@ internal static class TestRunner
                 Assert(target.Visible && !File.Exists(Path.Combine(dir, "test.flag")), "退出恢复并清理标记");
             } finally { Cleanup(dir); }
         });
-        Run("Visibility_StartupIsBoundedAndUserCanCancel", () => {
+        void CheckCancelledStartup(Action<VisibilityController, FakeTarget> cancel)
+        {
             string dir = NewTempDir();
             try {
-                foreach (string action in new[] { "用户显示", "退出", "超时" })
-                {
-                    var target = new FakeTarget { SetResult = false };
-                    var control = new VisibilityController(dir, "test.flag", target);
-                    control.HideAtStartup();
-                    if (action == "超时") for (int i = 0; i < 30; i++) control.SyncToDesired();
-                    target.SetResult = true;
-                    if (action == "用户显示") control.SetVisible(true, out _);
-                    if (action == "退出") control.RestoreOnExit();
-                    control.SyncToDesired();
-                    Assert(target.Visible, action + "后不能再隐藏");
-                }
+                var target = new FakeTarget { SetResult = false };
+                var control = new VisibilityController(dir, "test.flag", target);
+                control.HideAtStartup();
+                cancel(control, target);
+                target.SetResult = true;
+                control.SyncToDesired();
+                Assert(target.Visible, "取消或超时后不能再隐藏");
             } finally { Cleanup(dir); }
-        });
+        }
+        Run("Visibility_StartupTimeout", () => CheckCancelledStartup((control, _) => {
+            for (int i = 0; i < 30; i++) control.SyncToDesired();
+        }));
+        Run("Visibility_StartupUserShow", () => CheckCancelledStartup((control, target) => {
+            target.SetResult = true;
+            control.SetVisible(true, out _);
+        }));
+        Run("Visibility_StartupExit", () => CheckCancelledStartup((control, _) => control.RestoreOnExit()));
         Run("Visibility_FailedRestoreDoesNotRehide", () => {
             string dir = NewTempDir();
             try {

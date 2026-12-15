@@ -43,6 +43,8 @@ try {
     if([Windows.SystemParameters]::ClientAreaAnimation){
         $motion=$panel.GetType().GetField('_hover',$flags).GetValue($panel)
         $active=$motion.GetType().GetField('_active',$flags)
+        function Get-ArtScale($index) { $panel.Children[$index].Child.Child.RenderTransform.Children[0].ScaleX }
+        function Get-ArtLift($index) { -$panel.Children[$index].Child.Child.RenderTransform.Children[1].Y }
         function Wait-Hover($ms=2000) {
             $end=[datetime]::UtcNow.AddMilliseconds($ms)
             do { [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{},[Windows.Threading.DispatcherPriority]::Background); Start-Sleep -Milliseconds 12 } while ($active.GetValue($motion) -and [datetime]::UtcNow -lt $end)
@@ -50,13 +52,13 @@ try {
         }
         $panel.SetPointer(2.5*($panel.BaseSize+$panel.Spacing)+$panel.BaseSize/2)
         Wait-Hover
-        $a=$panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX
-        $b=$panel.Children[3].Child.Child.RenderTransform.Children[0].ScaleX
+        $a=(Get-ArtScale 2)
+        $b=(Get-ArtScale 3)
         Test-Condition ($a -gt 1.1 -and [math]::Abs($a-$b) -lt .01) 'Neighboring icons share the gap'
         $gap=2.5*($panel.BaseSize+$panel.Spacing)+$panel.BaseSize/2
         $panel.SetPointer($gap+.8)
         Wait-Hover
-        Test-Condition ($panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX -eq $a) 'Tiny pointer jitter does not restart the spring'
+        Test-Condition ((Get-ArtScale 2) -eq $a) 'Tiny pointer jitter does not restart the spring'
         $panel.GetType().GetMethod('LeavePointer',$flags).Invoke($panel,@())
         $leaveAt=$motion.GetType().GetField('_leaveAt',$flags)
         Test-Condition ($leaveAt.GetValue($motion) -ge .09) 'Grace period before falling back'
@@ -68,29 +70,54 @@ try {
         Test-Condition ($signature.GetValue($dock) -eq 'sentinel') 'Background tick defers changes while hovering'
         $dock.RenderDock()
         Wait-Hover
-        Test-Condition ($panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX -eq $a) 'Short leave and rebuild preserve the hover'
+        Test-Condition ((Get-ArtScale 2) -eq $a) 'Short leave and rebuild preserve the hover'
         Test-Condition ([Windows.Controls.ToolTipService]::GetPlacement($panel.Children[2]) -eq 'Top') 'Tooltip is anchored above its slot'
+        $tip=[Windows.Controls.ToolTip]::new()
+        $tip.Content=$panel.Children[2].ToolTip
+        $tip.PlacementTarget=$panel.Children[2]
+        $tip.Placement=[Windows.Controls.ToolTipService]::GetPlacement($tip.PlacementTarget)
+        $tip.VerticalOffset=[Windows.Controls.ToolTipService]::GetVerticalOffset($tip.PlacementTarget)
+        $tip.Opacity=0
+        try {
+            $tip.IsOpen=$true
+            Wait-Hover
+            Test-Condition ($tip.IsOpen -and (Get-ArtScale 2) -eq $a) 'Open WPF tooltip preserves the scale'
+        } finally { $tip.IsOpen=$false }
         $track=$panel.GetType().GetMethod('TrackPointer',$flags)
         $track.Invoke($panel,@([Windows.Point]::new($gap+6,-5)))
         Wait-Hover
-        Test-Condition ($panel.Children[3].Child.Child.RenderTransform.Children[0].ScaleX -gt $b) 'Follow the raised artwork'
+        Test-Condition ((Get-ArtScale 3) -gt $b) 'Follow the raised artwork'
+        $track.Invoke($panel,@([Windows.Point]::new(.5,8)))
+        $track.Invoke($panel,@([Windows.Point]::new(-.5,8)))
+        Test-Condition ($leaveAt.GetValue($motion) -eq 0) 'Small edge movement keeps the first icon engaged'
+        $track.Invoke($panel,@([Windows.Point]::new($panel.ActualWidth+1,8)))
+        Test-Condition ($leaveAt.GetValue($motion) -eq 0) 'Small edge movement keeps the last icon engaged'
         Test-Condition ($dock.AutoHide.ContactOverride.Invoke()) 'Raised artwork still holds the dock open'
         $panel.SetPointer($gap+40)
         Wait-Hover 35
         $panel.SetPointer($gap-40)
         Wait-Hover
-        Test-Condition ($panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX -gt $a) 'Reverse quickly without sticking'
+        Test-Condition ((Get-ArtScale 2) -gt $a) 'Reverse quickly without sticking'
         $panel.GetType().GetMethod('LeavePointer',$flags).Invoke($panel,@())
         $dock.RenderDock()
         Wait-Hover
-        Test-Condition ($panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX -eq 1) 'Settle after leaving during refresh'
+        Test-Condition ((Get-ArtScale 2) -eq 1) 'Settle after leaving during refresh'
+        $running=$dockType.GetField('_windows',$flags).GetValue($dock)
+        $sample=[Activator]::CreateInstance($assembly.GetType('TuckDock.Services.AppWindow'),$true)
+        $sample.GetType().GetField('Path',$flags).SetValue($sample,$Exe)
+        $running.Add($sample)
+        $dockType.GetMethod('Tick',$flags).Invoke($dock,@())
+        Test-Condition ($panel.Children[$panel.Children.Count-1].Tag -eq $Exe) 'Update a running tile after leaving'
+        $running.Clear()
+        $dockType.GetMethod('Tick',$flags).Invoke($dock,@())
+        Test-Condition ($panel.Children.Count -eq $initial+2) 'Remove a closed app after refresh'
         $style=$dock.Settings.GetType().GetProperty('HoverStyle',$flags)
         foreach($id in @(0,2)){
             $style.SetValue($dock.Settings,[int]$id)
             $dock.RenderDock()
             $panel.SetPointer(2*($panel.BaseSize+$panel.Spacing)+$panel.BaseSize/2)
             Wait-Hover
-            $neighbor=$panel.Children[3].Child.Child.RenderTransform.Children[0].ScaleX
+            $neighbor=(Get-ArtScale 3)
             Test-Condition (($id -eq 0 -and $neighbor -eq 1) -or ($id -eq 2 -and $neighbor -gt 1.07)) "Hover style $id"
         }
         $style.SetValue($dock.Settings,1)
@@ -104,8 +131,8 @@ try {
         $dock.RenderDock()
         $panel.SetPointer(170)
         Wait-Hover
-        $scales=@(1..5 | ForEach-Object { $panel.Children[$_].Child.Child.RenderTransform.Children[0].ScaleX - 1 })
-        $heights=@(1..5 | ForEach-Object { -$panel.Children[$_].Child.Child.RenderTransform.Children[1].Y })
+        $scales=@(1..5 | ForEach-Object { (Get-ArtScale $_) - 1 })
+        $heights=@(1..5 | ForEach-Object { Get-ArtLift $_ })
         foreach($values in @($scales,$heights)){
             Test-Condition ($null -ne $values[4] -and [math]::Abs($values[0]-$values[4]) -lt .001 -and [math]::Abs($values[1]-$values[3]) -lt .001 -and
                 [math]::Abs($values[1]/$values[2]-.6) -lt .05 -and [math]::Abs($values[0]/$values[2]-.2) -lt .05) 'Two symmetric levels of scale and lift'
@@ -121,7 +148,7 @@ try {
         $dock.RenderDock()
         $panel.SetPointer(209)
         Wait-Hover
-        $pair=$panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX + $panel.Children[3].Child.Child.RenderTransform.Children[0].ScaleX
+        $pair=(Get-ArtScale 2) + (Get-ArtScale 3)
         Test-Condition ($pair * 32 -le 69.01) 'Dense icons retain one pixel clearance'
         $dock.Settings.Size=44
         $dock.Settings.Gap=8
@@ -130,6 +157,13 @@ try {
         $dock.RenderDock()
     }
     $panel.ClearPointer()
+    $timer=$dockType.GetField('_sync',$flags).GetValue($dock)
+    $timer.Start()
+    try {
+        $dockType.GetField('_until',$flags).SetValue($dock,[DateTime]::UtcNow.AddSeconds(10))
+        $dockType.GetMethod('RestoreForExit',$flags).Invoke($dock,@())
+        Test-Condition ($timer.IsEnabled -and !$dockType.GetField('_until',$flags).GetValue($dock)) 'Cancelled logoff keeps sync but not pending hide'
+    } finally { $timer.Stop() }
     Test-Condition ($dock.Settings.Zoom -eq 125) 'Default magnification'
     $dock.Settings.ShowDesktopToggle=$true
     $dock.Settings.ShowTaskbarToggle=$true
@@ -170,7 +204,7 @@ try {
     $windows = $appWindow.GetMethod('Read', $static).Invoke($null, @())
     Test-Condition ($null -ne $windows) 'Window enumeration'
     $dockType.GetMethod('Tick', $flags).Invoke($dock, @())
-    Test-Condition ($panel.Children.Count -ge $initial + 5) 'Running tiles'
+    Test-Condition ($panel.Children.Count -eq $initial + 5) 'Preview excludes real running tiles'
     $prefs = [TuckDock.Views.SettingsWindow]::new($dock.Settings, $dock, [Action]{})
     foreach ($page in 0..6) { $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs, @([int]$page)) }
     Test-Condition ($null -ne $prefs.Content) 'Settings pages'

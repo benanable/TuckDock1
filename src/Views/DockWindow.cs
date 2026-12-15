@@ -252,8 +252,6 @@ public partial class DockWindow : Window
         RunningTiles();
         foreach (Border tile in _panel.Children)
         {
-            ToolTipService.SetPlacement(tile, PlacementMode.Top);
-            ToolTipService.SetVerticalOffset(tile, -Settings.Lift - Settings.Size * (_panel.MaxScale - 1) / 2 - 4);
             var art = tile.Child;
             tile.Child = null;
             tile.Child = new Decorator { Child = art, IsHitTestVisible = false };
@@ -351,7 +349,8 @@ public partial class DockWindow : Window
 
     internal void RestoreForExit()
     {
-        _sync.Stop();
+        // 注销可能被其他程序取消。只在 Closed 停止同步，避免取消后失去校正能力。
+        _until = null;
         Taskbar.RestoreOnExit();
         Icons.RestoreOnExit();
     }
