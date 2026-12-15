@@ -41,15 +41,45 @@ try {
     Test-Condition ($bounds -eq $now) 'Hover leaves dock and adjacent icons fixed'
     Test-Condition ($panel.Children[2].Child.Child.RenderTransform -is [Windows.Media.TransformGroup]) 'Only artwork has hover transform'
     if([Windows.SystemParameters]::ClientAreaAnimation){
-        function Wait-Hover {
-            $end=[datetime]::UtcNow.AddMilliseconds(450)
-            do { [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{},[Windows.Threading.DispatcherPriority]::Background); Start-Sleep -Milliseconds 12 } while ([datetime]::UtcNow -lt $end)
+        $motion=$panel.GetType().GetField('_hover',$flags).GetValue($panel)
+        $active=$motion.GetType().GetField('_active',$flags)
+        function Wait-Hover($ms=2000) {
+            $end=[datetime]::UtcNow.AddMilliseconds($ms)
+            do { [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([action]{},[Windows.Threading.DispatcherPriority]::Background); Start-Sleep -Milliseconds 12 } while ($active.GetValue($motion) -and [datetime]::UtcNow -lt $end)
+            if ($ms -eq 2000 -and $active.GetValue($motion)) { throw 'Hover did not settle' }
         }
         $panel.SetPointer(2.5*($panel.BaseSize+$panel.Spacing)+$panel.BaseSize/2)
         Wait-Hover
         $a=$panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX
         $b=$panel.Children[3].Child.Child.RenderTransform.Children[0].ScaleX
         Test-Condition ($a -gt 1.1 -and [math]::Abs($a-$b) -lt .01) 'Neighboring icons share the gap'
+        $gap=2.5*($panel.BaseSize+$panel.Spacing)+$panel.BaseSize/2
+        $panel.SetPointer($gap+.8)
+        Wait-Hover
+        Test-Condition ($panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX -eq $a) 'Tiny pointer jitter does not restart the spring'
+        $panel.GetType().GetMethod('LeavePointer',$flags).Invoke($panel,@())
+        $leaveAt=$motion.GetType().GetField('_leaveAt',$flags)
+        Test-Condition ($leaveAt.GetValue($motion) -ge .09) 'Grace period before falling back'
+        $panel.SetPointer($gap-.8)
+        Test-Condition ($leaveAt.GetValue($motion) -eq 0) 'Re-entry cancels the pending leave'
+        $signature=$dockType.GetField('_signature',$flags)
+        $signature.SetValue($dock,'sentinel')
+        $dockType.GetMethod('Tick',$flags).Invoke($dock,@())
+        Test-Condition ($signature.GetValue($dock) -eq 'sentinel') 'Background tick defers changes while hovering'
+        $dock.RenderDock()
+        Wait-Hover
+        Test-Condition ($panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX -eq $a) 'Short leave and rebuild preserve the hover'
+        Test-Condition ([Windows.Controls.ToolTipService]::GetPlacement($panel.Children[2]) -eq 'Top') 'Tooltip is anchored above its slot'
+        $track=$panel.GetType().GetMethod('TrackPointer',$flags)
+        $track.Invoke($panel,@([Windows.Point]::new($gap+6,-5)))
+        Wait-Hover
+        Test-Condition ($panel.Children[3].Child.Child.RenderTransform.Children[0].ScaleX -gt $b) 'Follow the raised artwork'
+        Test-Condition ($dock.AutoHide.ContactOverride.Invoke()) 'Raised artwork still holds the dock open'
+        $panel.SetPointer($gap+40)
+        Wait-Hover 35
+        $panel.SetPointer($gap-40)
+        Wait-Hover
+        Test-Condition ($panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX -gt $a) 'Reverse quickly without sticking'
         $panel.GetType().GetMethod('LeavePointer',$flags).Invoke($panel,@())
         $dock.RenderDock()
         Wait-Hover

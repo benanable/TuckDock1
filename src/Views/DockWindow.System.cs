@@ -84,8 +84,11 @@ public partial class DockWindow
             RenderDock();
         }
         if (_motion.Active || !Settings.Running || _dragged != null || _menu || _folder != null || Mouse.LeftButton == MouseButtonState.Pressed) return;
+        // 同一应用增减窗口不改变图标。在指针离开后再调整主栏宽度，点击时仍实时查询。
+        if (_panel.HasPointer) return;
         _windows = AppWindow.Read();
-        string signature = string.Join("|", _windows.Select(w => w.Handle.ToInt64()).OrderBy(h => h));
+        var paths = _windows.Select(w => w.Path).Distinct(StringComparer.OrdinalIgnoreCase);
+        string signature = string.Join("|", paths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase));
         if (signature == _signature) return;
         _signature = signature;
         RenderDock();
@@ -116,6 +119,7 @@ public partial class DockWindow
             if (pinned.Contains(group.Key)) continue;
             var item = new DockItem { Name = FilePath.GetFileNameWithoutExtension(group.Key), Path = group.Key };
             var tile = ButtonTile(Artwork(item), item.Name);
+            tile.Tag = item.Path;
             Mark(tile);
             tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; OpenApp(item, tile); };
             tile.MouseRightButtonUp += (_, e) => {

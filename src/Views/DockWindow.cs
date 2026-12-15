@@ -55,7 +55,7 @@ public partial class DockWindow : Window
         UseLayoutRounding = true;
         _motion = new DockMotion(_frame, _panel);
         AutoHide = new AutoHideController(this) { Motion = _motion };
-        AutoHide.ContactOverride = () => (_dragged != null && Settings.KeepDrag) || _menu ||
+        AutoHide.ContactOverride = () => (_panel.HasPointer && Settings.KeepHover) || (_dragged != null && Settings.KeepDrag) || _menu ||
             Application.Current.Windows.Cast<Window>().Any(w => w.IsVisible && (w is SettingsWindow or SearchWindow || w is FolderWindow && Settings.KeepFolder));
         if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged += ThemeChanged;
         _frame.Child = new ScrollViewer { Content = _panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
@@ -73,9 +73,12 @@ public partial class DockWindow : Window
             if (e.OriginalSource is Border tile && tile.Tag == _folder.Group) return;
             _folder.Dismiss();
         };
-        _panel.MouseMove += (_, e) => { if (_dragged == null && e.LeftButton == MouseButtonState.Released) _panel.SetPointer(e.GetPosition(_panel).X); };
+        PreviewMouseMove += (_, e) => {
+            if (_dragged == null && !_menu && e.LeftButton == MouseButtonState.Released)
+                _panel.TrackPointer(e.GetPosition(_panel));
+        };
         _panel.PreviewMouseLeftButtonDown += (_, _) => _panel.ClearPointer();
-        _panel.MouseLeave += (_, _) => _panel.LeavePointer();
+        MouseLeave += (_, _) => _panel.LeavePointer();
         _panel.MouseLeftButtonUp += (_, e) => { if (!Editing) _panel.SetPointer(e.GetPosition(_panel).X); };
         scroll.ScrollChanged += (_, e) => {
             if (e.HorizontalChange != 0 && _panel.IsMouseOver && !Editing) _panel.SetPointer(Mouse.GetPosition(_panel).X);
@@ -249,6 +252,8 @@ public partial class DockWindow : Window
         RunningTiles();
         foreach (Border tile in _panel.Children)
         {
+            ToolTipService.SetPlacement(tile, PlacementMode.Top);
+            ToolTipService.SetVerticalOffset(tile, -Settings.Lift - Settings.Size * (_panel.MaxScale - 1) / 2 - 4);
             var art = tile.Child;
             tile.Child = null;
             tile.Child = new Decorator { Child = art, IsHitTestVisible = false };

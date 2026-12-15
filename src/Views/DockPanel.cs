@@ -32,12 +32,25 @@ public class DockPanel : Panel
         if (BeforeRunning != AfterTools) Draw(BeforeRunning);
     }
 
+    private double _topAllowance;
+    internal bool HasPointer => _hover.HasPointer;
+
+    internal void TrackPointer(Point point)
+    {
+        // 只有从图标区抬起鼠标时才容许越过上沿，不扩大可点击区域。
+        double top = HasPointer ? -_topAllowance : 0;
+        if (point.X >= 0 && point.X <= ActualWidth && point.Y >= top && point.Y <= ActualHeight + (HasPointer ? 2 : 0))
+            SetPointer(point.X);
+        else LeavePointer();
+    }
+
     internal void BindHover(AppSettings prefs)
     {
         // 图像有 3px 内边距。图标很密时限制视觉放大，保持相邻点击区不变。
         double pitch = BaseSize + Spacing;
         double cap = Math.Max(0, (pitch - 1) / (BaseSize - 6) - 1);
         double zoom = Math.Min(MaxScale - 1, cap * (prefs.HoverStyle == 2 ? 1.15 : 1.45));
+        _topAllowance = prefs.Lift + BaseSize * zoom / 2 + 2;
         _hover.Bind(Children.Cast<Border>(), prefs, pitch, zoom, prefs.Lift);
     }
 

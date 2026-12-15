@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using TuckDock.Models;
 using TuckDock.Services;
 
 namespace TuckDock.Views;
@@ -74,7 +73,7 @@ internal sealed class HoverMotion
         int index = 0;
         foreach (var tile in tiles)
         {
-            object key = tile.Tag is DockItem item ? item : index;
+            object key = tile.Tag ?? index;
             if (_nodes.ContainsKey(key)) key = tile;
             var node = new Node(tile);
             if (previous.TryGetValue(key, out var old))
@@ -90,20 +89,24 @@ internal sealed class HoverMotion
         else if (!_active) Reset();
     }
 
+    internal bool HasPointer => _pointer.HasValue;
+
     internal void PointAt(Point point)
     {
         if (_nodes.Count == 0) return;
+        // 即使回到同一位置也要先撤销离开。相对上次接受的位置比较，缓慢移动仍能累积。
+        _leaveAt = 0;
+        if (_pointer is Point last && (point - last).LengthSquared <= 2.25) return;
         _pointer = point;
         _dirty = true;
-        _leaveAt = 0;
         Start();
     }
 
     internal void Leave()
     {
-        if (!_pointer.HasValue) return;
+        if (!_pointer.HasValue || _leaveAt > 0) return;
         Start();
-        _leaveAt = _clock.Elapsed.TotalSeconds + .05;
+        _leaveAt = _clock.Elapsed.TotalSeconds + .09;
     }
 
     private void Start()
