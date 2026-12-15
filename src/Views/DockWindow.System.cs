@@ -40,6 +40,12 @@ public partial class DockWindow
         }
         if (Settings.ShowDesktopToggle) yield return VisibilityButton(false);
         if (Settings.ShowTaskbarToggle) yield return VisibilityButton(true);
+        var dots = new System.Windows.Controls.Primitives.UniformGrid { Rows = 3, Columns = 3, Width = 26, Height = 26 };
+        for (int i = 0; i < 9; i++)
+            dots.Children.Add(new Border { Background = IconInk, Margin = new Thickness(1.5), CornerRadius = new CornerRadius(2) });
+        var center = ButtonTile(dots, L("应用中心", "App Center"), ToggleCenter);
+        center.Name = "AppCenter";
+        yield return center;
     }
 
     private void Extras()
@@ -89,7 +95,7 @@ public partial class DockWindow
             if (!Taskbar.SetVisible(false, out string error)) Warn(error);
             RenderDock();
         }
-        if (_motion.Active || Editing || _folder != null || _previewPanel != null || Mouse.LeftButton == MouseButtonState.Pressed) return;
+        if (_motion.Active || Editing || _folder != null || _appCenter != null || _previewPanel != null || Mouse.LeftButton == MouseButtonState.Pressed) return;
         // 同一应用增减窗口不改变图标。在指针离开后再调整主栏宽度，点击时仍实时查询。
         if (_panel.HasPointer || _panel.IsMouseOver || _candidate != null) return;
         if (!Settings.Running && AvailableWidth() == MaxWidth) return;

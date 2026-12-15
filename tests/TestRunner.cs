@@ -29,6 +29,97 @@ internal static class TestRunner
     [STAThread]
     private static int Main()
     {
+        Run("Catalog_LegacyAndHistory", () => {
+            string dir = NewTempDir();
+            try {
+                var config = new DockConfigService(dir);
+                const string old = "[g] 学习\n    环境一\tA.lnk\n    环境二\tB.lnk";
+                File.WriteAllText(config.FilePath, old);
+                var pins = config.Load();
+                var apps = config.Catalog;
+                Assert(apps.Count == 1 && apps[0].Children!.Count == 2, "沿用旧文件夹和两个不同的快捷方式");
+                Assert(File.ReadAllText(config.FilePath) == old, "只读升级不重写配置");
+                pins.Clear();
+                for (int i = 0; i < 40; i++) pins.Add(new DockItem { Name = "应用" + i, Path = i + ".exe" });
+                config.IncludeNewPins(new(), pins);
+                var store = new ShortcutStore(dir, dir);
+                while (pins.Count > 0) DockTree.Unpin(pins, pins[0], config.Recent, store, new());
+                Assert(config.Recent.Count == 30, "最近记录仍有限制");
+                config.Recent.Clear();
+                config.Save(pins);
+                var next = new DockConfigService(dir);
+                Assert(next.Load().Count == 0 && next.Recent.Count == 0, "空主栏保持为空");
+                Assert(next.Catalog.Count == 41 && next.Catalog.ContainsPath("0.exe"), "第一个入口仍在完整清单中");
+            } finally { Cleanup(dir); }
+        });
+        Run("Catalog_RemoveAndTrackMoves", () => {
+            string dir = NewTempDir();
+            try {
+                var config = new DockConfigService(dir);
+                File.WriteAllText(config.FilePath, "工具\tOld.lnk");
+                var pins = config.Load();
+                AppCatalog.Relocate(config.Catalog, "OLD.LNK", "Restored.lnk");
+                Assert(pins[0].Path == "Old.lnk" && config.Catalog.ContainsPath("Restored.lnk"), "路径随还原更新，不共用布局对象");
+                config.Catalog.Clear();
+                config.IncludeNewPins(pins, pins);
+                config.Save(pins);
+                var next = new DockConfigService(dir);
+                Assert(next.Load().Count == 1 && next.Catalog.Count == 0, "仅移出清单，重启不再填回");
+            } finally { Cleanup(dir); }
+        });
+        Run("Catalog_SearchAndPin", () => {
+            var a = new DockItem { Name = "Lab Alpha", Path = "a.lnk" };
+            var b = new DockItem { Name = "Lab Beta", Path = "b.lnk" };
+            var group = new DockItem { Name = "课程", Children = new() { a, b } };
+            var apps = new List<DockItem> { group };
+            Assert(AppCatalog.Search(apps, "  BETA ")[0] == b, "跨分组按名称检索");
+            var pins = new List<DockItem> { new() { Path = "A.lnk" } };
+            var copy = AppCatalog.ForPin(group, pins, path => path);
+            Assert(copy?.Children?.Count == 1 && copy.Children[0].Path == b.Path, "组内仅复制未固定项");
+            pins.Add(copy!);
+            Assert(AppCatalog.ForPin(b, pins, path => path) == null && group.Children!.Count == 2, "深层去重且保留原组");
+        });
+        Run("Catalog_ExistingFolderAndAppsOnly", () => {
+            var pins = new List<DockItem> { new() { Name = "研发", Children = new() {
+                new() { Name = "编辑器", Path = "edit.exe" }
+            } } };
+            var apps = new List<DockItem>();
+            AppCatalog.Include(apps, pins);
+            var before = DockTree.Snapshot(pins);
+            pins[0].Children!.Add(new DockItem { Name = "测试", Path = "test.lnk" });
+            pins.Add(new DockItem { Name = "测试文档", Path = @"D:\report.docx" });
+            AppCatalog.Include(apps, pins, before);
+            Assert(apps.Count == 1 && apps[0].Children!.Count == 2, "同名已有组内新增，文档不自动导入");
+            Assert(AppCatalog.Search(apps, "测试").Count == 1, "仅搜索应用");
+        });
+        Run("Catalog_RepairOnlyDamagedSection", () => {
+            string dir = NewTempDir();
+            try {
+                var config = new DockConfigService(dir);
+                File.WriteAllText(config.FilePath, "原主栏\ta.exe");
+                var pins = config.Load();
+                config.Catalog.Add(new DockItem { Name = "未固定", Path = "extra.lnk" });
+                config.Save(pins);
+                pins[0].Name = "最新主栏";
+                config.Save(pins);
+                string backup = File.ReadAllText(config.BackupPath);
+                File.WriteAllText(config.FilePath, "最新主栏\ta.exe\n[apps-v1] %%%");
+                var restored = config.Load();
+                Assert(restored[0].Name == "最新主栏" && config.Catalog.ContainsPath("extra.lnk"), "仅从备份恢复损坏的清单");
+                config.Save(restored);
+                Assert(File.ReadAllText(config.BackupPath) == backup, "首次重存保留完好备份");
+            } finally { Cleanup(dir); }
+        });
+        Run("Catalog_OptInPrograms", () => {
+            string dir = NewTempDir();
+            try {
+                var folder = Directory.CreateDirectory(Path.Combine(dir, "工具"));
+                File.WriteAllText(Path.Combine(folder.FullName, "样例.lnk"), "shortcut");
+                File.WriteAllText(Path.Combine(dir, "说明.txt"), "readme");
+                var found = ProgramShortcuts.Scan(new[] { dir, dir, Path.Combine(dir, "missing") });
+                Assert(found.Count == 1 && found[0].Name == "样例" && found[0].Path.EndsWith(".lnk"), "只导入应用入口，忽略不可访问目录和重复项");
+            } finally { Cleanup(dir); }
+        });
         Run("Dock_ExactAndOverflow", () => {
             var full = DockLayout.Fit(168, 36, 36, 8, 1, 2, 1);
             Assert(full.Pins == 2 && full.Running == 1 && !full.More, "四格刚好放满");

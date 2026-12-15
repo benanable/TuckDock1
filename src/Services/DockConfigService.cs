@@ -25,6 +25,13 @@ public class DockConfigService
     // 历史与布局共用一次原子替换。旧解析器会忽略没有制表符的历史行。
     private const string RecentPrefix = "[recent-v1] ";
     internal List<DockItem> Recent { get; } = new();
+    private const string CatalogPrefix = "[apps-v1] ";
+    internal List<DockItem> Catalog { get; } = new();
+    private bool _hasCatalog;
+    private bool _keepBackup;
+
+    internal void IncludeNewPins(List<DockItem> before, List<DockItem> pins) =>
+        AppCatalog.Include(Catalog, pins, before);
 
     private readonly string _dir;
     private readonly string _file;
@@ -98,6 +105,21 @@ public class DockConfigService
     /// </summary>
     public List<DockItem> Load()
     {
+        Catalog.Clear();
+        _hasCatalog = false;
+        _keepBackup = false;
+        var pins = LoadPins();
+        if (!_hasCatalog)
+        {
+            AppCatalog.Include(Catalog, pins);
+            AppCatalog.Include(Catalog, Recent);
+            _hasCatalog = true;
+        }
+        return pins;
+    }
+
+    private List<DockItem> LoadPins()
+    {
         Recent.Clear();
         if (!File.Exists(_file))
         {
@@ -111,8 +133,9 @@ public class DockConfigService
             var items = ReadLayout(lines);
 
             // 文件里有内容却解析不出任何条目 —— 说明内容损坏。
-            // 用户主动清空时文件是 0 字节（Save 写入空数组），两种情形必须区分开。
-            if (items.Count == 0 && (lines.Any(l => !IsRecent(l)) || lines.Length > 0 && Recent.Count == 0))
+            // 空主栏可以只有应用清单或历史记录。
+            if (items.Count == 0 && (lines.Any(l => !IsRecent(l) && !IsCatalog(l)) ||
+                lines.Length > 0 && Recent.Count == 0 && !_hasCatalog))
             {
                 LogService.Error("配置文件内容无法解析，尝试从备份恢复");
                 List<DockItem>? recovered = TryLoadBackup();
@@ -149,6 +172,14 @@ public class DockConfigService
             lines.Add(RecentPrefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join("\n", tree))));
         }
 
+        // 独立清单与固定布局同一次替换。显式空清单不能在重启时被旧记录填回。
+        if (_hasCatalog)
+        {
+            var tree = new List<string>();
+            Serialize(Catalog, 0, tree);
+            lines.Add(CatalogPrefix + (tree.Count == 0 ? "-" :
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join("\n", tree)))));
+        }
         string temp = _file + ".tmp";
         try
         {
@@ -157,7 +188,8 @@ public class DockConfigService
             if (File.Exists(_file))
             {
                 // File.Replace 在同一磁盘上是原子替换，并把旧文件保留为 .bak。
-                File.Replace(temp, _file, BackupPath, ignoreMetadataErrors: true);
+                File.Replace(temp, _file, _keepBackup ? null : BackupPath, ignoreMetadataErrors: true);
+                _keepBackup = false;
             }
             else
             {
@@ -184,10 +216,45 @@ public class DockConfigService
     }
 
     private static bool IsRecent(string line) => line.StartsWith(RecentPrefix, StringComparison.Ordinal) && !line.Contains("\t");
+    private static bool IsCatalog(string line) => line.StartsWith(CatalogPrefix, StringComparison.Ordinal) && !line.Contains("\t");
+
+    private bool TryCatalog(string? row)
+    {
+        if (row == null) return false;
+        var data = row.Substring(CatalogPrefix.Length);
+        if (data == "-") return true;
+        try
+        {
+            var text = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(data));
+            var entries = ParseFile(text.Split('\n'));
+            var check = new List<string>();
+            Serialize(entries, 0, check);
+            if (entries.Count == 0 || text != string.Join("\n", check)) return false;
+            Catalog.AddRange(entries);
+            return true;
+        }
+        catch (Exception ex) when (ex is FormatException or DecoderFallbackException) { return false; }
+    }
 
     private List<DockItem> ReadLayout(string[] lines)
     {
         Recent.Clear();
+        Catalog.Clear();
+        var rowApps = lines.FirstOrDefault(IsCatalog);
+        _hasCatalog = TryCatalog(rowApps);
+        if (rowApps != null && !_hasCatalog)
+        {
+            // 清单单独受损时保留最新主栏，避免用损坏的主文件覆盖最后一份有效备份。
+            _keepBackup = true;
+            try
+            {
+                if (File.Exists(BackupPath))
+                    _hasCatalog = TryCatalog(File.ReadLines(BackupPath, Encoding.UTF8).FirstOrDefault(IsCatalog));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { LogService.Warn("无法读取清单备份：" + ex.Message); }
+            LogService.Warn(_hasCatalog ? "已从备份恢复应用清单" : "应用清单损坏，从固定项与最近记录重建");
+        }
         foreach (var row in lines.Where(IsRecent))
         {
             if (Recent.Count == DockTree.HistoryLimit) break;
@@ -199,7 +266,7 @@ public class DockConfigService
             }
             catch (FormatException) { LogService.Warn("跳过损坏的取消固定记录"); }
         }
-        return ParseFile(lines.Where(line => !IsRecent(line)).ToArray());
+        return ParseFile(lines.Where(line => !IsRecent(line) && !IsCatalog(line)).ToArray());
     }
 
     private List<DockItem>? TryLoadBackup()

@@ -44,14 +44,7 @@ public partial class DockWindow
             });
             return;
         }
-        List<DockItem>? Parent(List<DockItem> list)
-        {
-            if (list.Contains(pin)) return list;
-            foreach (var child in list)
-                if (child.Children != null && Parent(child.Children) is { } owner) return owner;
-            return null;
-        }
-        if (Parent(_items) is { } list) Unpin(list, pin);
+        if (AppCatalog.Parent(_items, pin) is { } list) Unpin(list, pin);
     }
 
     internal void NewGroup() => Rename(new DockItem { Name = T("group.default"), Children = new() }, true);

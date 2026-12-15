@@ -18,26 +18,42 @@ public partial class DockWindow
 {
     private List<DockItem>? _undo;
     private List<DockItem>? _undoRecent;
+    private List<DockItem>? _undoCatalog;
     private DockItem? _dragged;
     private List<DockItem>? _source;
     private Border? _hint;
     private DateTime _hover;
-    internal bool Editing => _dragged != null || _menu;
+    internal bool Editing => _dragged != null || _catalogDrag != null || _menu;
     private bool _center;
     private readonly List<(string From, string To)> _moves = new();
 
+    private void UndoLastEdit()
+    {
+        if (_undo == null) return;
+        _folder?.Close();
+        Edit(() => {
+            _items.Clear(); _items.AddRange(_undo);
+            _config.Recent.Clear(); _config.Recent.AddRange(_undoRecent!);
+            _config.Catalog.Clear(); _config.Catalog.AddRange(_undoCatalog!);
+        }, undoable: false, restoreSnapshot: true);
+    }
+
     // 保存失败时还原内存树，并尽力将本次收纳的快捷方式移回原位。
-    private void Edit(Action update, bool undoable = true, bool refreshFolder = true)
+    private void Edit(Action update, bool undoable = true, bool refreshFolder = true, bool restoreSnapshot = false)
     {
         var before = DockTree.Snapshot(_items);
         var history = DockTree.Snapshot(_config.Recent);
+        var catalog = DockTree.Snapshot(_config.Catalog);
         _moves.Clear();
         try
         {
             update();
+            foreach (var move in _moves) AppCatalog.Relocate(_config.Catalog, move.From, move.To);
+            if (!restoreSnapshot) _config.IncludeNewPins(before, _items);
             _config.Save(_items);
             _undo = undoable && _moves.Count == 0 ? before : null;
             _undoRecent = _undo == null ? null : history;
+            _undoCatalog = _undo == null ? null : catalog;
         }
         catch (Exception ex)
         {
@@ -45,7 +61,9 @@ public partial class DockWindow
             _items.AddRange(before);
             _config.Recent.Clear();
             _config.Recent.AddRange(history);
-            _undo = _undoRecent = null;
+            _config.Catalog.Clear();
+            _config.Catalog.AddRange(catalog);
+            _undo = _undoRecent = _undoCatalog = null;
             foreach (var move in _moves.AsEnumerable().Reverse())
             {
                 try { File.Move(move.To, move.From); }
@@ -56,6 +74,7 @@ public partial class DockWindow
             Warn(ex.Message);
         }
         _moves.Clear();
+        _appCenter?.Refresh();
         if (!refreshFolder) return;
         RenderDock();
         _folder?.Refresh();
@@ -186,7 +205,7 @@ public partial class DockWindow
             e.Handled = true;
             e.Effects = DragDropEffects.None;
             if ((e.AllowedEffects & DragDropEffects.Copy) == 0 ||
-                (_dragged == null && !e.Data.GetDataPresent(DataFormats.FileDrop))) return;
+                (_dragged == null && _catalogDrag == null && !e.Data.GetDataPresent(DataFormats.FileDrop))) return;
             int index = list.Count;
             DockItem? merge = null;
             if (tile != null && item != null)
@@ -212,7 +231,9 @@ public partial class DockWindow
             e.Effects = DragDropEffects.Copy;
             if (!drop) return;
             ClearHint();
-            if (_dragged != null && _source != null)
+            if (_catalogDrag != null)
+                PinFromCatalog(_catalogDrag, list, index, merge);
+            else if (_dragged != null && _source != null)
             {
                 if (_dragged == item) return;
                 if (_source == _overflowRunning) Import(new[] { _dragged.Path }, list, index, merge);

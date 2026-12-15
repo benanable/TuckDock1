@@ -63,7 +63,7 @@ public partial class DockWindow
     {
         var tile = _candidate;
         CancelDwell();
-        if (tile?.IsVisible != true || Editing || Mouse.LeftButton == MouseButtonState.Pressed ||
+        if (tile?.IsVisible != true || Editing || _appCenter != null || Mouse.LeftButton == MouseButtonState.Pressed ||
             (_folder != null && Window.GetWindow(tile) == this) ||
             _previewPanel?.AnchoredAt(tile) == true) return;
         var windows = WindowsFor(_candidatePath);

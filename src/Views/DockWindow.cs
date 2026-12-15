@@ -55,7 +55,7 @@ public partial class DockWindow : Window
         UseLayoutRounding = true;
         _motion = new DockMotion(_frame, _panel);
         AutoHide = new AutoHideController(this) { Motion = _motion };
-        AutoHide.ContactOverride = () => _previewPanel != null || (_panel.HasPointer && Settings.KeepHover) || (_dragged != null && Settings.KeepDrag) || _menu ||
+        AutoHide.ContactOverride = () => _appCenter != null || _previewPanel != null || (_panel.HasPointer && Settings.KeepHover) || (_dragged != null && Settings.KeepDrag) || _menu ||
             Application.Current.Windows.Cast<Window>().Any(w => w.IsVisible && (w is SettingsWindow or SearchWindow || w is FolderWindow && Settings.KeepFolder));
         if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged += ThemeChanged;
         _frame.Child = new ScrollViewer { Content = _panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
@@ -71,6 +71,7 @@ public partial class DockWindow : Window
         Content = _frame;
         AcceptDrops(_frame, _items);
         PreviewMouseUp += (_, e) => {
+            if (_appCenter != null && !Editing && e.OriginalSource is not Border { Name: "AppCenter" }) _appCenter.Close();
             if (_folder == null || Editing) return;
             // 原文件夹图标单独处理开关和右键改名。
             if (e.OriginalSource is Border tile && tile.Tag == _folder.Group) return;
@@ -284,17 +285,12 @@ public partial class DockWindow : Window
     {
         var menu = new ContextMenu();
         Option(menu, T("tray.settings"), OpenSettings);
+        Option(menu, L("应用中心", "App Center"), ToggleCenter);
         Option(menu, L("新建文件夹", "New folder"), () => {
             var group = new DockItem { Name = T("group.default"), Children = new() };
             Rename(group, true);
         });
-        if (_undo != null) Option(menu, L("撤销上次整理", "Undo last edit"), () => {
-            _folder?.Close();
-            Edit(() => {
-                _items.Clear(); _items.AddRange(_undo!);
-                _config.Recent.Clear(); _config.Recent.AddRange(_undoRecent!);
-            }, false);
-        });
+        if (_undo != null) Option(menu, L("撤销上次整理", "Undo last edit"), UndoLastEdit);
         Option(menu, T("dock.search"), () => new SearchWindow { OpenResult = item => OpenApp(item, _frame) }.Show());
         menu.Items.Add(new Separator());
         if (TaskbarHidden) Option(menu, L("临时显示系统任务栏（15 秒）", "Show taskbar for 15 seconds"), RevealTaskbar);
@@ -313,7 +309,7 @@ public partial class DockWindow : Window
         if (tile != null) tile.ToolTip = item.Name;
     }
 
-    internal void Rename(DockItem item, bool create = false)
+    internal void Rename(DockItem item, bool create = false, List<DockItem>? destination = null)
     {
         var input = new TextBox { Text = item.Name, Margin = new Thickness(14), Padding = new Thickness(6), MaxLength = 48 };
         var ok = new Button { Content = L("确定", "OK"), IsDefault = true, Width = 84, Height = 30, Margin = new Thickness(0, 0, 0, 14) };
@@ -322,7 +318,7 @@ public partial class DockWindow : Window
             ResizeMode = ResizeMode.NoResize, Content = new StackPanel { Children = { input, ok } } };
         ok.Click += (_, _) => { if (input.Text.Trim().Length > 0) dialog.DialogResult = true; };
         dialog.Loaded += (_, _) => { input.Focus(); input.SelectAll(); };
-        if (dialog.ShowDialog() == true) Edit(() => { item.Name = input.Text.Trim(); if (create) _items.Add(item); });
+        if (dialog.ShowDialog() == true) Edit(() => { item.Name = input.Text.Trim(); if (create) (destination ?? _items).Add(item); });
     }
 
     internal double FolderCenter(DockItem item)

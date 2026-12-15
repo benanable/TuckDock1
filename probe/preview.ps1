@@ -26,7 +26,7 @@ try {
     $initial = $root.Count
     $panel = $dockType.GetField('_panel', $flags).GetValue($dock)
     Test-Condition (!$dock.IsHitTestVisible) 'Isolated preview does not accept user clicks'
-    Test-Condition ($panel.Children.Count -eq $initial + 2) 'Compact layout on first launch'
+    Test-Condition ($panel.Children.Count -eq $initial + 3) 'Start, search and app center on first launch'
     Test-Condition ($dock.Settings.Size -eq 44 -and $dock.Settings.Radius -eq 22) 'Floating layout defaults'
     Test-Condition ($dock.Content.Margin.Bottom -gt 0 -and $dock.Content.Effect -ne $null) 'Space for soft shadow'
     $dock.Settings.Alpha = 0
@@ -110,7 +110,7 @@ try {
         Test-Condition ($panel.Children[$panel.Children.Count-1].Tag -eq $Exe) 'Update a running tile after leaving'
         $running.Clear()
         $dockType.GetMethod('Tick',$flags).Invoke($dock,@())
-        Test-Condition ($panel.Children.Count -eq $initial+2) 'Remove a closed app after refresh'
+        Test-Condition ($panel.Children.Count -eq $initial+3) 'Remove a closed app after refresh'
         $style=$dock.Settings.GetType().GetProperty('HoverStyle',$flags)
         foreach($id in @(0,2)){
             $style.SetValue($dock.Settings,[int]$id)
@@ -168,11 +168,11 @@ try {
     $dock.Settings.ShowDesktopToggle=$true
     $dock.Settings.ShowTaskbarToggle=$true
     $dock.RenderDock()
-    Test-Condition ($panel.Children.Count -eq $initial + 4) 'Dock layout with both visibility controls'
+    Test-Condition ($panel.Children.Count -eq $initial + 5) 'Dock layout with both visibility controls'
     Test-Condition ($panel.Children[2].Name -eq 'DesktopToggle' -and $panel.Children[3].Name -eq 'TaskbarToggle') 'Taskbar next to desktop'
     $dock.Settings.ShowTaskbarToggle = $false
     $dock.RenderDock()
-    Test-Condition ($panel.Children.Count -eq $initial + 3 -and $panel.Children[2].Name -eq 'DesktopToggle') 'Independent taskbar button'
+    Test-Condition ($panel.Children.Count -eq $initial + 4 -and $panel.Children[2].Name -eq 'DesktopToggle') 'Independent taskbar button'
     $dock.Settings.ShowTaskbarToggle = $true
     $dock.Settings.ShowDesktopToggle = $false
     $dock.RenderDock()
@@ -204,7 +204,7 @@ try {
     $windows = $appWindow.GetMethod('Read', $static).Invoke($null, @())
     Test-Condition ($null -ne $windows) 'Window enumeration'
     $dockType.GetMethod('Tick', $flags).Invoke($dock, @())
-    Test-Condition ($panel.Children.Count -eq $initial + 5) 'Preview excludes real running tiles'
+    Test-Condition ($panel.Children.Count -eq $initial + 6) 'Preview excludes real running tiles'
     $prefs = [TuckDock.Views.SettingsWindow]::new($dock.Settings, $dock, [Action]{})
     foreach ($page in 0..6) { $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs, @([int]$page)) }
     Test-Condition ($null -ne $prefs.Content) 'Settings pages'
