@@ -1,6 +1,6 @@
 # TuckDock 交接入口
 
-**截至 2026-12-14**　最近发布的是 [0.2.0 Preview 5](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.5)，对应提交 `c3a21c6`。本轮只整理文档。应用收纳、多窗口预览和应用中心已讨论，尚未实现。
+**截至 2026-12-15**　最近发布的是 [0.2.0 Preview 5](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.5)，对应提交 `c3a21c6`。主分支已改进重新登录时的显隐、悬停稳定性与两级联动，尚未发版。仍需实际重新登录和长时间鼠标悬停体验。应用收纳、多窗口预览和应用中心已讨论，尚未实现。
 
 ## 下次从哪里开始
 
