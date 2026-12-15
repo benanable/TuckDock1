@@ -37,10 +37,11 @@ internal static class AppHost
         bool onceMode = HasFlag(args, "--once");
         bool preview = screenshotMode;
         string dataDir = preview ? Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")) : new DockConfigService().DataDirectory;
-        bool recovery = File.Exists(Path.Combine(dataDir, IconVisibilityController.FlagFileName))
-            || File.Exists(Path.Combine(dataDir, TaskbarVisibilityController.FlagFileName));
+        bool recovery = false;
         if (!preview)
         {
+            recovery = VisibilityController.PauseAfterCrash(dataDir, LogonSession.StartUtc());
+            if (recovery) LogService.Warn("本次登录异常恢复，跳过自动隐藏");
             IconVisibilityController.RecoverStaleState(dataDir);
             TaskbarVisibilityController.RecoverStaleState(dataDir);
         }
@@ -61,6 +62,7 @@ internal static class AppHost
 
         var window = new DockWindow(preview ? dataDir : null);
         window.Settings = settings;
+        if (!preview) app.SessionEnding += (_, _) => window.RestoreForExit();
         // 窗口和退出入口准备好后再应用。异常恢复启动、截图和短时验证均保留系统原状。
         if (!preview && !onceMode && !recovery && settings.RememberVisibility)
         {

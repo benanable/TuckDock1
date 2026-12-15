@@ -88,6 +88,8 @@ public partial class DockWindow : Window
             if (!_preview) { Tick(); _motion.Play(Settings, true); _sync.Start(); }
         };
         _sync.Tick += (_, _) => {
+            if (!Settings.RememberVisibility || !Settings.HideDesktop) Icons.CancelStartupHide();
+            if (!Settings.RememberVisibility || !Settings.HideTaskbar) Taskbar.CancelStartupHide();
             bool iconsBefore = Icons.DesiredVisible, taskbarBefore = Taskbar.DesiredVisible;
             Icons.SyncToDesired();
             Taskbar.SyncToDesired();
@@ -100,7 +102,7 @@ public partial class DockWindow : Window
             if (_feedback != null) _feedback.IsOpen = false;
             AutoHide.Dispose();
             StopExtras();
-            if (!_preview) { Icons.RestoreOnExit(); Taskbar.RestoreOnExit(); }
+            if (!_preview) RestoreForExit();
         };
     }
 
@@ -342,14 +344,19 @@ public partial class DockWindow : Window
 
     internal bool TaskbarHidden => _until.HasValue || !Taskbar.DesiredVisible;
 
+    internal void RestoreForExit()
+    {
+        _sync.Stop();
+        Taskbar.RestoreOnExit();
+        Icons.RestoreOnExit();
+    }
+
     internal void ApplyVisibility()
     {
         if (!Settings.RememberVisibility || (!Settings.HideDesktop && !Settings.HideTaskbar)) return;
         bool entering = _motion.Active && AutoHide.IsExpanded;
-        if (Settings.HideDesktop && Icons.DesiredVisible && !Icons.SetVisible(false, out string iconError))
-            Warn(iconError);
-        if (Settings.HideTaskbar && Taskbar.DesiredVisible && !Taskbar.SetVisible(false, out string barError))
-            Warn(barError);
+        if (Settings.HideDesktop) Icons.HideAtStartup();
+        if (Settings.HideTaskbar) Taskbar.HideAtStartup();
         // 重建入口会清除旧图层，在新的任务栏位置继续显示启动动效。
         RenderDock();
         if (entering) _motion.Play(Settings, true);

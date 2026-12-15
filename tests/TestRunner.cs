@@ -284,6 +284,56 @@ internal static class TestRunner
             Assert(!d.Show(2200,true,true,true,false,true,true,800), "全屏禁止弹出");
             Assert(d.Show(2600,true,false,false,true,true,false,800), "菜单或拖动期间保持");
         });
+        Run("Visibility_NewLogonHonorsSavedChoiceButCrashPauses", () => {
+            string dir = NewTempDir();
+            try {
+                var time = DateTime.UtcNow.AddMinutes(-5);
+                var file = Path.Combine(dir, TaskbarVisibilityController.FlagFileName);
+                File.WriteAllText(file, "pid=1");
+                File.SetLastWriteTimeUtc(file, time.AddHours(-1));
+                Assert(!VisibilityController.PauseAfterCrash(dir, time), "上次登录留下的标记不应阻止重新隐藏");
+                Assert(VisibilityController.PauseAfterCrash(dir, null), "时间不确定时先恢复");
+                File.WriteAllText(Path.Combine(dir, IconVisibilityController.FlagFileName), "pid=2");
+                Assert(VisibilityController.PauseAfterCrash(dir, time), "本次登录有异常则保护恢复入口");
+            } finally { Cleanup(dir); }
+        });
+        Run("Visibility_StartupWaitsForExplorerThenRestores", () => {
+            string dir = NewTempDir();
+            try {
+                var target = new FakeTarget { Ready = false };
+                var control = new VisibilityController(dir, "test.flag", target);
+                control.HideAtStartup();
+                target.Ready = true;
+                target.Visible = false;
+                control.SyncToDesired();
+                Assert(target.SetCalls == 0, "不接管尚未显示的窗口");
+                target.Visible = true;
+                control.SyncToDesired();
+                Assert(!target.Visible && !control.DesiredVisible, "等待 Explorer 就绪后隐藏");
+                target.Visible = true;
+                control.SyncToDesired();
+                Assert(!target.Visible, "登录期间重绘后重新隐藏");
+                control.RestoreOnExit();
+                Assert(target.Visible && !File.Exists(Path.Combine(dir, "test.flag")), "退出恢复并清理标记");
+            } finally { Cleanup(dir); }
+        });
+        Run("Visibility_StartupIsBoundedAndUserCanCancel", () => {
+            string dir = NewTempDir();
+            try {
+                foreach (string action in new[] { "用户显示", "退出", "超时" })
+                {
+                    var target = new FakeTarget { SetResult = false };
+                    var control = new VisibilityController(dir, "test.flag", target);
+                    control.HideAtStartup();
+                    if (action == "超时") for (int i = 0; i < 30; i++) control.SyncToDesired();
+                    target.SetResult = true;
+                    if (action == "用户显示") control.SetVisible(true, out _);
+                    if (action == "退出") control.RestoreOnExit();
+                    control.SyncToDesired();
+                    Assert(target.Visible, action + "后不能再隐藏");
+                }
+            } finally { Cleanup(dir); }
+        });
         Run("Visibility_FailedRestoreDoesNotRehide", () => {
             string dir = NewTempDir();
             try {
@@ -470,14 +520,14 @@ internal static class TestRunner
         Run("P0-5 DockConfig_ReSave_CreatesBackup", ReSaveCreatesBackup);
         Run("P0-5 DockConfig_CorruptFile_FallsBackToBackup", CorruptFileFallsBack);
         Run("P0-5 DockConfig_Save_LeavesNoTempFile", SaveLeavesNoTempFile);
-        Run("IconController_DesiredVisible_DefaultsTrue", IconControllerDefaultsVisible);
+        Run("IconController_UsesInitialVisibility", IconControllerInitialVisibility);
         Run("IconController_RecoverStale_WithoutFlag_NoOp", RecoverStaleWithoutFlagIsNoOp);
         Run("c7 DockConfig_NestedGroups_Parse", NestedGroupsParse);
         Run("c7 DockConfig_NestedGroups_RoundTrip", NestedGroupsRoundTrip);
         Run("c8 Search_IsOfficeFile_TrueForOffice", SearchIsOfficeFileTrue);
         Run("c8 Search_IsOfficeFile_FalseForOther", SearchIsOfficeFileFalseForOther);
         Run("c8 Search_Matches_IgnoresCase", SearchMatchesIgnoresCase);
-        Run("c11 TaskbarController_DesiredVisible_DefaultsTrue", TaskbarControllerDefaultsVisible);
+        Run("c11 TaskbarController_UsesInitialVisibility", TaskbarControllerInitialVisibility);
         Run("c11 TaskbarController_RecoverStale_WithoutFlag_NoOp", TaskbarRecoverStaleWithoutFlagIsNoOp);
         Run("c11 VisibilityController_SetVisible_Hidden_WritesFlag", CoreHiddenWritesFlag);
         Run("c11 VisibilityController_SetVisible_Visible_ClearsFlag", CoreVisibleClearsFlag);
@@ -613,14 +663,15 @@ internal static class TestRunner
         }
     }
 
-    /// <summary>新控制器的期望状态默认是「图标可见」，不能一启动就把用户图标藏起来。</summary>
-    private static void IconControllerDefaultsVisible()
+    /// <summary>启动时尊重已有的可见性，无法读取时默认可见。</summary>
+    private static void IconControllerInitialVisibility()
     {
         string dir = NewTempDir();
         try
         {
+            bool expected = !DesktopIconService.TryGetVisible(out bool visible) || visible;
             var controller = new IconVisibilityController(dir);
-            Assert(controller.DesiredVisible, "新控制器的期望状态应为可见");
+            Assert(controller.DesiredVisible == expected, "桌面初始状态应与系统一致");
         }
         finally
         {
@@ -943,13 +994,14 @@ internal static class TestRunner
 
     // ---------------- c11：任务栏控制器接口（与桌面图标共用核心） ----------------
 
-    private static void TaskbarControllerDefaultsVisible()
+    private static void TaskbarControllerInitialVisibility()
     {
         string dir = NewTempDir();
         try
         {
+            bool expected = !TaskbarService.TryGetVisible(out bool visible) || visible;
             var controller = new TaskbarVisibilityController(dir);
-            Assert(controller.DesiredVisible, "新任务栏控制器的期望状态应为可见");
+            Assert(controller.DesiredVisible == expected, "任务栏初始状态应与系统一致");
         }
         finally
         {
@@ -980,6 +1032,7 @@ internal static class TestRunner
     {
         public string DisplayName => "测试目标";
         public bool Visible = true;
+        public bool Ready = true;
         public bool SetResult = true;
         public int SetCalls;
         public bool LastSetTarget;
@@ -999,7 +1052,7 @@ internal static class TestRunner
         public bool TryGetVisible(out bool visible)
         {
             visible = Visible;
-            return true;
+            return Ready;
         }
     }
 

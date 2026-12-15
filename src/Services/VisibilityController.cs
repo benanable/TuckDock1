@@ -79,6 +79,12 @@ public class VisibilityController
     /// <summary>设置并立即应用可见性；成功后同步标记文件。</summary>
     public bool SetVisible(bool visible, out string error)
     {
+        CancelStartupHide();
+        return Apply(visible, out error);
+    }
+
+    private bool Apply(bool visible, out string error)
+    {
         error = string.Empty;
         if (!visible && !_owned)
         {
@@ -116,9 +122,51 @@ public class VisibilityController
         return true;
     }
 
+    // 首次渲染后立即尝试，余下机会交给主栏现有的两秒同步，不阻塞等待 Explorer。
+    private int _remaining;
+    internal void CancelStartupHide() => _remaining = 0;
+
+    internal void HideAtStartup()
+    {
+        if (_owned) return;
+        _remaining = 16;
+        SyncToDesired();
+    }
+
+    private void TryStartupHide()
+    {
+        _remaining--;
+        string error = "系统窗口尚未就绪";
+        if (_target.TryGetVisible(out bool actual))
+        {
+            _desiredVisible = actual;
+            // 先处理仍未恢复的旧记录，不能直接覆盖其中的工作区坐标。
+            if (File.Exists(_flagPath))
+            {
+                if (!Apply(true, out error) || File.Exists(_flagPath))
+                {
+                    if (_remaining == 0) LogService.Warn(_target.DisplayName + "恢复未完成，停止自动隐藏：" + error);
+                    return;
+                }
+                actual = true;
+            }
+            if (actual && Apply(false, out error) && _owned)
+            {
+                _remaining = 0;
+                return;
+            }
+        }
+        if (_remaining == 0) LogService.Warn(_target.DisplayName + "登录时未能自动隐藏，停止重试：" + error);
+    }
+
     /// <summary>按期望状态校正实际状态（定时轮询用）。</summary>
     public void SyncToDesired()
     {
+        if (_remaining > 0)
+        {
+            TryStartupHide();
+            return;
+        }
         if (!_owned)
         {
             // 不接管用户在 Windows 中主动隐藏的窗口，只刷新菜单状态。
@@ -147,6 +195,7 @@ public class VisibilityController
     /// <summary>恢复可见并清除标记。退出路径统一调用这里。</summary>
     public void RestoreOnExit()
     {
+        CancelStartupHide();
         if (!_owned) return;
 
         if (SetVisible(true, out string error))
@@ -181,6 +230,24 @@ public class VisibilityController
         {
             LogService.Warn("恢复" + target.DisplayName + "失败（标记保留）：" + error);
         }
+    }
+
+    // 同一次登录内留下的标记可能来自崩溃。无法确认来源时宁可先恢复。
+    internal static bool PauseAfterCrash(string directory, DateTime? logonUtc)
+    {
+        foreach (var name in new[] { IconVisibilityController.FlagFileName, TaskbarVisibilityController.FlagFileName })
+        {
+            string path = Path.Combine(directory, name);
+            if (!File.Exists(path)) continue;
+            if (!logonUtc.HasValue) return true;
+            try
+            {
+                var written = File.GetLastWriteTimeUtc(path);
+                if (written.Year <= 1601 || written >= logonUtc.Value) return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
+        }
+        return false;
     }
 
     private bool WriteFlag()

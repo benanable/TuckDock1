@@ -17,6 +17,9 @@ public class TaskbarVisibilityController
     /// <summary>当前期望的任务栏可见性。</summary>
     public bool DesiredVisible => _core.DesiredVisible;
 
+    internal void HideAtStartup() => _core.HideAtStartup();
+    internal void CancelStartupHide() => _core.CancelStartupHide();
+
     /// <summary>设置并立即应用任务栏可见性；成功后同步标记文件。</summary>
     public bool SetVisible(bool visible, out string error) => _core.SetVisible(visible, out error);
 

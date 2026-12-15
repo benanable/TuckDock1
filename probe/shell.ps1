@@ -59,8 +59,16 @@ function Wait-Ui([int]$ms) {
 $w=New-TestWindow
 "before zoomed WPF $(Get-TestRect $w)"
 try {
-  $e=''
-  if(!$c.SetVisible($false,[ref]$e)){throw $e}
+  $static=[Reflection.BindingFlags]'NonPublic,Static'
+  $instance=[Reflection.BindingFlags]'NonPublic,Instance'
+  $assembly=$dock.GetType().Assembly
+  $session=$assembly.GetType('TuckDock.Services.LogonSession').GetMethod('StartUtc',$static).Invoke($null,@())
+  if (!$session -or $session -gt [DateTime]::UtcNow) { throw 'No valid logon time' }
+  $dock.Settings.RememberVisibility=$true
+  $dock.Settings.HideTaskbar=$true
+  $dock.GetType().GetMethod('ApplyVisibility',$instance).Invoke($dock,@())
+  if ($c.DesiredVisible -or [Geo]::IsWindowVisible($tray)) { throw 'Startup did not hide taskbar' }
+  'PASS remembered hide on startup'
   "hidden work=$([Geo]::Rect(0))"
   Wait-Ui 400
   $w2=New-TestWindow
@@ -83,7 +91,7 @@ try {
   }
 } finally {
   if(Test-Overflow){$toggle.Invoke($dock,@()); Wait-Ui 200}
-  $c.RestoreOnExit()
+  $dock.GetType().GetMethod('RestoreForExit',[Reflection.BindingFlags]'NonPublic,Instance').Invoke($dock,@())
   $dock.Close()
   $app.Shutdown()
   Wait-Ui 300
