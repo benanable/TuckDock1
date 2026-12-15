@@ -46,12 +46,10 @@ public class DockPanel : Panel
 
     internal void BindHover(AppSettings prefs)
     {
-        // 图像有 3px 内边距。图标很密时限制视觉放大，保持相邻点击区不变。
-        double pitch = BaseSize + Spacing;
-        double cap = Math.Max(0, (pitch - 1) / (BaseSize - 6) - 1);
-        double zoom = Math.Min(MaxScale - 1, cap * (prefs.HoverStyle == 2 ? 1.15 : 1.45));
+        double zoom = MaxScale - 1;
         _topAllowance = prefs.Lift + BaseSize * zoom / 2 + 2;
-        _hover.Bind(Children.Cast<Border>(), prefs, pitch, zoom, prefs.Lift);
+        // 按最宽的文件夹底板计算，每侧有 2 个逻辑像素的边距。
+        _hover.Bind(Children.Cast<Border>(), prefs, BaseSize + Spacing, zoom, prefs.Lift, BaseSize - 4);
     }
 
     /// <summary>以面板内的横坐标更新悬停目标。</summary>

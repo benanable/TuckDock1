@@ -5,13 +5,21 @@ namespace TuckDock.Services;
 internal static class HoverProfile
 {
     // 距离以相邻中心间距为单位。末端淡出到零，避免远处突然跳变。
-    internal static double Weight(double distance, int style, int influence)
+    internal static double Weight(double distance, int style, int influence, bool grid = false)
     {
         if (style == 0) return distance <= .75 ? 1 : 0;
         if (distance >= 3) return 0;
-        double sigma = (style == 1 ? .41 : .64) + .004 * influence;
-        double d = distance / sigma;
-        return Math.Exp(-.5 * d * d) * Math.Min(1, 3 - distance);
+        if (grid)
+        {
+            // 文件夹保留较窄的二维衰减，避免同时抬起多行。
+            double radius = (style == 1 ? .41 : .64) + .004 * influence;
+            return Math.Exp(-.5 * distance * distance / (radius * radius)) * Math.Min(1, 3 - distance);
+        }
+        // 默认宽度为 1，两侧第一圈约 61%，第二圈约 22%，第三圈平滑归零。
+        double d = distance / ((style == 1 ? .86 : 1.10) + .004 * influence);
+        double factor = 1 / (1 + .28 * d * d);
+        double tail = Math.Max(0, distance - 2);
+        return factor * factor * (1 - tail * tail * (3 - 2 * tail));
     }
 }
 

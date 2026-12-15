@@ -89,10 +89,26 @@ internal static class TestRunner
         Run("Hover_ContinuousGapAndModes", () => {
             Assert(HoverProfile.Weight(0,1,35)==1 && HoverProfile.Weight(1,0,35)==0, "中心与单图标");
             double near = HoverProfile.Weight(1,1,35);
-            Assert(near > .12 && near < .30 && HoverProfile.Weight(1,2,35) > near, "波浪幅度更大");
+            double outer = HoverProfile.Weight(2,1,35);
+            Assert(near >= .55 && near <= .65 && outer >= .15 && outer <= .25, "柔和联动左右两级振幅");
+            Assert(HoverProfile.Weight(1,2,35) > near && HoverProfile.Weight(2,2,35) > outer, "波浪幅度更大");
             Assert(HoverProfile.Weight(.5,1,35) > .55 && Math.Abs(HoverProfile.Weight(.499,1,35) -
                 HoverProfile.Weight(.501,1,35)) < .005, "间隙过渡连续");
             Assert(HoverProfile.Weight(3,2,100)==0, "远处图标不动");
+        });
+        Run("Hover_FalloffAndStrength", () => {
+            foreach (int style in new[] { 1, 2 })
+            {
+                double previous = 1;
+                for (int i = 1; i <= 300; i++)
+                {
+                    double d = i / 100.0, value = HoverProfile.Weight(d, style, 35);
+                    Assert(value >= 0 && value <= previous && previous - value < .015, "向外平滑衰减");
+                    Assert(HoverProfile.Weight(d,style,0) <= value && value <= HoverProfile.Weight(d,style,100), "强度可调");
+                    previous = value;
+                }
+                Assert(previous == 0, "第三圈静止");
+            }
         });
         Run("Hover_SpringReversesAndSettles", () => {
             var a = new HoverSpring();

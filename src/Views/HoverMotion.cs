@@ -18,6 +18,8 @@ internal sealed class HoverMotion
         internal readonly TranslateTransform Move = new();
         internal HoverSpring Spring;
         internal double Target;
+        internal Node? Left;
+        internal double Amount => Math.Max(0, Math.Min(1, Spring.Value));
         internal Node(Border tile)
         {
             Tile = tile;
@@ -29,7 +31,7 @@ internal sealed class HoverMotion
 
         internal void Draw(double zoom, double lift)
         {
-            double amount = Math.Max(0, Math.Min(1, Spring.Value));
+            double amount = Amount;
             Scale.ScaleX = Scale.ScaleY = 1 + zoom * amount;
             Move.Y = -lift * amount;
             int z = (int)Math.Round(amount * 100);
@@ -44,7 +46,7 @@ internal sealed class HoverMotion
     private Point? _pointer;
     private bool _dirty, _active;
     private double _previous, _leaveAt;
-    private double _pitch, _zoom, _lift;
+    private double _pitch, _zoom, _lift, _artWidth;
     private int _duration, _style, _influence;
 
     internal HoverMotion(Panel host, bool grid)
@@ -55,11 +57,12 @@ internal sealed class HoverMotion
         host.IsVisibleChanged += (_, _) => { if (!host.IsVisible) Reset(); };
     }
 
-    internal void Bind(IEnumerable<Border> tiles, AppSettings prefs, double pitch, double zoom, double lift)
+    internal void Bind(IEnumerable<Border> tiles, AppSettings prefs, double pitch, double zoom, double lift, double artWidth = 0)
     {
         var previous = _nodes;
         _nodes = new();
         _pitch = pitch;
+        _artWidth = artWidth;
         _style = prefs.HoverStyle;
         _influence = prefs.Influence;
         _duration = prefs.HoverMs;
@@ -71,19 +74,21 @@ internal sealed class HoverMotion
             return;
         }
         int index = 0;
+        Node? left = null;
         foreach (var tile in tiles)
         {
             object key = tile.Tag ?? index;
             if (_nodes.ContainsKey(key)) key = tile;
-            var node = new Node(tile);
+            var node = new Node(tile) { Left = left };
+            left = node;
             if (previous.TryGetValue(key, out var old))
             {
                 node.Spring = old.Spring;
-                node.Draw(_zoom, _lift);
             }
             _nodes.Add(key, node);
             index++;
         }
+        Draw();
         // 重建图标不得取消已经排队的离开事件。
         if (_pointer.HasValue) { _dirty = true; Start(); }
         else if (!_active) Reset();
@@ -136,7 +141,7 @@ internal sealed class HoverMotion
             {
                 if (distance < closest) { closest = distance; nearest = node; }
             }
-            else node.Target = HoverProfile.Weight(distance, _style, _influence);
+            else node.Target = HoverProfile.Weight(distance, _style, _influence, _grid);
         }
         if (nearest != null) nearest.Target = HoverProfile.Weight(closest, _style, _influence);
     }
@@ -158,9 +163,23 @@ internal sealed class HoverMotion
         {
             if (node.Target == 0 && node.Spring.Value == 0) continue;
             moving |= node.Spring.Advance(node.Target, dt, _duration + (node.Target == 0 ? 20 : 0));
-            node.Draw(_zoom, _lift);
         }
+        Draw();
         if (!moving && _leaveAt == 0) Stop();
+    }
+
+    private void Draw()
+    {
+        // 每帧用最挤的一对限制整条弧线的缩放，保留各自的高度和相对比例。
+        double zoom = _zoom;
+        if (_artWidth > 0)
+        {
+            double peak = 0;
+            foreach (var node in _nodes.Values)
+                if (node.Left != null) peak = Math.Max(peak, node.Left.Amount + node.Amount);
+            if (peak > 0) zoom = Math.Min(zoom, 2 * Math.Max(0, _pitch - 1 - _artWidth) / (_artWidth * peak));
+        }
+        foreach (var node in _nodes.Values) node.Draw(zoom, _lift);
     }
 
     private void Stop()

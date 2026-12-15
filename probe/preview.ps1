@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Exe, [string]$FolderShot)
+param([Parameter(Mandatory=$true)][string]$Exe, [string]$FolderShot, [string]$HoverShot)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName System.Windows.Forms
@@ -96,6 +96,38 @@ try {
         $style.SetValue($dock.Settings,1)
         $dock.RenderDock()
         Test-Condition ($bounds -eq (@($dock.Left,$dock.Top,$dock.ActualWidth,$dock.ActualHeight,$panel.Children[3].TranslatePoint([Windows.Point]::new(0,0),$panel).X) -join ',')) 'Wave leaves layout stationary'
+        $lift=$dock.Settings.GetType().GetProperty('Lift',$flags)
+        $dock.Settings.Size=40
+        $dock.Settings.Gap=10
+        $dock.Settings.Zoom=150
+        $lift.SetValue($dock.Settings,16)
+        $dock.RenderDock()
+        $panel.SetPointer(170)
+        Wait-Hover
+        $scales=@(1..5 | ForEach-Object { $panel.Children[$_].Child.Child.RenderTransform.Children[0].ScaleX - 1 })
+        $heights=@(1..5 | ForEach-Object { -$panel.Children[$_].Child.Child.RenderTransform.Children[1].Y })
+        foreach($values in @($scales,$heights)){
+            Test-Condition ($null -ne $values[4] -and [math]::Abs($values[0]-$values[4]) -lt .001 -and [math]::Abs($values[1]-$values[3]) -lt .001 -and
+                [math]::Abs($values[1]/$values[2]-.6) -lt .05 -and [math]::Abs($values[0]/$values[2]-.2) -lt .05) 'Two symmetric levels of scale and lift'
+        }
+        Test-Condition ($heights[2] -eq 16 -and $scales[2] -gt .4) 'Peak lift and magnification'
+        if ($HoverShot) {
+            $dock.Opacity=1
+            try { $assembly.GetType('TuckDock.AppHost').GetMethod('SaveWindowRender',$static).Invoke($null,@($dock,$HoverShot)) }
+            finally { $dock.Opacity=0 }
+        }
+        $dock.Settings.Size=68
+        $dock.Settings.Gap=2
+        $dock.RenderDock()
+        $panel.SetPointer(209)
+        Wait-Hover
+        $pair=$panel.Children[2].Child.Child.RenderTransform.Children[0].ScaleX + $panel.Children[3].Child.Child.RenderTransform.Children[0].ScaleX
+        Test-Condition ($pair * 32 -le 69.01) 'Dense icons retain one pixel clearance'
+        $dock.Settings.Size=44
+        $dock.Settings.Gap=8
+        $dock.Settings.Zoom=125
+        $lift.SetValue($dock.Settings,6)
+        $dock.RenderDock()
     }
     $panel.ClearPointer()
     Test-Condition ($dock.Settings.Zoom -eq 125) 'Default magnification'
