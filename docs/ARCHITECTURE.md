@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 双击启动、单实例、正常退出 | [Program.cs](../src/Program.cs) | [AppHost.cs](../src/AppHost.cs) 创建窗口、托盘并处理启动恢复 |
 | 主栏布局与状态区 | [DockWindow.cs](../src/Views/DockWindow.cs) | [DockPanel.cs](../src/Views/DockPanel.cs) 排列入口，[StatusWindow.cs](../src/Views/StatusWindow.cs) 管理状态区 |
+| 应用中心 | [AppCenterWindow.cs](../src/Views/AppCenterWindow.cs) | [AppCatalog](../src/Models/AppCatalog.cs) 管理收录、搜索与去重，[DockWindow.Catalog](../src/Views/DockWindow.Catalog.cs) 对接主栏与拖放，[ProgramShortcuts](../src/Services/ProgramShortcuts.cs) 在用户确认后扫描开始菜单 |
 | 自动收纳 | [DockLayout.cs](../src/Services/DockLayout.cs) | [ArrangeApps](../src/Views/DockWindow.System.cs) 先按完整固定列表去重，再分配主栏和「更多」。[FolderWindow](../src/Views/FolderWindow.cs) 复用网格，拖放仍指向真实列表 |
 | 多窗口预览 | [DockWindow.Preview.cs](../src/Views/DockWindow.Preview.cs) | [ForegroundTracker](../src/Services/ForegroundTracker.cs) 记录近期句柄，[WindowHistory](../src/Services/WindowHistory.cs) 选择目标，[WindowPreview](../src/Views/WindowPreview.cs) 管理卡片与 [DWM 注册](../src/Services/WindowThumbnail.cs) |
 | 悬停、收放、避让 | [HoverMotion.cs](../src/Views/HoverMotion.cs) | [DockMotion.cs](../src/Views/DockMotion.cs) 和 [AutoHideController.cs](../src/Views/AutoHideController.cs) |
@@ -19,7 +20,7 @@
 
 ## 两类配置和恢复标记
 
-- [DockConfigService.cs](../src/Services/DockConfigService.cs) 管理数据目录和 `dock.txt`。固定布局与最近取消固定记录保存在一起，收纳的快捷方式存入 `Shortcuts`。
+- [DockConfigService.cs](../src/Services/DockConfigService.cs) 管理数据目录和 `dock.txt`。固定布局、最近取消固定记录与应用清单一起原子保存，收纳的快捷方式存入 `Shortcuts`。清单使用 `[apps-v1]` 行，`-` 表示主动清空。缺少此行的旧布局从固定项和最近记录初始化。若仅清单解析失败，先从备份读取清单，保留当前主栏。
 - [AppSettings.cs](../src/Services/AppSettings.cs) 管理 `settings.txt`。[SettingsWindow.cs](../src/Views/SettingsWindow.cs)、主栏和托盘均有保存入口。开机启动项由 [AutoStartService.cs](../src/Services/AutoStartService.cs) 单独处理。
 - `icons-hidden.flag` 和 `taskbar-hidden.flag` 用于异常恢复。排查可见性问题时，分别核对磁盘偏好、恢复标记和系统实际状态。
 

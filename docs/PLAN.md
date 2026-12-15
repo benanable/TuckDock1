@@ -1,6 +1,6 @@
 # TuckDock 开发计划
 
-**2026-12-15 · Preview 6 已实现，未发布。** 当前下载仍为 [Preview 5](../README.md)。五项 P0 的实测范围与待体验场景见[验证记录](VERIFICATION.md)，版本划分见[路线图](ROADMAP.md)。
+**2026-12-15 · Preview 6 五项 P0 和后续的应用中心已实现，未发布。** 当前下载仍为 [Preview 5](../README.md)。实测范围与待体验场景见[验证记录](VERIFICATION.md)，版本划分见[路线图](ROADMAP.md)。
 
 本页保留需求和验收条件。已发布的行为见[使用说明](../README.md)，过往方案见[归档](archive/README.md)。
 
@@ -41,7 +41,7 @@
 
 - 九宫格入口打开应用中心，提供名称搜索、分页、文件夹和拖到主栏固定。默认收录用户主动添加的应用，可选纳入开始菜单应用。应用中心的搜索仅筛选应用，主栏放大镜仍打开 Windows 搜索。
 - 「更多」只展示当前放不下的入口，应用中心保留完整应用清单。取消固定后仍可在应用中心找到该应用。单独提供从清单移除的操作，不删除原文件。
-- 现有「最近取消固定」只保留 30 项。实现前需确定独立清单的保存与旧配置兼容方案，保留快捷方式参数、原有分组和收纳路径。涉及数据迁移时先评审方案。
+- 「最近取消固定」只保留 30 项。完整清单使用 `dock.txt` 中的独立记录。旧配置首次读取时从固定项和现有历史建立清单，下次编辑再保存。沿用快捷方式文件以保留参数，复制应用分组，跟踪收纳和还原后的路径。
 - **验收**　取消固定超过 30 项并重启后仍可搜索和重新固定。拖回主栏不重复添加，清空最近记录不清空应用中心。旧版布局升级后仍可用。
 
 ## 实施与复查
@@ -51,6 +51,6 @@
 | 设置可靠性 | `AppSettings.cs`、`SettingsWindow.cs`、`AutoStartService.cs`、`DockWindow.cs`、`TrayIcon.cs` | 保存失败、备份恢复、路径变更、系统界面恢复 |
 | 主栏收纳 | `DockPanel.cs`、`DockWindow.cs`、`DockWindow.System.cs`、`DockWindow.Drag.cs` | 容量边界、拖放排序、状态区避让 |
 | 多窗口 | `ShellActions.cs`、`LaunchCoordinator.cs`、`DockWindow.System.cs`、`FolderWindow.cs` | 最近窗口、预览回退、关闭确认、菜单与自动隐藏 |
-| 应用中心 | `DockTree.cs`、`DockConfigService.cs`、`DockWindow.Pins.cs`、`SettingsWindow.Apps.cs` | 搜索、去重、持久化、旧配置兼容 |
+| 应用中心 | `AppCatalog.cs`、`DockConfigService.cs`、`DockWindow.Catalog.cs`、`AppCenterWindow.cs`、`ProgramShortcuts.cs` | 搜索、去重、分页拖放、持久化、旧配置兼容、按需导入 |
 
 每次只做一块，先写可复现的测试，再实现和审阅改动。按[开发规范](../CONTRIBUTING.md)完成构建、单元测试、界面检查和相应的实机验证，把结果与未覆盖范围写入[验证记录](VERIFICATION.md)。测试截图只使用示例窗口，不包含私人聊天内容。
