@@ -1,5 +1,34 @@
 # 验证记录
 
+## 2026-12-15 · Preview 6 开发版
+
+从 `63484ae` 审阅到 [162298a](https://github.com/theGu218/TuckDock/commit/162298a)。[交接文档 CI](https://github.com/theGu218/TuckDock/actions/runs/49530697308) 和[功能 CI](https://github.com/theGu218/TuckDock/actions/runs/49531291326) 均通过。未发布，完整设置修复按约定留到 Preview 7。
+
+本机使用 SDK 10.0.405 和独立输出目录，构建 0 警告、0 错误。以下构建输出的用户目录用环境变量表示。
+
+```text
+BUILD OK: %USERPROFILE%\Downloads\TuckDock-Preview6-checks\TuckDock.exe (209920 bytes)
+integrity=Medium
+PASSED: 76  FAILED: 0
+TESTS OK
+```
+
+| 检查 | 实测结果 |
+| --- | --- |
+| `probe/preview.ps1`，包含 `overflow.ps1` | 94 项通过。复查主栏悬停、波浪、两级联动、文件夹与菜单。新增容量边界、顺序与去重、运行项收纳、面板展开期间延迟重排、状态区避让、滚动模式和布局文件不变。早期一次文件夹外部按下检查中断，复跑和最终检查均通过 |
+| `probe/windows.ps1` | 15 项通过。两个同名测试窗口完成快速划过、停留预览、两份 DWM 注册、指定卡片激活、释放、前台再点、外部点击、滚轮、最近窗口最小化后恢复、仅列表及关闭目标核对 |
+| `probe/shell.ps1` | 5 项通过。临时配置保存并重读，主屏工作区与最大化示例窗口高度 1368 → 1440 → 1368。托盘开关未带出任务栏，结束后任务栏恢复可见，原来隐藏的桌面图标未变 |
+| `probe/launch.ps1` 与 `--once` | 3 项启动检查通过。短时启动退出码 0，前后 `dock.txt` 和 `settings.txt` 哈希相同。随后恢复旧版进程 |
+| `verify.ps1` 与示例截图 | 查看了主栏、状态区、各设置页、[悬停](dock-window.hover.png)、[更多](dock-window.more.png)和[同名窗口仅标题模式](dock-window.list.png)。示例图只渲染 TuckDock 自身，不截取屏幕或保存 DWM 源图像 |
+
+**规范复查**　修正原始鼠标监听冲突，关闭动画后仍检查鼠标是否在主栏；连续滚轮在 300 毫秒内复用候选列表，动作前复核窗口和进程。普通点击始终重新查询。
+
+**需求复查**　极窄时为「更多」预留一格，超出的工具也进入网格。文件夹点外判断排除其预览窗口，预览和文件夹共用缩放与淡入淡出。新增窄屏及预览点击保护测试。
+
+**未实测**　真实重启登录、实体鼠标长时间悬停和跨窗口拖放、真实 QQ 通话与保存确认、预览 Esc 收起、受保护窗口的画面、多页切换和混合缩放。DWM 检查验证注册、更新与释放路径，未对实际合成画面进行像素比对。安装包、升级和卸载不在本次推送范围内。
+
+**本地打包**　`publish.ps1` 生成 Preview 6 便携 ZIP，包内 4 个文件均与输入文件哈希一致。
+
 ## 2026-12-15 · P0 复审与最终本地复测
 
 以下为主分支的开发记录，尚未发版。按提交核对的构建结果如下，运行截图见[主栏](dock-window.png)、[悬停](dock-window.hover.png)和[显隐选项](dock-window.desktop.png)。

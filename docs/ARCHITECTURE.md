@@ -8,6 +8,8 @@
 | --- | --- | --- |
 | 双击启动、单实例、正常退出 | [Program.cs](../src/Program.cs) | [AppHost.cs](../src/AppHost.cs) 创建窗口、托盘并处理启动恢复 |
 | 主栏布局与状态区 | [DockWindow.cs](../src/Views/DockWindow.cs) | [DockPanel.cs](../src/Views/DockPanel.cs) 排列入口，[StatusWindow.cs](../src/Views/StatusWindow.cs) 管理状态区 |
+| 自动收纳 | [DockLayout.cs](../src/Services/DockLayout.cs) | [ArrangeApps](../src/Views/DockWindow.System.cs) 先按完整固定列表去重，再分配主栏和「更多」。[FolderWindow](../src/Views/FolderWindow.cs) 复用网格，拖放仍指向真实列表 |
+| 多窗口预览 | [DockWindow.Preview.cs](../src/Views/DockWindow.Preview.cs) | [ForegroundTracker](../src/Services/ForegroundTracker.cs) 记录近期句柄，[WindowHistory](../src/Services/WindowHistory.cs) 选择目标，[WindowPreview](../src/Views/WindowPreview.cs) 管理卡片与 [DWM 注册](../src/Services/WindowThumbnail.cs) |
 | 悬停、收放、避让 | [HoverMotion.cs](../src/Views/HoverMotion.cs) | [DockMotion.cs](../src/Views/DockMotion.cs) 和 [AutoHideController.cs](../src/Views/AutoHideController.cs) |
 | 启动与切换窗口 | [DockWindow.System.cs](../src/Views/DockWindow.System.cs) | [ShellActions.cs](../src/Services/ShellActions.cs) 枚举窗口，[LaunchCoordinator.cs](../src/Services/LaunchCoordinator.cs) 选择动作，[ItemLauncher.cs](../src/Services/ItemLauncher.cs) 请求启动 |
 | 拖动、分组与恢复 | [DockWindow.Drag.cs](../src/Views/DockWindow.Drag.cs) | [DockTree.cs](../src/Models/DockTree.cs) 处理层级，[ShortcutStore.cs](../src/Services/ShortcutStore.cs) 处理文件移动，[DockWindow.Pins.cs](../src/Views/DockWindow.Pins.cs) 恢复固定项 |
