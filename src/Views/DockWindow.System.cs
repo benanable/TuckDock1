@@ -25,26 +25,32 @@ public partial class DockWindow
     private string _signature = "";
     private readonly Dictionary<string, (DateTime Stamp, string Path)> _links = new(StringComparer.OrdinalIgnoreCase);
 
-    private void Extras()
+    private IEnumerable<Border> ToolTiles()
     {
         var logo = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 2, Width = 26, Height = 26 };
         for (int i = 0; i < 4; i++)
             logo.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(0, 126, 229)), Margin = new Thickness(.85) });
-        if (Settings.Start) _panel.Children.Add(ButtonTile(logo, L("开始", "Start"), () => ShellActions.Keys(0x5b)));
+        if (Settings.Start) yield return ButtonTile(logo, L("开始", "Start"), () => ShellActions.Keys(0x5b));
         if (Settings.Search)
         {
             var search = Glyph("\uE721");
             search.Foreground = IconInk;
             if (IconInk != Brushes.White) search.Effect = null;
-            _panel.Children.Add(ButtonTile(search, L("Windows 搜索", "Windows Search"), () => ShellActions.Keys(0x5b, 0x53)));
+            yield return ButtonTile(search, L("Windows 搜索", "Windows Search"), () => ShellActions.Keys(0x5b, 0x53));
         }
+        if (Settings.ShowDesktopToggle) yield return VisibilityButton(false);
+        if (Settings.ShowTaskbarToggle) yield return VisibilityButton(true);
+    }
+
+    private void Extras()
+    {
         if (Settings.Status)
         {
             _status ??= new StatusWindow(this);
             _status.Apply(_preview);
         }
         else { _status?.Close(); _status = null; }
-        MaxWidth = Math.Max(180, SystemParameters.PrimaryScreenWidth - 2 * ((_status?.ActualWidth ?? 0) + 18));
+        MaxWidth = AvailableWidth();
         ShellActions.Glass(this, Settings);
     }
 
@@ -83,13 +89,14 @@ public partial class DockWindow
             if (!Taskbar.SetVisible(false, out string error)) Warn(error);
             RenderDock();
         }
-        if (_motion.Active || !Settings.Running || _dragged != null || _menu || _folder != null || Mouse.LeftButton == MouseButtonState.Pressed) return;
+        if (_motion.Active || Editing || _folder != null || _previewPanel != null || Mouse.LeftButton == MouseButtonState.Pressed) return;
         // 同一应用增减窗口不改变图标。在指针离开后再调整主栏宽度，点击时仍实时查询。
-        if (_panel.HasPointer) return;
-        if (!_preview) _windows = AppWindow.Read();
+        if (_panel.HasPointer || _panel.IsMouseOver || _candidate != null) return;
+        if (!Settings.Running && AvailableWidth() == MaxWidth) return;
+        if (!_preview && Settings.Running) _windows = AppWindow.Read();
         var paths = _windows.Select(w => w.Path).Distinct(StringComparer.OrdinalIgnoreCase);
         string signature = string.Join("|", paths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase));
-        if (signature == _signature) return;
+        if (signature == _signature && AvailableWidth() == MaxWidth) return;
         _signature = signature;
         RenderDock();
     }
@@ -103,33 +110,92 @@ public partial class DockWindow
         return _links[item.Path].Path;
     }
 
-    private void RunningTiles()
+    private double AvailableWidth()
     {
-        if (!Settings.Running || _windows.Count == 0) return;
-        var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var tile in _panel.Children.OfType<Border>().ToList())
+        double screen = SystemParameters.PrimaryScreenWidth;
+        double safe = screen - 2 * ((_status?.ActualWidth ?? 0) + 18);
+        return Math.Max(180, Math.Floor(Math.Min(safe, screen * Settings.WidthPercent / 100)));
+    }
+
+    private readonly DockItem _more = new();
+    private readonly List<DockItem> _overflowPins = new(), _overflowRunning = new();
+    private readonly HashSet<string> _runningPaths = new(StringComparer.OrdinalIgnoreCase);
+
+    private void ArrangeApps()
+    {
+        _runningPaths.Clear();
+        var running = new List<DockItem>();
+        if (Settings.Running && _windows.Count > 0)
         {
-            if (tile.Tag is not DockItem item || item.IsGroup) continue;
-            string path = AppPath(item);
-            pinned.Add(path);
-            if (_windows.Any(w => w.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) Mark(tile);
+            // 包括暂时不可见的固定项，避免同一应用又出现在运行区。
+            var pinned = new HashSet<string>(_items.Where(i => !i.IsGroup).Select(AppPath), StringComparer.OrdinalIgnoreCase);
+            foreach (var win in _windows)
+                if (_runningPaths.Add(win.Path) && !pinned.Contains(win.Path))
+                    running.Add(new DockItem { Path = win.Path, Name = FilePath.GetFileNameWithoutExtension(win.Path) });
         }
-        foreach (var group in _windows.GroupBy(w => w.Path, StringComparer.OrdinalIgnoreCase))
+        var tools = ToolTiles().ToList();
+        double width = MaxWidth - 2 * (_frame.Margin.Left + _frame.BorderThickness.Left + _panel.Margin.Left);
+        var layout = Settings.AutoOverflow
+            ? DockLayout.Fit(width, Settings.Size, Settings.MinimumSize, Settings.Gap, tools.Count, _items.Count, running.Count)
+            : new DockLayout(Settings.Size, tools.Count, _items.Count, running.Count, false);
+        foreach (var tool in tools.Take(layout.Tools)) _panel.Children.Add(tool);
+        _panel.AfterTools = layout.Tools;
+        _panel.BaseSize = layout.Size;
+        foreach (var item in _items.Take(layout.Pins)) _panel.Children.Add(PinnedTile(item));
+        _panel.BeforeRunning = _panel.Children.Count;
+        foreach (var item in running.Take(layout.Running)) _panel.Children.Add(RunningTile(item));
+        _overflowPins.Clear();
+        _overflowPins.AddRange(_items.Skip(layout.Pins));
+        _overflowRunning.Clear();
+        _overflowRunning.AddRange(running.Skip(layout.Running));
+        if (!layout.More)
         {
-            if (pinned.Contains(group.Key)) continue;
-            var item = new DockItem { Name = FilePath.GetFileNameWithoutExtension(group.Key), Path = group.Key };
-            var tile = ButtonTile(Artwork(item), item.Name);
-            tile.Tag = item.Path;
-            Mark(tile);
-            tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; OpenApp(item, tile); };
-            tile.MouseRightButtonUp += (_, e) => {
-                e.Handled = true;
-                var menu = new ContextMenu();
-                Option(menu, L("固定到 Dock", "Pin to Dock"), () => Import(new[] {item.Path}, _items, _items.Count, null));
-                ShowMenu(menu, tile);
-            };
-            _panel.Children.Add(tile);
+            if (_folder?.Group == _more) _folder.Close();
+            return;
         }
+        _more.Name = L("更多", "More");
+        var dots = Glyph("\uE712");
+        dots.Foreground = IconInk;
+        var button = ButtonTile(dots, _more.Name, () => ShowFolder(_more));
+        button.Name = "MoreApps";
+        button.Tag = _more;
+        _panel.Children.Add(button);
+    }
+
+    private Border PinnedTile(DockItem item)
+    {
+        var tile = Tile(item, _items);
+        if (!item.IsGroup && _runningPaths.Count > 0 && _runningPaths.Contains(AppPath(item))) Mark(tile);
+        return tile;
+    }
+
+    internal IEnumerable<(DockItem Item, Border Tile)> OverflowTiles()
+    {
+        foreach (var tool in ToolTiles().Skip(_panel.AfterTools))
+        {
+            tool.PreviewMouseLeftButtonUp += (_, _) => _folder?.Dismiss();
+            yield return (new DockItem { Name = (string)tool.ToolTip }, tool);
+        }
+        foreach (var item in _overflowPins) yield return (item, PinnedTile(item));
+        foreach (var item in _overflowRunning) yield return (item, RunningTile(item, true));
+    }
+
+    private Border RunningTile(DockItem item, bool overflow = false)
+    {
+        var tile = ButtonTile(Artwork(item), item.Name);
+        tile.Tag = item.Path;
+        BindWindows(tile, item);
+        Mark(tile);
+        void Open() { _folder?.Dismiss(); OpenApp(item, tile); }
+        if (overflow) BindDrag(tile, item, _overflowRunning, Open);
+        else tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; Open(); };
+        tile.MouseRightButtonUp += (_, e) => {
+            e.Handled = true;
+            var menu = new ContextMenu();
+            Option(menu, L("固定到 Dock", "Pin to Dock"), () => Import(new[] {item.Path}, _items, _items.Count, null));
+            ShowMenu(menu, tile);
+        };
+        return tile;
     }
 
     private static void Mark(Border tile)
@@ -151,8 +217,16 @@ public partial class DockWindow
         var mode = Settings.ModeFor(path);
         // 点击时重新查询。运行图标的两秒刷新周期和显示开关不影响窗口激活。
         bool check = exe && !force && mode != LaunchMode.Always;
-        var windows = check ? AppWindow.Read().Where(w => w.Path.Equals(path, StringComparison.OrdinalIgnoreCase)).ToList()
-                            : new List<AppWindow>();
+        var windows = check ? WindowsFor(path) : new List<AppWindow>();
+        if (windows.Count > 1)
+        {
+            if (_feedback != null) _feedback.IsOpen = false;
+            var history = _foreground?.History ?? new WindowHistory();
+            var next = history.Choose(windows.Select(w => w.Handle).ToArray(), AppWindow.Foreground);
+            if (next == IntPtr.Zero) ShowWindows(tile, windows, false);
+            else windows.First(w => w.Handle == next).Activate(false);
+            return;
+        }
         bool background = check && windows.Count == 0 && AppWindow.IsRunning(path);
         long now = _launchTime.ElapsedMilliseconds;
         var action = _launch.Decide(path, now, windows.Count != 0, background, mode, force);
@@ -161,8 +235,8 @@ public partial class DockWindow
         var menu = new ContextMenu();
         if (action == LaunchAction.Activate)
         {
-            if (windows.Count == 1) { windows[0].Activate(); return; }
-            foreach (var win in windows) Option(menu, win.Title, win.Activate);
+            windows[0].Activate();
+            return;
         }
         else if (action == LaunchAction.Tray)
         {

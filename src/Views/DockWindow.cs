@@ -55,16 +55,19 @@ public partial class DockWindow : Window
         UseLayoutRounding = true;
         _motion = new DockMotion(_frame, _panel);
         AutoHide = new AutoHideController(this) { Motion = _motion };
-        AutoHide.ContactOverride = () => (_panel.HasPointer && Settings.KeepHover) || (_dragged != null && Settings.KeepDrag) || _menu ||
+        AutoHide.ContactOverride = () => _previewPanel != null || (_panel.HasPointer && Settings.KeepHover) || (_dragged != null && Settings.KeepDrag) || _menu ||
             Application.Current.Windows.Cast<Window>().Any(w => w.IsVisible && (w is SettingsWindow or SearchWindow || w is FolderWindow && Settings.KeepFolder));
         if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged += ThemeChanged;
         _frame.Child = new ScrollViewer { Content = _panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, PanningMode = PanningMode.HorizontalOnly };
         var scroll = (ScrollViewer)_frame.Child;
         scroll.PreviewMouseWheel += (_, e) => {
+            if (Settings.AutoOverflow && scroll.ScrollableWidth < 1) return;
             scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - Math.Sign(e.Delta) * Settings.Size);
             e.Handled = true;
         };
+        _dwell.Tick += (_, _) => HoverWindows();
+        PreviewMouseDown += (_, _) => ClosePreview();
         Content = _frame;
         AcceptDrops(_frame, _items);
         PreviewMouseUp += (_, e) => {
@@ -87,6 +90,7 @@ public partial class DockWindow : Window
         SourceInitialized += (_, _) => PreventActivation(this);
         SizeChanged += (_, _) => { AutoHide.PositionAtBottom(); ShellActions.Glass(this, Settings); };
         Loaded += (_, _) => {
+            if (!_preview) _foreground = new ForegroundTracker();
             RenderDock();
             if (!_preview) { Tick(); _motion.Play(Settings, true); _sync.Start(); }
         };
@@ -100,6 +104,8 @@ public partial class DockWindow : Window
             Tick();
         };
         Closed += (_, _) => {
+            ClosePreview();
+            _foreground?.Dispose();
             if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged -= ThemeChanged;
             _sync.Stop();
             if (_feedback != null) _feedback.IsOpen = false;
@@ -225,13 +231,13 @@ public partial class DockWindow : Window
 
     public void RenderDock()
     {
+        ClosePreview();
         AutoHide.FinishMotion();
         AutoHide.Preferences = Settings;
         AutoHide.IdleHideMs = Settings.IdleMs;
         AutoHide.Enabled = !_preview && Settings.AutoHide;
         AutoHide.Smart = Settings.SmartHide;
         AutoHide.AboveTaskbar = Taskbar.DesiredVisible;
-        _panel.BaseSize = Settings.Size;
         _panel.Spacing = Settings.Gap;
         bool hover = Settings.Motion && Settings.Hover && SystemParameters.ClientAreaAnimation;
         _panel.MaxScale = hover ? Settings.Zoom / 100.0 : 1;
@@ -244,12 +250,7 @@ public partial class DockWindow : Window
         _panel.Children.Clear();
         if (!Settings.Running) { _windows.Clear(); _signature = ""; }
         Extras();
-        if (Settings.ShowDesktopToggle) _panel.Children.Add(VisibilityButton(false));
-        if (Settings.ShowTaskbarToggle) _panel.Children.Add(VisibilityButton(true));
-        _panel.AfterTools = _panel.Children.Count;
-        foreach (DockItem item in _items) _panel.Children.Add(Tile(item, _items));
-        _panel.BeforeRunning = _panel.Children.Count;
-        RunningTiles();
+        ArrangeApps();
         foreach (Border tile in _panel.Children)
         {
             var art = tile.Child;
@@ -332,9 +333,10 @@ public partial class DockWindow : Window
 
     private void ShowFolder(DockItem item)
     {
+        ClosePreview();
         if (_folder?.Group == item && !_folder.IsClosing) { _folder.Dismiss(); return; }
         _folder?.Close();
-        _folder = new FolderWindow(this, item);
+        _folder = new FolderWindow(this, item, item == _more);
         _folder.Closed += (_, _) => _folder = null;
         _folder.Show();
     }

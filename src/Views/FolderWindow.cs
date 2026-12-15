@@ -32,8 +32,11 @@ internal sealed class FolderWindow : Window
     internal DockItem Group => _group;
     private readonly WrapPanel _grid = new() { Background = Brushes.Transparent, MinHeight = 80 };
 
-    internal FolderWindow(DockWindow dock, DockItem group)
+    private readonly bool _overflow;
+
+    internal FolderWindow(DockWindow dock, DockItem group, bool overflow = false)
     {
+        _overflow = overflow;
         _dock = dock;
         _hover = new HoverMotion(_grid, true);
         _grid.MouseMove += (_, e) => {
@@ -89,7 +92,15 @@ internal sealed class FolderWindow : Window
         panel.Children.Add(new ScrollViewer { Content = _grid, MaxHeight = 330, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = new Border { Background = new SolidColorBrush(Color.FromArgb(246, 239, 244, 252)),
             Padding = new Thickness(14), CornerRadius = new CornerRadius(22), Child = panel };
-        dock.AcceptDrops(_grid, group.Children!);
+        if (overflow)
+        {
+            _title.Cursor = Cursors.Arrow;
+            _title.ToolTip = null;
+            _edit.Visibility = Visibility.Collapsed;
+            close.ToolTip = L("收起更多", "Close More");
+            System.Windows.Automation.AutomationProperties.SetName(close, (string)close.ToolTip);
+        }
+        else dock.AcceptDrops(_grid, group.Children!);
         Refresh();
         SizeChanged += (_, _) => {
             Left = Math.Max(6, Math.Min(SystemParameters.PrimaryScreenWidth - Width - 6, dock.FolderCenter(group) - Width / 2));
@@ -98,7 +109,8 @@ internal sealed class FolderWindow : Window
         Loaded += (_, _) => { if (!_closing) Animate(true); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Dismiss(); };
         SourceInitialized += (_, _) => _monitor = new OutsideClickMonitor(
-            new WindowInteropHelper(this).Handle, new WindowInteropHelper(_dock).Handle, OutsideClick);
+            new WindowInteropHelper(this).Handle, new WindowInteropHelper(_dock).Handle, OutsideClick)
+            { PreviewHandle = () => _dock.PreviewHandle };
         Closed += (_, _) => _monitor?.Dispose();
         Deactivated += (_, _) => {
             // 从资源管理器拖入时，失焦会早于 DragEnter，等松手后再判断落点。
@@ -124,6 +136,7 @@ internal sealed class FolderWindow : Window
 
     internal void BeginRename()
     {
+        if (_overflow) return;
         _title.Visibility = Visibility.Collapsed;
         _name.Text = _group.Name;
         _name.Visibility = Visibility.Visible;
@@ -147,6 +160,7 @@ internal sealed class FolderWindow : Window
     {
         if (_closing || !IsVisible) return;
         _closing = true;
+        _dock.ClosePreview();
         _monitor?.Dispose();
         _hover.Reset();
         FinishRename(true);
@@ -156,8 +170,13 @@ internal sealed class FolderWindow : Window
 
     private void Animate(bool opening)
     {
-        if (!_dock.Settings.Motion || !SystemParameters.ClientAreaAnimation) { if (!opening) Close(); return; }
-        var body = (Border)Content;
+        AnimatePanel(this, _dock.Settings, opening);
+    }
+
+    internal static void AnimatePanel(Window window, AppSettings settings, bool opening)
+    {
+        if (!settings.Motion || !SystemParameters.ClientAreaAnimation) { if (!opening) window.Close(); return; }
+        var body = (FrameworkElement)window.Content;
         var scale = new ScaleTransform();
         body.RenderTransformOrigin = new Point(.5, 1);
         body.RenderTransform = scale;
@@ -165,7 +184,7 @@ internal sealed class FolderWindow : Window
         var zoom = new DoubleAnimation(opening ? .95 : 1, opening ? 1 : .95, duration)
             { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
         var fade = new DoubleAnimation(opening ? 0 : body.Opacity, opening ? 1 : 0, duration);
-        if (!opening) fade.Completed += (_, _) => { if (IsVisible) Close(); };
+        if (!opening) fade.Completed += (_, _) => { if (window.IsVisible) window.Close(); };
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, zoom);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, zoom);
         body.BeginAnimation(OpacityProperty, fade);
@@ -175,9 +194,9 @@ internal sealed class FolderWindow : Window
     {
         _title.Text = _group.Name;
         _grid.Children.Clear();
-        foreach (var child in _group.Children!)
+        var entries = _overflow ? _dock.OverflowTiles() : _group.Children!.Select(i => (i, _dock.Tile(i, _group.Children!)));
+        foreach (var (child, tile) in entries)
         {
-            var tile = _dock.Tile(child, _group.Children);
             tile.Width = tile.Height = 52;
             tile.Child.IsHitTestVisible = false;
             var column = new StackPanel { Width = 81, Height = 86 };

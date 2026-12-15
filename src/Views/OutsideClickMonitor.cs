@@ -12,6 +12,7 @@ internal sealed class OutsideClickMonitor : IDisposable
     private readonly FolderClick _click;
     internal bool Registered => _registered;
     private readonly Action _outside;
+    internal Func<IntPtr>? PreviewHandle { get; set; }
     private bool _registered;
     private const uint InputSink = 0x100, Remove = 1, ReadInput = 0x10000003;
     private const int WmInput = 0xff, Root = 2, ButtonChange = 0x3ff;
@@ -52,7 +53,7 @@ internal sealed class OutsideClickMonitor : IDisposable
 
     internal void CheckTarget(IntPtr target, int buttons)
     {
-        if (_registered && _click.ShouldClose(target, buttons)) _outside();
+        if (_registered && _click.ShouldClose(target, buttons, PreviewHandle?.Invoke() ?? IntPtr.Zero)) _outside();
     }
 
     private static bool Register(uint flags, IntPtr target)

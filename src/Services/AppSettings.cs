@@ -50,6 +50,10 @@ public class AppSettings
     public bool Collect { get; set; }
     public bool Status { get; set; } = true;
     public bool Running { get; set; } = true;
+    internal bool AutoOverflow { get; set; } = true;
+    internal bool ListOnly { get; set; }
+    internal int WidthPercent { get; set; } = 100;
+    internal int MinimumSize { get; set; } = 36;
     private readonly System.Collections.Generic.Dictionary<string, LaunchMode> _launchModes =
         new(StringComparer.OrdinalIgnoreCase);
     internal LaunchMode ModeFor(string key) => _launchModes.TryGetValue(key, out var mode) ? mode : LaunchMode.Smart;
@@ -195,6 +199,10 @@ public class AppSettings
                             SetLaunchMode(value.Substring(bar + 1), mode);
                         break;
                     case "Running": Running = value == "1"; break;
+                    case "AutoOverflow": AutoOverflow = value != "0"; break;
+                    case "ListOnly": ListOnly = value == "1"; break;
+                    case "WidthPercent" when int.TryParse(value, out int width): WidthPercent = Math.Max(30, Math.Min(100, width)); break;
+                    case "MinimumSize" when int.TryParse(value, out int minimum): MinimumSize = Math.Max(36, Math.Min(68, minimum)); break;
                     case "Glass": Glass = value == "1"; break;
                     case "Search": Search = value == "1"; break;
                     case "Start": Start = value == "1"; break;
@@ -254,6 +262,10 @@ public class AppSettings
             sb.AppendLine("Collect=" + (Collect ? "1" : "0"));
             sb.AppendLine("Status=" + (Status ? "1" : "0"));
             sb.AppendLine("Running=" + (Running ? "1" : "0"));
+            sb.AppendLine("AutoOverflow=" + (AutoOverflow ? "1" : "0"));
+            sb.AppendLine("ListOnly=" + (ListOnly ? "1" : "0"));
+            sb.AppendLine("WidthPercent=" + WidthPercent);
+            sb.AppendLine("MinimumSize=" + MinimumSize);
             foreach (var entry in _launchModes)
                 sb.AppendLine($"LaunchMode={entry.Value}|{entry.Key}");
             sb.AppendLine("Glass=" + (Glass ? "1" : "0"));

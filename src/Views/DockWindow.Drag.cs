@@ -215,7 +215,8 @@ public partial class DockWindow
             if (_dragged != null && _source != null)
             {
                 if (_dragged == item) return;
-                Edit(() => DockTree.Move(_source, _dragged, list, index, merge, T("group.default")));
+                if (_source == _overflowRunning) Import(new[] { _dragged.Path }, list, index, merge);
+                else Edit(() => DockTree.Move(_source, _dragged, list, index, merge, T("group.default")));
             }
             else if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) Import(paths, list, index, merge);
         }
@@ -225,11 +226,8 @@ public partial class DockWindow
         host.Drop += (_, e) => Handle(e, true);
     }
 
-    internal Border Tile(DockItem item, List<DockItem> list)
+    private void BindDrag(Border tile, DockItem item, List<DockItem> list, Action click)
     {
-        var tile = ButtonTile(Artwork(item), item.Name);
-        tile.Tag = item;
-        tile.Opacity = item.IsMissing ? .45 : 1;
         Point? origin = null;
         tile.MouseLeftButtonDown += (_, e) => {
             origin = e.GetPosition(tile);
@@ -249,9 +247,20 @@ public partial class DockWindow
             origin = null;
             tile.ReleaseMouseCapture();
             e.Handled = true;
+            click();
+        };
+    }
+
+    internal Border Tile(DockItem item, List<DockItem> list)
+    {
+        var tile = ButtonTile(Artwork(item), item.Name);
+        tile.Tag = item;
+        BindWindows(tile, item);
+        tile.Opacity = item.IsMissing ? .45 : 1;
+        BindDrag(tile, item, list, () => {
             if (item.IsGroup) ShowFolder(item);
             else { _folder?.Dismiss(); OpenApp(item, tile); }
-        };
+        });
         tile.MouseRightButtonUp += (_, e) => {
             e.Handled = true;
             var menu = new ContextMenu();

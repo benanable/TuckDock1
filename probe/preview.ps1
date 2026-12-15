@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Exe, [string]$FolderShot, [string]$HoverShot)
+param([Parameter(Mandatory=$true)][string]$Exe, [string]$FolderShot, [string]$HoverShot, [string]$MoreShot)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName System.Windows.Forms
@@ -383,6 +383,7 @@ try {
     Test-Condition (!$dock.IsVisible) 'Collapse'
     $dock.AutoHide.Expand($false)
     Test-Condition ($dock.IsVisible) 'Expand'
+    . "$PSScriptRoot\overflow.ps1"
 } finally {
     if ($dock) { $dock.Close() }
     $app.Shutdown()

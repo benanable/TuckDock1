@@ -65,6 +65,16 @@ internal static class ShellActions
 internal sealed class AppWindow
 {
     internal IntPtr Handle;
+    private int _pid;
+    internal static IntPtr Foreground => GetForegroundWindow();
+    internal bool Live => IsWindowVisible(Handle) && GetWindowThreadProcessId(Handle, out int pid) != 0 && pid == _pid;
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+
+    internal void RequestClose()
+    {
+        const uint close = 0x0010;
+        if (Live) PostMessage(Handle, close, IntPtr.Zero, IntPtr.Zero);
+    }
     internal string Title = "", Path = "";
     private delegate bool Callback(IntPtr hwnd, IntPtr data);
     [DllImport("user32.dll")] private static extern bool EnumWindows(Callback callback, IntPtr data);
@@ -175,7 +185,7 @@ internal sealed class AppWindow
                 var path = new StringBuilder(1024);
                 int size = path.Capacity;
                 if (QueryFullProcessImageName(process, 0, path, ref size))
-                    result.Add(new AppWindow { Handle = h, Title = text.ToString(), Path = path.ToString() });
+                    result.Add(new AppWindow { Handle = h, _pid = pid, Title = text.ToString(), Path = path.ToString() });
             }
             finally { CloseHandle(process); }
             return true;
@@ -183,9 +193,14 @@ internal sealed class AppWindow
         return result;
     }
 
-    internal void Activate()
+    internal void Activate(bool toggle = true)
     {
-        if (GetForegroundWindow() == Handle && !IsIconic(Handle)) { ShowWindowAsync(Handle, 6); return; }
+        if (!Live) return;
+        if (GetForegroundWindow() == Handle && !IsIconic(Handle))
+        {
+            if (toggle) ShowWindowAsync(Handle, 6);
+            return;
+        }
         if (IsIconic(Handle)) ShowWindowAsync(Handle, 9);
         SetForegroundWindow(Handle);
     }

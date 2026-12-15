@@ -158,7 +158,12 @@ public sealed partial class SettingsWindow : Window
                 }
                 Range(L("图标大小", "Icon size"), 36, 68, _prefs.Size, v => _prefs.Size = v);
                 Range(L("间距", "Spacing"), 2, 18, _prefs.Gap, v => _prefs.Gap = v);
+                Check(L("放不下时自动收纳到「更多」", "Move overflow into More"), _prefs.AutoOverflow, v => _prefs.AutoOverflow = v);
+                Range(L("主栏最大宽度 %", "Max width %"), 30, 100, _prefs.WidthPercent, v => _prefs.WidthPercent = v);
+                Range(L("收纳最小尺寸", "Min icon size"), 36, 68, _prefs.MinimumSize, v => _prefs.MinimumSize = v);
+                Hint(L("最多缩小 8 个逻辑像素。关闭自动收纳后，滚轮横向浏览。", "Shrink icons by up to 8 units. Turn off More to scroll horizontally."));
                 Check(L("显示正在运行的应用", "Running apps"), _prefs.Running, v => _prefs.Running = v);
+                Check(L("多窗口只显示标题列表，隐藏缩略图", "Show window titles only, without thumbnails"), _prefs.ListOnly, v => _prefs.ListOnly = v);
                 Check(L("显示 Windows 搜索", "Windows Search"), _prefs.Search, v => _prefs.Search = v);
                 Check(L("显示开始菜单入口", "Start button"), _prefs.Start, v => _prefs.Start = v);
                 break;

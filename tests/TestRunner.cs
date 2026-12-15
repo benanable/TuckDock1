@@ -29,6 +29,63 @@ internal static class TestRunner
     [STAThread]
     private static int Main()
     {
+        Run("Dock_ExactAndOverflow", () => {
+            var full = DockLayout.Fit(168, 36, 36, 8, 1, 2, 1);
+            Assert(full.Pins == 2 && full.Running == 1 && !full.More, "四格刚好放满");
+            var extra = DockLayout.Fit(168, 36, 36, 8, 1, 2, 2);
+            Assert(extra.Pins == 2 && extra.Running == 0 && extra.More, "多一项，预留更多，固定项优先");
+        });
+        Run("Dock_ShrinkAndRestore", () => {
+            var fit = DockLayout.Fit(184, 44, 36, 8, 1, 2, 1);
+            Assert(fit.Size == 40 && !fit.More, "先小幅缩小");
+            var many = DockLayout.Fit(332, 68, 36, 8, 1, 500, 30);
+            Assert(many.Size == 60 && many.Pins == 3 && many.More, "大图标最多缩小八个逻辑像素");
+            var wide = DockLayout.Fit(600, 44, 36, 8, 1, 2, 1);
+            Assert(wide.Size == 44 && !wide.More, "变宽恢复用户尺寸");
+            var tiny = DockLayout.Fit(80, 40, 36, 8, 4, 2, 5);
+            Assert(tiny.Pins == 0 && tiny.Running == 0 && tiny.More, "极窄时仍保留更多");
+        });
+        Run("Dock_NarrowToolStrip", () => {
+            var tight = DockLayout.Fit(267, 68, 36, 18, 4, 10, 0);
+            Assert(tight.Tools == 2 && tight.More && tight.Pins == 0, "窄屏为更多保留一格，其余工具放入面板");
+            var tools = DockLayout.Fit(140, 68, 68, 18, 4, 0, 0);
+            Assert(tools.Tools == 0 && tools.More, "只有工具时也可收纳");
+        });
+        Run("Dock_LayoutPreferences", () => {
+            string dir = NewTempDir();
+            try {
+                var prefs = new AppSettings(dir) { AutoOverflow = false, WidthPercent = 65, MinimumSize = 42 };
+                prefs.Save();
+                var next = new AppSettings(dir);
+                next.Load();
+                Assert(!next.AutoOverflow && next.WidthPercent == 65 && next.MinimumSize == 42, "重读横向滚动偏好");
+            } finally { Cleanup(dir); }
+        });
+        Run("Windows_RecentAndClosed", () => {
+            var recent = new WindowHistory();
+            var a = new IntPtr(101);
+            var b = new IntPtr(102);
+            recent.Visit(a);
+            recent.Visit(b);
+            Assert(recent.Choose([a, b], IntPtr.Zero) == b, "同名窗口按最近使用选中，包括已最小化的窗口");
+            Assert(recent.Choose([a, b], a) == IntPtr.Zero, "已有前台窗口时展开选择");
+            Assert(recent.Choose([a, new IntPtr(103)], IntPtr.Zero) == a, "排除已关闭的最近窗口");
+        });
+        Run("Windows_WheelAndPrivacy", () => {
+            var a = new IntPtr(1);
+            var b = new IntPtr(2);
+            var c = new IntPtr(3);
+            Assert(WindowHistory.Step([a, b, c], c, -120) == a, "向下循环到首个窗口");
+            Assert(WindowHistory.Step([a, b, c], a, 120) == c, "向上循环到末尾");
+            Assert(WindowHistory.Step([a], a, 120) == IntPtr.Zero, "单窗口滚动不最小化");
+            string dir = NewTempDir();
+            try {
+                new AppSettings(dir) { ListOnly = true }.Save();
+                var next = new AppSettings(dir);
+                next.Load();
+                Assert(next.ListOnly, "保留仅列表偏好");
+            } finally { Cleanup(dir); }
+        });
         Run("Launch_SameTargetAndRetry", () => {
             var gate = new LaunchCoordinator();
             const string app = @"C:\Tools\Editor.exe";
@@ -72,6 +129,8 @@ internal static class TestRunner
             var dock = new IntPtr(2);
             var outside = new IntPtr(3);
             var click = new FolderClick(folder, dock);
+            var preview = new IntPtr(4);
+            Assert(!click.ShouldClose(preview, 1, preview) && !click.ShouldClose(preview, 2, preview), "预览翻页保护父窗口");
             foreach (var target in new[] { IntPtr.Zero, folder, dock })
             {
                 Assert(!click.ShouldClose(target, 1) && !click.ShouldClose(outside, 2), "点击源受保护");

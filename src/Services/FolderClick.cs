@@ -8,9 +8,9 @@ internal sealed class FolderClick(IntPtr folder, IntPtr dock)
     private const int DownMask = 0x155;
     private int _pressedOutside;
 
-    internal bool ShouldClose(IntPtr target, int buttons)
+    internal bool ShouldClose(IntPtr target, int buttons, IntPtr preview = default)
     {
-        bool outside = target != IntPtr.Zero && target != folder && target != dock;
+        bool outside = target != IntPtr.Zero && target != folder && target != dock && target != preview;
         int down = buttons & DownMask;
         int up = (buttons >> 1) & DownMask;
         _pressedOutside = (_pressedOutside & ~down) | (outside ? down : 0);
