@@ -26,6 +26,24 @@ internal static class ShortcutExport
 
     internal static string Target(string path) => ReadTarget(path, forIcon: false);
 
+    /// <summary>
+    /// 判断快捷方式参数是否仅为无害来源标记（如 Chrome 安装器附带的 --source-shortcut-location=desktop）。
+    /// 带实质功能参数（如 --app=...、--profile-directory=...、/k ...）返回 false，保留快捷方式独立性。
+    /// </summary>
+    internal static bool IsBenignArguments(string? arguments)
+    {
+        if (string.IsNullOrWhiteSpace(arguments)) return true;
+        foreach (string token in arguments!.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string lower = token.Trim('"').ToLowerInvariant();
+            bool benign = lower.StartsWith("--source-shortcut-location=", StringComparison.Ordinal) ||
+                          lower.StartsWith("--launch-from=", StringComparison.Ordinal) ||
+                          lower is "--from-desktop" or "--from-start-menu" or "--from-shortcut" or "--from-taskbar";
+            if (!benign) return false;
+        }
+        return true;
+    }
+
     // 仅当快捷方式未指定图标时，才尝试从其本地 EXE 获取更清晰的图像。
     internal static string? IconTarget(string path)
     {
@@ -44,6 +62,7 @@ internal static class ShortcutExport
             shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!);
             link = ((dynamic)shell).CreateShortcut(path);
             string? target = ((dynamic)link).TargetPath;
+            if (!string.IsNullOrWhiteSpace(target)) target = Environment.ExpandEnvironmentVariables(target!);
             if (forIcon)
             {
                 string? location = ((dynamic)link).IconLocation;
@@ -51,7 +70,7 @@ internal static class ShortcutExport
                     ? target ?? path : path;
             }
             string? arguments = ((dynamic)link).Arguments;
-            return string.IsNullOrWhiteSpace(target) || !string.IsNullOrWhiteSpace(arguments) ? path : target!;
+            return string.IsNullOrWhiteSpace(target) || !IsBenignArguments(arguments) ? path : target!;
         }
         catch (Exception ex) { LogService.Warn(ex.Message); return path; }
         finally

@@ -936,6 +936,7 @@ internal static class TestRunner
         Run("p9 Avoidance_CustomTitleBarFullScreen", AvoidanceCustomTitleBarFullScreen);
         Run("p9 Avoidance_FastWithWindows_SlowOnDesktop", AvoidanceFastWithWindowsSlowOnDesktop);
         Run("p9 Settings_Presets_MatchAndPreserveCustom", SettingsPresetsMatchAndPreserveCustom);
+        Run("p9 Shortcut_BenignSourceArgs_ResolvesToExe", ShortcutBenignSourceArgsResolvesToExe);
 
         Console.WriteLine();
         Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
@@ -2062,5 +2063,26 @@ internal static class TestRunner
         Assert(AppSettings.RevealSensitivityTier(120, 3) == 3, "自定义灵敏度识别为自定义");
         var custom = AppSettings.RevealSensitivityValues(3, 120, 3);
         Assert(custom.EdgeMs == 120 && custom.EdgePixels == 3, "自定义灵敏度不被改写");
+    }
+
+    private static void ShortcutBenignSourceArgsResolvesToExe()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string exe = Path.Combine(dir, "chrome.exe");
+            File.WriteAllText(exe, "x");
+            string chromeDesktop = MakeLnkWithArgs(dir, "Google Chrome", exe, "--source-shortcut-location=desktop");
+            string chromeProfile = MakeLnkWithArgs(dir, "Chrome Work", exe, "--profile-directory=\"Profile 2\"");
+            string chromeApp = MakeLnkWithArgs(dir, "Web App", exe, "--app=https://example.com");
+
+            Assert(string.Equals(ShortcutExport.Target(chromeDesktop), exe, StringComparison.OrdinalIgnoreCase),
+                "Chrome 带无害来源参数 --source-shortcut-location=desktop 时应解析为 exe 以合并运行图标");
+            Assert(string.Equals(ShortcutExport.Target(chromeProfile), chromeProfile, StringComparison.OrdinalIgnoreCase),
+                "带多账号参数的快捷方式应保留原 .lnk 不误合并");
+            Assert(string.Equals(ShortcutExport.Target(chromeApp), chromeApp, StringComparison.OrdinalIgnoreCase),
+                "带 --app= 的 PWA 快捷方式应保留原 .lnk 不误合并");
+        }
+        finally { Cleanup(dir); }
     }
 }
