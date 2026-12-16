@@ -78,6 +78,15 @@ docs: 功能名称的验证截图与说明
 
 例外：纯文档、纯配置的改动可以只提交 1 个 commit。
 
+**原子提交硬规则（2026-12-16 增补，因 preview.8 跨块合并提交导致回滚困难与两次 CI 红）：**
+
+1. 一个功能块 = 一个代码 commit（**含该块自己的测试/探针**）+ 一个文档证据 commit；禁止把多个功能块合并成一笔代码提交。
+2. 每笔 push 后 CI 绿才开始下一块；红灯立即修复，不得带着红灯继续堆改动。
+3. 发布（tag + 产物）不构成临时合并拆分的理由；赶发布时宁可少发一块，也不合并块。
+4. 累积单文件（tests/TestRunner.cs、CHANGELOG.md、docs/VERIFICATION.md）按块追加对应 hunk 提交，不做整文件一次性提交。
+5. 共享文件（如 DockWindow.cs、SettingsWindow.cs、AppHost.cs）被多块触碰时，各块只提交自己的成员/hunk，提交信息注明块名。
+6. 已发布的历史不重写；需要细粒度回滚能力时，用回滚地图（见 docs/REVERT-MAP-0.2.0-preview.8.md）或行为开关，而不是 rewrite 公开 tag。
+
 ### 5. CI 验证
 
 每次 push 后必须等 GitHub Actions 跑完并确认 **success**，才算这一步完成。
