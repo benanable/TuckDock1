@@ -901,6 +901,7 @@ internal static class TestRunner
         Run("p10 Avoidance_FullScreenSuppress", AvoidanceFullScreenSuppress);
         Run("p10 Avoidance_IndependentControllers", AvoidanceIndependentControllers);
         Run("p10 Search_ScanDepthAndTruncation", SearchScanDepthAndTruncation);
+        Run("p9 NativeTray_PrepareAndReuseBeforeHide", NativeTrayPrepareAndReuseBeforeHide);
 
         Console.WriteLine();
         Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
@@ -1844,5 +1845,46 @@ internal static class TestRunner
         {
             Cleanup(dir);
         }
+    }
+
+    private static void NativeTrayPrepareAndReuseBeforeHide()
+    {
+        IntPtr hwnd = new(0x1001);
+        bool visible = true;
+        int findCalls = 0;
+        int invokes = 0;
+
+        var tray = new NativeTray(
+            () => hwnd,
+            () => visible,
+            h =>
+            {
+                System.Threading.Interlocked.Increment(ref findCalls);
+                System.Threading.Thread.Sleep(40);
+                // 模拟真实 Windows 行为：任务栏一旦隐藏就查不到按钮树。
+                if (!visible) return null;
+                return () => System.Threading.Interlocked.Increment(ref invokes);
+            },
+            waitMs: 1000);
+
+        // 1) 启动预热 + 立刻准备隐藏：必须等查找完成再放行，后续隐藏后 Toggle 才能命中。
+        tray.Prewarm();
+        tray.Prepare();
+        visible = false;
+        Assert(tray.Toggle(), "隐藏前准备完成后，隐藏状态下应能打开原生托盘");
+        Assert(invokes == 1 && findCalls == 1, "Prewarm 与 Prepare 应共享同一次查找，不重复覆盖");
+
+        // 2) 已有同句柄有效缓存时，再次 Prepare 直接复用，不触发新查找，也不被隐藏后的空树覆盖。
+        tray.Prepare();
+        Assert(findCalls == 1, "同句柄有效缓存应直接复用（0ms）");
+        Assert(tray.Toggle() && invokes == 2, "复用的缓存仍可正常触发");
+
+        // 3) Explorer 重启导致任务栏句柄变化：任务栏恢复可见后重新查找并生效。
+        hwnd = new IntPtr(0x2002);
+        visible = true;
+        tray.Prepare();
+        visible = false;
+        Assert(findCalls == 2, "任务栏句柄变化后应重新查找");
+        Assert(tray.Toggle() && invokes == 3, "新句柄的托盘箭头应可正常触发");
     }
 }
