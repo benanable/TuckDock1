@@ -16,8 +16,8 @@
       在 32 位系统上仍以 32 位运行，两边都与 explorer 一致。
     -->
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>0.2.0-preview.7</Version>
-    <FileVersion>0.2.0.7</FileVersion>
+    <Version>0.2.0-preview.8</Version>
+    <FileVersion>0.2.0.8</FileVersion>
     <AssemblyTitle>TuckDock</AssemblyTitle>
     <Product>TuckDock</Product>
     <Company>theGu218</Company>
@@ -38,6 +38,8 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
     <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Net.Http" />
   </ItemGroup>
 
   <ItemGroup>
@@ -48,6 +50,8 @@
   <ItemGroup>
     <!-- Keep the app build free of the throwaway probe programs, the test runner
          (it has its own Main) and archived code. -->
+    <Compile Remove="updater\**" />
+    <None Remove="updater\**" />
     <Compile Remove="probe\**" />
     <Compile Remove="tests\**" />
     <Compile Remove=".archive\**" />

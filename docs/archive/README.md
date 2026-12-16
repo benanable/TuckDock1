@@ -16,4 +16,11 @@
 | 旧版环境、交接过程和排障笔记 | [旧交接](https://github.com/theGu218/TuckDock/blob/v0.2.0-preview.5/docs/HANDOFF.md) |
 | 早期未按版本分组的开发明细 | [旧更新日志](https://github.com/theGu218/TuckDock/blob/v0.2.0-preview.5/CHANGELOG.md) |
 
+Preview 6/7 的需求与验收在发布时定稿，固定于标签 `v0.2.0-preview.7`：
+
+| 内容 | 原文 |
+| --- | --- |
+| Preview 6/7 开发计划（已交付） | [旧计划](https://github.com/theGu218/TuckDock/blob/v0.2.0-preview.7/docs/PLAN.md) |
+| Preview 7 发布时的验证记录 | [验证历史](https://github.com/theGu218/TuckDock/blob/v0.2.0-preview.7/docs/VERIFICATION.md) |
+
 本地有该标签时，可在仓库根目录运行 `git show v0.2.0-preview.5:docs/PLAN.md` 查看原文，不需要切换工作区。

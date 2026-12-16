@@ -4,8 +4,8 @@
 #endif
 
 #define AppName "TuckDock"
-#define AppVersion "0.2.0-preview.7"
-#define NumericVersion "0.2.0.7"
+#define AppVersion "0.2.0-preview.8"
+#define NumericVersion "0.2.0.8"
 #define AppPublisher "theGu218"
 #define AppUrl "https://github.com/theGu218/TuckDock"
 #define AppExe "TuckDock.exe"
@@ -31,6 +31,7 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 UninstallDisplayIcon={app}\{#AppExe}
 AppMutex=Local\TuckDock.SingleInstance
+UsePreviousTasks=yes
 
 [Languages]
 Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
@@ -43,6 +44,7 @@ Name: "autostart"; Description: "开机自启 / Start with Windows"; GroupDescri
 [Files]
 Source: "{#BuildDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\{#AppExe}.config"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#BuildDir}\TuckDock.Updater.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 

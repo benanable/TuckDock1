@@ -1,5 +1,43 @@
 # 验证记录
 
+## 2026-12-16 · Preview 9/10（本地开发版，未推送）
+
+**Preview 9 自动更新**　单测 4 项（版本序、白名单、清单验签含篡改/错钥、通道与降级）；probe/update.ps1 端到端 6 项：隔离 APPDATA 下便携替换+就绪握手成功（exit 0、白名单替换、备份清理）、无就绪超时回退（exit 1、恢复旧文件、failed.txt 记录）。publish.ps1 本地产出 ZIP 5 文件校验 + SHA256SUMS（zip+setup）；tools/sign-manifest.ps1 测试密钥干跑验签 True。签名公钥未内置 → 自动安装按设计关闭，仅检查/通知/手动下载。
+
+**Preview 10 代码侧**　单测 4 项（触底停留唤出即使被遮挡、真全屏抑制、双控制器独立、搜索限深/上限标记）；搜索 walker 逐目录容错+跳重解析点+后台取消；搜索窗英文与上限提示；托盘准备去 UI 同步等待；滑块合帧。
+
+**回归**　单测 PASSED: 115 FAILED: 0；probe/settings-modal 13、settings 10、catalog 19、preview 94、import 15、update 6 全过；verify.ps1 截图重生成。probe/windows 前台断言仍为已记录老问题。
+
+**过程缺陷与修正**　探针曾把 exe.config 写成纯文本导致 SxS 启动失败（产品无缺陷，探针改合法 XML）；node 写出的含中文 ps1 无 BOM 被 PS 5.1 按 GBK 误读（补 BOM）；PS 5.1 不支持部分新语法（改写法/拆脚本）。
+
+**仍缺证据（需用户在场/回来确认）**　真实 GitHub 发布上的检查/下载/安装全流程（需先建立签名密钥并正式发布一版）、自动安装时机真实体验、状态区/主栏真实鼠标触底、搜索真实大桌面耗时、更新器安装版静默升级真实卸载残留。两个待讨论议题（Win/搜索键、界面类别卡片）见 DISCUSSION-20261216.md，未改代码。
+
+## 2026-12-16 · Preview 8 导入改造与白纸图标（本地开发版）
+
+**范围**　开始菜单导入预览勾选/分类/分组/批次撤销/批量管理；快捷方式图标解析重做（.url/.lnk、编码、Steam 兜底、泛型拒绝、缓存、收纳改写）。改动：`ProgramShortcuts.cs`、`ShortcutResolver.cs`（新增）、`ImportBatch.cs`（新增）、`IconService.cs`、`IconNormalizer.cs`、`ShortcutStore.cs`、`AppCatalog.cs`、`DockWindow.Catalog.cs`、`AppCenterWindow.cs`、`ImportPreviewWindow.cs`（新增）；新增 `probe/import.ps1`。
+
+**先红后绿**　图标管线先写单测再修：修复前 4 项 FAIL（收纳改写、失效 lnk 占位、泛型拒绝等），修复后全绿；期间定位两个真实缺陷——泛型签名跨尺寸缩放插值不可比（改为原始尺寸哈希、三档基线），以及 `,0` 逗号位置 0 被漏判。导入为新功能，`probe/import.ps1` 15 项断言覆盖默认勾选、分类筛选、导入分组、批次持久化、重复导入去重、撤销清理、批量移除。
+
+**回归**　单测 PASSED: 107 FAILED: 0；probe/settings-modal 13/13；probe/settings 10/10；probe/catalog 19/19；probe/preview 94/94；probe/import 15/15；verify.ps1 六张截图重生成并目视核对，新增 dock-window.import.png 与 dock-window.import.batch.png 目视核对。probe/windows 的前台切换断言仍失败，修复前构建对照同样失败，属 ISSUES 已记录老问题。
+
+**偏离与适配**　批次记录独立存放 imports.txt（旧版 ParseFile 会把无 Tab 未知行误认为入口，嵌入 dock.txt 不兼容）；`AddToCatalog` 改返回新增列表，catalog 探针断言相应适配 `.Count`；net48 无 `Path.GetRelativePath` 与 `string.Contains(comparison)`，用子串截取与 IndexOf 替代；失效 .lnk 且无显式图标/Steam 兜底时直接占位，避免快捷方式箭头叠加干扰泛型判定。
+
+**仍缺证据**　真实开始菜单导入（用户 202 项场景）、真实 Steam 与 GBK 中文路径样本（本机已不存在，改用合成样本端到端验证）、批量管理真实鼠标勾选、导入预览在大量条目下的图标加载耗时。交由用户试用核对。
+
+## 2026-12-16 · Preview 8 设置窗口生命周期（本地开发版）
+
+**范围**　设置非模态单实例、最小化还原、Dock 收放排除最小化窗口、页面激活同步、保存失败托盘通知、重命名归属与取消、颜色选择器归属。改动：`DockWindow.cs`、`SettingsWindow.cs`、`TrayIcon.cs`、`AppHost.cs`、`AppCenterWindow.cs`，新增 `probe/settings-modal.ps1`。
+
+**先红后绿**　新探针使用隔离数据目录，不创建托盘、不改动系统界面。修复前 9 项 FAIL：模态禁用 Dock、永久置顶、最小化不收回 Dock、重开不还原、保存失败无外部通知、页面陈旧、重命名无归属、无取消、通知钩子缺失。修复后 13 项 PASS、MODAL OK、退出码 0，重复运行结果一致。探针限制：RaiseEvent 不触发 IsCancel 的输入管理器路径，取消以 DialogResult=false 等效模拟；真实 Esc/鼠标取消与托盘气泡点击待实机体验。
+
+**回归**　单测 PASSED: 92 FAILED: 0；probe/settings 10/10；probe/catalog 12/12；probe/preview 94/94；verify.ps1 六张截图重新生成并目视核对，另新增还原态设置截图 dock-window.settings.nonmodal.png。
+
+**已知问题复核**　probe/windows 的「Clicking second card selects the exact matching title」在当前环境失败；用修复前构建对照同样失败，与 ISSUES 已记录的模拟点击/前台锁问题一致，非本轮引入。真实多窗口体验仍待实机。
+
+**环境说明**　仓库目录继承低完整性标签，bin 产物无法被 Medium 进程加载（0x80131515）。按 CONTRIBUTING 以 TUCKDOCK_OUTPUT=%LOCALAPPDATA%\TuckDock-dev-build 构建后运行探针与 verify。
+
+**仍缺证据**　隐藏任务栏后最小化→还原的真实鼠标体验、托盘气泡点击打开设置、物理键盘 Esc 取消重命名、设置非模态下长时间并发操作。交由用户试用核对。
+
 ## 2026-12-16 · 上浮图标点击修复（本地开发版）
 
 在 Preview 7（`1634fcd`）复现：图标上沿超出原占位的部分未命中，按下原占位时图标立即回落。代码提交 `9b0160b` 重新构建后验证。
