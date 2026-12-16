@@ -38,7 +38,7 @@
     <Compile Include="..\src\Services\DockLayout.cs" />
     <Compile Include="..\src\Models\AppCatalog.cs" />
     <Compile Include="..\src\Services\ProgramShortcuts.cs" />
-    <Compile Include="..\src\Services\ImportBatch.cs" />
+    <Compile Include="..\src\Services\Strings.cs" />
     <Compile Include="..\src\Services\VersionCompare.cs" />
     <Compile Include="..\src\Services\UpdateChecker.cs" />
     <Compile Include="..\src\Services\WindowHistory.cs" />

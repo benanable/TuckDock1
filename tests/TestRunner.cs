@@ -890,9 +890,9 @@ internal static class TestRunner
         Run("p8 Import_Classify_Rules", ImportClassifyRules);
         Run("p8 Import_Scan_Metadata", ImportScanMetadata);
         Run("p8 Import_DedupeByTarget", ImportDedupeByTarget);
-        Run("p8 ImportBatch_Roundtrip", ImportBatchRoundtrip);
-        Run("p8 Import_BuildTree_Hierarchy", ImportBuildTreeHierarchy);
-        Run("p8 Import_Undo_OnlyBatchAndEmptyGroups", ImportUndoOnlyBatchAndEmptyGroups);
+        Run("p9 Catalog_SmartDedupe_PrefersPrimaryAndHostArgs", CatalogSmartDedupePrefersPrimaryAndHostArgs);
+        Run("p9 Catalog_SmartCategories_GroupsCleanly", CatalogSmartCategoriesGroupsCleanly);
+        Run("p9 Catalog_UnifiedSearch_DedupAndOrder", CatalogUnifiedSearchDedupAndOrder);
         Run("p8 Import_RemoveEntries_KeepsGroups", ImportRemoveEntriesKeepsGroups);
         Run("p8 Import_DockFile_FormatUnchanged", ImportDockFileFormatUnchanged);
         Run("p9 VersionCompare_Order", VersionCompareOrder);
@@ -1478,60 +1478,101 @@ internal static class TestRunner
         }
     }
 
-    private static void ImportBatchRoundtrip()
+    private static void CatalogSmartDedupePrefersPrimaryAndHostArgs()
     {
         string dir = NewTempDir();
         try
         {
-            Assert(ImportBatchStore.Load(dir) == null, "无批次返回 null");
-            var batch = new ImportBatch { TimeUtc = DateTime.UtcNow, Paths = { "C:\\a.lnk" }, Groups = { "开始菜单\\G" } };
-            ImportBatchStore.Save(dir, batch);
-            var loaded = ImportBatchStore.Load(dir);
-            Assert(loaded != null && loaded.Paths[0] == "C:\\a.lnk" && loaded.Groups[0] == "开始菜单\\G", "批次往返一致");
-            File.WriteAllText(Path.Combine(dir, "imports.txt"), "garbage");
-            Assert(ImportBatchStore.Load(dir) == null, "损坏批次返回 null");
-            ImportBatchStore.Clear(dir);
-            Assert(!File.Exists(Path.Combine(dir, "imports.txt")), "清除后文件不存在");
+            string exe = Path.Combine(dir, "tool.exe");
+            File.WriteAllText(exe, "x");
+            string secondary = MakeLnk(dir, "Tool (Safe Mode)", exe, null);
+            string primary = MakeLnk(dir, "Tool", exe, null);
+            var entries = new List<ScanEntry>
+            {
+                new() { Name = "Tool (Safe Mode)", Path = secondary },
+                new() { Name = "Tool", Path = primary },
+            };
+            ProgramShortcuts.ClassifyAll(entries, Array.Empty<string>());
+            Assert(entries[1].Category == ScanCategory.Recommended, "同目标 exe 应择优保留主入口而非按字母先到先得");
+            Assert(entries[0].Category == ScanCategory.Duplicate, "带 Safe Mode 的辅助入口应标记为重复");
+
+            // 宿主程序（如 cmd.exe）带不同参数启动不同工具时，不应互相去重。
+            string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            string p1 = MakeLnkWithArgs(dir, "Dev Prompt A", cmd, "/k echo A");
+            string p2 = MakeLnkWithArgs(dir, "Dev Prompt B", cmd, "/k echo B");
+            var hosts = new List<ScanEntry>
+            {
+                new() { Name = "Dev Prompt A", Path = p1 },
+                new() { Name = "Dev Prompt B", Path = p2 },
+            };
+            ProgramShortcuts.ClassifyAll(hosts, Array.Empty<string>());
+            Assert(hosts.All(h => h.Category == ScanCategory.Recommended), "宿主程序带不同参数时应全部保留");
         }
         finally { Cleanup(dir); }
     }
 
-    private static void ImportBuildTreeHierarchy()
+    private static string MakeLnkWithArgs(string dir, string name, string target, string args)
+    {
+        string path = Path.Combine(dir, name + ".lnk");
+        object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!);
+        object link = ((dynamic)shell).CreateShortcut(path);
+        ((dynamic)link).TargetPath = target;
+        ((dynamic)link).Arguments = args;
+        ((dynamic)link).Save();
+        System.Runtime.InteropServices.Marshal.ReleaseComObject(link);
+        System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
+        return path;
+    }
+
+    private static void CatalogSmartCategoriesGroupsCleanly()
     {
         var entries = new List<ScanEntry>
         {
-            new() { Name = "GameA", Path = "C:\\a.exe", RelDir = "Games\\Sub" },
-            new() { Name = "GameB", Path = "C:\\b.exe", RelDir = "Games" },
-            new() { Name = "Tool", Path = "C:\\t.exe", RelDir = "" },
+            new() { Name = "Visual Studio Code", Path = "C:\\a\\code.lnk", RelDir = "Visual Studio Code" },
+            new() { Name = "MATLAB R2024a", Path = "C:\\a\\matlab.lnk", RelDir = "MATLAB" },
+            new() { Name = "Google Chrome", Path = "C:\\a\\chrome.lnk", RelDir = "" },
+            new() { Name = "微信", Path = "C:\\a\\wechat.lnk", RelDir = "微信" },
+            new() { Name = "Steam", Path = "C:\\a\\steam.lnk", RelDir = "Steam" },
+            new() { Name = "PotPlayer", Path = "C:\\a\\pot.lnk", RelDir = "" },
+            new() { Name = "WPS Office", Path = "C:\\a\\wps.lnk", RelDir = "" },
+            new() { Name = "7-Zip", Path = "C:\\a\\7z.lnk", RelDir = "7-Zip" },
+            // 同独立目录 >=3 项独立成卡
+            new() { Name = "Alpha Studio", Path = "C:\\a\\a1.lnk", RelDir = "AcmeSuite" },
+            new() { Name = "Beta Runner", Path = "C:\\a\\a2.lnk", RelDir = "AcmeSuite" },
+            new() { Name = "Gamma Inspector", Path = "C:\\a\\a3.lnk", RelDir = "AcmeSuite" },
+            // 零散单应用归入「其他应用」
+            new() { Name = "Solo Utility", Path = "C:\\a\\solo.lnk", RelDir = "TinyVendor" },
         };
-        var tree = AppCatalog.BuildImportTree(entries, "开始菜单");
-        Assert(tree.Count == 1 && tree[0].Name == "开始菜单", "顶层统一分组");
-        var games = tree[0].Children!.First(i => i.Name == "Games");
-        Assert(games.Children!.Count == 2, "组内保留目录与入口");
-        Assert(games.Children!.First(i => i.IsGroup).Name == "Sub", "嵌套目录保留");
-        Assert(tree[0].Children!.Any(i => i.Name == "Tool"), "根目录入口直接在顶层组");
+        var groups = ProgramShortcuts.BuildGroups(entries);
+        Assert(groups.Any(g => g.Key == "dev" && g.Entries.Count == 2), "开发与工程应聚合 VS Code 与 MATLAB");
+        Assert(groups.Any(g => g.Key == "comm" && g.Entries.Count == 2), "网络与通讯应聚合 Chrome 与微信");
+        Assert(groups.Any(g => g.Key == "game" && g.Entries.Count == 1), "游戏类应命中 Steam");
+        Assert(groups.Any(g => g.Key == "media" && g.Entries.Count == 1), "影音类应命中 PotPlayer");
+        Assert(groups.Any(g => g.Key == "office" && g.Entries.Count == 1), "办公类应命中 WPS");
+        Assert(groups.Any(g => g.Key == "system" && g.Entries.Count == 1), "系统工具应命中 7-Zip");
+        Assert(groups.Any(g => g.Title == "AcmeSuite" && g.Entries.Count == 3), "满 3 项的独立目录应成独立卡片");
+        Assert(groups.Any(g => g.Key == "other" && g.Entries.Count == 1 && g.Entries[0].Name == "Solo Utility"), "零散单应用归入其他应用");
     }
 
-    private static void ImportUndoOnlyBatchAndEmptyGroups()
+    private static void CatalogUnifiedSearchDedupAndOrder()
     {
-        var catalog = new List<DockItem>
+        var mine = new List<DockItem>
         {
-            new() { Name = "我的组", Children = new List<DockItem> { new DockItem { Name = "A", Path = "C:\\a.exe" } } },
+            new() { Name = "常用工具", Children = new List<DockItem> { new() { Name = "Code Editor", Path = "C:\\a\\code.lnk" } } },
         };
-        var batch = new ImportBatch { Paths = { "C:\\b.exe" }, Groups = { "开始菜单", "开始菜单\\G" } };
-        catalog.Add(new DockItem { Name = "开始菜单", Children = new List<DockItem> {
-            new DockItem { Name = "G", Children = new List<DockItem> {
-                new DockItem { Name = "B", Path = "C:\\b.exe" },
-                new DockItem { Name = "C", Path = "C:\\c.exe" } } } } });
-        int removed = AppCatalog.RemovePaths(catalog, batch.Paths, batch.Groups);
-        Assert(removed == 1, "只删批次内条目");
-        Assert(DockTree.Leaves(catalog).Any(i => i.Path == "C:\\c.exe"), "批次外条目保留");
-        Assert(DockTree.Leaves(catalog).Any(i => i.Path == "C:\\a.exe"), "用户原有分组不受影响");
-        Assert(AppCatalog.GroupPaths(catalog).Contains("开始菜单\\G"), "非空组保留");
-        var batch2 = new ImportBatch { Paths = { "C:\\c.exe" }, Groups = { "开始菜单", "开始菜单\\G" } };
-        AppCatalog.RemovePaths(catalog, batch2.Paths, batch2.Groups);
-        Assert(!AppCatalog.GroupPaths(catalog).Contains("开始菜单"), "本批空组递归清理");
-        Assert(AppCatalog.GroupPaths(catalog).Contains("我的组"), "用户组仍在");
+        var source = new List<ScanEntry>
+        {
+            new() { Name = "Code Editor", Path = "C:\\a\\code.lnk", Category = ScanCategory.Existing },
+            new() { Name = "Code Helper", Path = "C:\\a\\helper.lnk", Category = ScanCategory.Recommended },
+            new() { Name = "Uninstall Code", Path = "C:\\a\\unins.lnk", Category = ScanCategory.Maintenance },
+        };
+
+        var normal = AppCatalog.SearchCombined(mine, source, "Code", includeAuxiliary: false);
+        Assert(normal.Count == 2, "跨源搜索应去重并默认隐藏辅助项");
+        Assert(normal[0].Path == "C:\\a\\code.lnk" && normal[1].Path == "C:\\a\\helper.lnk", "我的应用排在前，全部应用补充在后");
+
+        var withAux = AppCatalog.SearchCombined(mine, source, "Code", includeAuxiliary: true);
+        Assert(withAux.Count == 3, "开启显示辅助项后可搜到卸载器");
     }
 
     private static void ImportRemoveEntriesKeepsGroups()
@@ -1549,11 +1590,9 @@ internal static class TestRunner
             var config = new DockConfigService(dir);
             config.Catalog.Add(new DockItem { Name = "X", Path = "C:\\x.exe" });
             config.Save(new List<DockItem>());
-            ImportBatchStore.Save(dir, new ImportBatch { Paths = { "C:\\x.exe" } });
             var lines = File.ReadAllLines(Path.Combine(dir, "dock.txt"));
             Assert(lines.All(l => l.StartsWith("[g]") || l.Contains("\t") || l.StartsWith("[recent-v1]") || l.StartsWith("[apps-v1]")),
-                "dock.txt 不含批次行，旧版可安全读取");
-            Assert(File.Exists(Path.Combine(dir, "imports.txt")), "批次独立存放");
+                "dock.txt 格式稳定，旧版可安全读取");
         }
         finally { Cleanup(dir); }
     }

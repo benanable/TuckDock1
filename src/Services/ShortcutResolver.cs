@@ -15,6 +15,8 @@ internal sealed class IconPlan
     internal int ExplicitIndex;
     /// <summary>.lnk 指向的本地 exe（用于回退取图）。</summary>
     internal string? TargetExe;
+    /// <summary>.lnk 的启动参数（用于区分同一宿主程序的不同入口）。</summary>
+    internal string? Arguments;
     /// <summary>.url 的 URL。</summary>
     internal string? Url;
     /// <summary>.lnk 目标存在性检查失败（目标被卸载/移走）。</summary>
@@ -72,7 +74,9 @@ internal static class ShortcutResolver
                     shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!);
                     link = ((dynamic)shell).CreateShortcut(path);
                     string? target = ((dynamic)link).TargetPath;
+                    string? args = ((dynamic)link).Arguments;
                     string? location = ((dynamic)link).IconLocation;
+                    plan.Arguments = string.IsNullOrWhiteSpace(args) ? null : args!.Trim();
                     var (file, index) = SplitIconLocation(location, Path.GetDirectoryName(Path.GetFullPath(path)));
                     plan.ExplicitFile = file;
                     plan.ExplicitIndex = index;

@@ -26,8 +26,32 @@ internal static class AppCatalog
     internal static List<DockItem> Search(List<DockItem> catalog, string query)
     {
         string term = query.Trim();
-        return DockTree.Leaves(catalog).Where(i =>
-            i.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+        if (term.Length == 0) return new List<DockItem>();
+        return DockTree.Leaves(catalog)
+            .Where(i => i.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0)
+            .OrderByDescending(i => i.Name.StartsWith(term, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>跨「我的应用」与「全部应用（开始菜单源）」联合搜索，按路径去重且「我的应用」排在前面。</summary>
+    internal static List<DockItem> SearchCombined(List<DockItem> catalog, IEnumerable<ScanEntry> source, string query, bool includeAuxiliary = false)
+    {
+        string term = query.Trim();
+        if (term.Length == 0) return new List<DockItem>();
+
+        var mine = Search(catalog, term);
+        var seen = new HashSet<string>(mine.Select(i => i.Path), StringComparer.OrdinalIgnoreCase);
+        var extra = source
+            .Where(e => (includeAuxiliary || !e.IsAuxiliary) &&
+                        e.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        seen.Add(e.Path))
+            .OrderByDescending(e => e.Name.StartsWith(term, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(e => e.ToItem());
+
+        mine.AddRange(extra);
+        return mine;
     }
 
     internal static DockItem? ForPin(DockItem item, List<DockItem> pins, Func<string, string> resolve)
@@ -73,51 +97,12 @@ internal static class AppCatalog
         Append(catalog, incoming);
     }
 
-    /// <summary>所有分组的层级名路径（如「开始菜单\Games」），用于批次撤销时清理本批新建的空组。</summary>
-    internal static List<string> GroupPaths(List<DockItem> list, string prefix = "")
-    {
-        var result = new List<string>();
-        foreach (var item in list)
-        {
-            if (!item.IsGroup) continue;
-            string path = prefix.Length == 0 ? item.Name : prefix + "\\" + item.Name;
-            result.Add(path);
-            result.AddRange(GroupPaths(item.Children!, path));
-        }
-        return result;
-    }
+    /// <summary>判断清单中是否已收录指定路径（跨所有嵌套分组）。</summary>
+    internal static bool ContainsPath(List<DockItem> catalog, string path) =>
+        DockTree.Leaves(catalog).Any(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>把扫描条目按相对目录建成「开始菜单」顶层分组树（纯函数）。</summary>
-    internal static List<DockItem> BuildImportTree(IEnumerable<ScanEntry> entries, string rootName)
-    {
-        var root = new DockItem { Name = rootName, Children = new() };
-        foreach (var entry in entries)
-        {
-            var current = root.Children!;
-            if (entry.RelDir.Length > 0)
-            {
-                foreach (var part in entry.RelDir.Split('\\', '/'))
-                {
-                    if (part.Length == 0) continue;
-                    var group = current.FirstOrDefault(i => i.IsGroup && i.Name == part);
-                    if (group == null)
-                    {
-                        group = new DockItem { Name = part, Children = new() };
-                        current.Add(group);
-                    }
-                    current = group.Children!;
-                }
-            }
-            current.Add(entry.ToItem());
-        }
-        return new List<DockItem> { root };
-    }
-
-    /// <summary>
-    /// 按路径移除清单叶子；pruneGroups 非 null 时仅清理其中且已空的分组（批次撤销），
-    /// 为 null 时不删除任何分组（手动批量移除）。不影响主栏与磁盘文件。
-    /// </summary>
-    internal static int RemovePaths(List<DockItem> catalog, IEnumerable<string> paths, IEnumerable<string>? pruneGroups)
+    /// <summary>按路径移除清单叶子（不删磁盘文件与主栏固定）。</summary>
+    internal static int RemovePaths(List<DockItem> catalog, IEnumerable<string> paths, IEnumerable<string>? pruneGroups = null)
     {
         var set = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
         var prune = pruneGroups == null ? null : new HashSet<string>(pruneGroups, StringComparer.OrdinalIgnoreCase);
