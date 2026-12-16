@@ -12,6 +12,17 @@ function Confirm-Setting($ok, $message) {
     if (!$ok) { throw "FAILED $message" }
     "PASS $message"
 }
+function Find-Control($root, [string]$name) {
+    if ($root -is [Windows.FrameworkElement] -and $root.Name -eq $name) { return $root }
+    if ($root -is [Windows.Controls.Panel]) {
+        foreach ($c in $root.Children) { $r = Find-Control $c $name; if ($r) { return $r } }
+    } elseif ($root -is [Windows.Controls.Decorator] -and $root.Child) {
+        return Find-Control $root.Child $name
+    } elseif ($root -is [Windows.Controls.ContentControl] -and $root.Content -is [Windows.DependencyObject]) {
+        return Find-Control $root.Content $name
+    }
+    return $null
+}
 function Invoke-SettingClick($button) {
     $button.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
 }
@@ -34,7 +45,7 @@ try {
     Confirm-Setting (!$notice.IsVisible) 'No warning on first launch'
     $lock = [IO.File]::Open($file,'Open','Read','Read')
     try {
-        $collect = $page.Children | Where-Object Content -eq '拖入时收纳桌面快捷方式'
+        $collect = Find-Control $page 'CollectShortcuts'
         $collect.IsChecked = $true
         Invoke-SettingClick $collect
         Confirm-Setting ($dock.Settings.Collect -and $notice.IsVisible -and $notice.Child.Children[1].Text.Contains('通用')) 'Failed change remains active with a visible warning'
@@ -67,7 +78,7 @@ try {
     $apply = [Func[bool,bool]]{param($enabled) $script:updates++; return $enabled}
     $stale = [Enum]::Parse($assembly.GetType('TuckDock.Services.StartupState'),'Different')
     $editor.GetType().GetMethod('StartupControls',$flags).Invoke($editor,@($stale,$apply))
-    $repair = $page.Children | Where-Object Content -eq '改用当前程序自启动'
+    $repair = Find-Control $page 'RepairStartup'
     Confirm-Setting ($null -ne $repair -and $script:updates -eq 0) 'Stale path offers repair without changing startup'
     Invoke-SettingClick $repair
     Confirm-Setting ($script:updates -eq 1 -and $dock.Settings.AutoStart) 'Explicit repair updates the simulated entry once'

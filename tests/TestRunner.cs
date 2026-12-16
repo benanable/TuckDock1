@@ -935,6 +935,7 @@ internal static class TestRunner
         Run("p9 NativeTray_PrepareAndReuseBeforeHide", NativeTrayPrepareAndReuseBeforeHide);
         Run("p9 Avoidance_CustomTitleBarFullScreen", AvoidanceCustomTitleBarFullScreen);
         Run("p9 Avoidance_FastWithWindows_SlowOnDesktop", AvoidanceFastWithWindowsSlowOnDesktop);
+        Run("p9 Settings_Presets_MatchAndPreserveCustom", SettingsPresetsMatchAndPreserveCustom);
 
         Console.WriteLine();
         Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
@@ -2049,5 +2050,17 @@ internal static class TestRunner
                 DockAvoidance.DelayFor(loaded, anyWindow: false, 800)), "无窗口 6s 后慢收");
         }
         finally { Cleanup(dir); }
+    }
+
+    private static void SettingsPresetsMatchAndPreserveCustom()
+    {
+        Assert(AppSettings.HideSpeedTier(800) == 0 && AppSettings.HideSpeedTier(1500) == 1 && AppSettings.HideSpeedTier(3000) == 2, "收起速度三档匹配");
+        Assert(AppSettings.HideSpeedTier(2250) == 3 && AppSettings.HideSpeedMs(3, 2250) == 2250, "自定义收起速度不被改写");
+        Assert(AppSettings.DesktopSpeedTier(3000) == 0 && AppSettings.DesktopSpeedTier(6000) == 1 && AppSettings.DesktopSpeedTier(12000) == 2, "桌面慢收三档匹配");
+        Assert(AppSettings.DesktopSpeedTier(7500) == 3 && AppSettings.DesktopSpeedMs(3, 7500) == 7500, "自定义桌面慢收不被改写");
+        Assert(AppSettings.RevealSensitivityTier(60, 4) == 0 && AppSettings.RevealSensitivityTier(150, 2) == 1 && AppSettings.RevealSensitivityTier(300, 1) == 2, "弹出灵敏度三档匹配");
+        Assert(AppSettings.RevealSensitivityTier(120, 3) == 3, "自定义灵敏度识别为自定义");
+        var custom = AppSettings.RevealSensitivityValues(3, 120, 3);
+        Assert(custom.EdgeMs == 120 && custom.EdgePixels == 3, "自定义灵敏度不被改写");
     }
 }

@@ -21,6 +21,12 @@ function Trace($m) { Add-Content -LiteralPath $script:traceFile -Value $m }
 function Confirm-Modal($ok, $message) {
     if ($ok) { [void]$script:results.Add("PASS $message") } else { [void]$script:results.Add("FAIL $message"); [void]$script:errors.Add($message) }
 }
+function Find-Named($element, [string]$name) {
+    if ($element -is [Windows.FrameworkElement] -and $element.Name -eq $name) { return $element }
+    if ($element -is [Windows.Controls.Panel]) { foreach ($ch in $element.Children) { $r = Find-Named $ch $name; if ($r) { return $r } } }
+    elseif ($element -is [Windows.Controls.Decorator] -and $element.Child) { return Find-Named $element.Child $name }
+    return $null
+}
 function Find-Cancel($element) {
     if ($element -is [Windows.Controls.Button] -and $element.Content -eq '取消') { return $element }
     if ($element -is [Windows.Controls.Panel]) { foreach ($ch in $element.Children) { $r = Find-Cancel $ch; if ($r) { return $r } } }
@@ -96,7 +102,7 @@ try {
                             Step {
                                 $editor = (State).editor
                                 $page = $editor.GetType().GetField('_page',$flags).GetValue($editor)
-                                $check = $page.Children | Where-Object Content -eq '显示右下角状态区'
+                                $check = Find-Named $page 'ShowStatusArea'
                                 Confirm-Modal ($null -ne $check -and $check.IsChecked -eq $dock.Settings.Status) 'Desktop page syncs external change on activation'
                                 (State).other.Close()
                                 # 重命名对话框：归属与取消

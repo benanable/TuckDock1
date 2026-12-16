@@ -130,6 +130,29 @@ public class AppSettings
         Influence = 35;
     }
 
+    // S3 档位换算（纯函数）：0=快/灵敏, 1=适中(默认), 2=慢/不易误触, 3=自定义（保留用户手动数值不被改写）。
+    internal static int HideSpeedTier(int idleMs) => idleMs switch { 800 => 0, 1500 => 1, 3000 => 2, _ => 3 };
+    internal static int HideSpeedMs(int tier, int current) => tier switch { 0 => 800, 1 => 1500, 2 => 3000, _ => current };
+
+    internal static int DesktopSpeedTier(int desktopIdleMs) => desktopIdleMs switch { 3000 => 0, 6000 => 1, 12000 => 2, _ => 3 };
+    internal static int DesktopSpeedMs(int tier, int current) => tier switch { 0 => 3000, 1 => 6000, 2 => 12000, _ => current };
+
+    internal static int RevealSensitivityTier(int edgeMs, int edgePixels) => (edgeMs, edgePixels) switch
+    {
+        (60, 4) => 0,
+        (150, 2) => 1,
+        (300, 1) => 2,
+        _ => 3,
+    };
+
+    internal static (int EdgeMs, int EdgePixels) RevealSensitivityValues(int tier, int curMs, int curPx) => tier switch
+    {
+        0 => (60, 4),
+        1 => (150, 2),
+        2 => (300, 1),
+        _ => (curMs, curPx),
+    };
+
     public string FilePath => _path;
 
     internal enum RecoveryKind { None, Partial, Backup, Defaults }

@@ -212,10 +212,14 @@ try {
     $prefs.IsHitTestVisible = $false
     $prefs.Opacity = 0
     $prefs.Show()
+    function Find-UiByName($node, [string]$name) {
+        if ($node -is [Windows.FrameworkElement] -and $node.Name -eq $name) { return $node }
+        if ($node -is [Windows.Controls.Panel]) { foreach ($ch in $node.Children) { $r = Find-UiByName $ch $name; if ($r) { return $r } } }
+        elseif ($node -is [Windows.Controls.Decorator] -and $node.Child) { return Find-UiByName $node.Child $name }
+        return $null
+    }
     $prefs.GetType().GetMethod('Build',$flags).Invoke($prefs,@(4))
-    $launch=$prefs.GetType().GetField('_page',$flags).GetValue($prefs).Children |
-        ForEach-Object { if ($_ -is [Windows.Controls.StackPanel]) { $_.Children } } |
-        Where-Object Name -eq 'LaunchMode'
+    $launch=Find-UiByName ($prefs.GetType().GetField('_page',$flags).GetValue($prefs)) 'LaunchMode'
     Test-Condition ($launch.Items.Count -eq 3 -and $launch.SelectedIndex -eq 0) 'Pinned application launch strategies'
     $nav=$prefs.GetType().GetField('_nav',$flags).GetValue($prefs)
     Test-Condition ($nav.Children.Count -eq 8) 'Seven settings pages'
@@ -363,7 +367,7 @@ try {
     $manager=[TuckDock.Views.SettingsWindow]::new($dock.Settings,$dock,[Action]{})
     $manager.GetType().GetMethod('Build',$flags).Invoke($manager,@(4))
     $pagePanel=$manager.GetType().GetField('_page',$flags).GetValue($manager)
-    $restore=@($pagePanel.Children | Where-Object Name -eq 'RecentRow')[0].Children[0]
+    $restore=(Find-UiByName $pagePanel 'RecentRow').Children[0]
     $restore.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
     Test-Condition ($history.Count -eq 0 -and $config.Load()[-1].Path -eq 'calc.exe') 'Restore recent entry from Settings'
     $manager.Close()
