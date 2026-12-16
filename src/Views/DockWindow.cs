@@ -133,7 +133,13 @@ public partial class DockWindow : Window
     {
         var tile = new Border { Child = artwork, ToolTip = tip, Cursor = Cursors.Hand, Background = Brushes.Transparent,
             CornerRadius = new CornerRadius(12), SnapsToDevicePixels = true };
-        if (click != null) tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; click(); };
+        if (click != null) tile.MouseLeftButtonUp += (_, e) => {
+            e.Handled = true;
+            // 议题A：先释放鼠标捕获并等鼠标路由收尾再执行动作，避免注入 Win/Win+S 时
+            // 捕获未释放导致开始菜单/搜索刚开即关。
+            if (tile.IsMouseCaptureWithin) tile.ReleaseMouseCapture();
+            click();
+        };
         return tile;
     }
 
