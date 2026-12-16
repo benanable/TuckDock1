@@ -1,5 +1,15 @@
 # 验证记录
 
+## 2026-12-16 · 0.2.0-preview.8 发布
+
+**发布**　tag v0.2.0-preview.8 → df7e5a72b6c0d8ce89456cf422f2280dbf3aee39；Release https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.8 （prerelease）。产物：portable.zip / setup.exe / SHA256SUMS.txt，三者回下载哈希与本地产物一致（zip 70c160e6…、setup e3b22ae2…）。CI https://github.com/theGu218/TuckDock/actions/runs/49803528494 success。
+
+**提交链**　c1 99a37f1（代码，CI 红：csproj 引用被拆到 c2 所致）→ c2 151a3d0（文档+版本+引用，CI 红：updater/Program.cs 漏 stage）→ c3 df7e5a7（补 Program.cs，CI 绿）。两次红均为提交拆分失误，非代码缺陷；已按红线修复后发布。
+
+**通道说明**　本环境 git HTTPS POST 与 uploads.github.com 大 bodies 间歇被出口代理切断；c2/c3 经 GitHub REST blob/tree/commit 落地（内容与本地一致），上传通过关闭 Expect:100-continue 后成功。gh CLI 因 Go TLS 握手超时不可用，发布走 REST。
+
+**仍待办**　两议题（Win/搜索键、界面类别卡片）方案待用户确认；签名密钥未建立（自动安装关闭）；实机验收矩阵缺口见 ISSUES。
+
 ## 2026-12-16 · Preview 9/10（本地开发版，未推送）
 
 **Preview 9 自动更新**　单测 4 项（版本序、白名单、清单验签含篡改/错钥、通道与降级）；probe/update.ps1 端到端 6 项：隔离 APPDATA 下便携替换+就绪握手成功（exit 0、白名单替换、备份清理）、无就绪超时回退（exit 1、恢复旧文件、failed.txt 记录）。publish.ps1 本地产出 ZIP 5 文件校验 + SHA256SUMS（zip+setup）；tools/sign-manifest.ps1 测试密钥干跑验签 True。签名公钥未内置 → 自动安装按设计关闭，仅检查/通知/手动下载。
