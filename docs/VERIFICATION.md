@@ -1,5 +1,15 @@
 # 验证记录
 
+## 2026-12-16 · preview.9 候选（本地，待试用）
+
+**范围**　手动更新（检查/通道/下载最新版/日志链接）+ 反馈入口（Issues 模板+复制诊断）+ 议题A（tile 点击释放捕获）+ B1 类别卡片 + B3 同目标去重；删除 updater/自动安装/签清单/密钥工具。
+
+**先红后绿**　probe/keyclick.ps1：修复前 FAIL「click releases mouse capture」，修复后 3/3 PASS；probe/import.ps1 加卡片断言后 16/16；单测加 Import_DedupeByTarget 后 114/114；settings-modal 13、settings 10、catalog 19、preview 94 全过；verify.ps1 截图重生成。
+
+**提交链与失误记录**　c1 524930e（B1+B3）、c2 ae583e8（手动更新+反馈+删除）、c3 535b789（议题A）。过程中 c1 误带 git rm 暂存删除、c2 漏 DockWindow 属性 removal 与 tests csproj 裁剪，各以 amend+force-with-lease 修正（均为数秒内自有提交，未影响他人）；教训已写入 CONTRIBUTING 硬规则执行细节：提交前核对暂存区与块边界。
+
+**仍缺证据**　真实点击后 Start/搜索是否留存（需用户退出常驻 Dock 后实机，单实例互斥会阻塞测试实例）；真实开始菜单导入卡片体验；反馈/诊断复制实机；旧设置键兼容已单测覆盖。
+
 ## 2026-12-16 · 0.2.0-preview.8 发布
 
 **发布**　tag v0.2.0-preview.8 → df7e5a72b6c0d8ce89456cf422f2280dbf3aee39；Release https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.8 （prerelease）。产物：portable.zip / setup.exe / SHA256SUMS.txt，三者回下载哈希与本地产物一致（zip 70c160e6…、setup e3b22ae2…）。CI https://github.com/theGu218/TuckDock/actions/runs/49803528494 success。

@@ -1,11 +1,11 @@
 # TuckDock 新窗口交接
 
-> **2026-12-16 · 先读这里**　TuckDock 是 Windows 主屏上的悬浮应用栏和独立状态区。目标是让用户隐藏原生任务栏后，仍能快速找到应用、切换窗口、使用系统托盘，并能随时恢复桌面。Preview 7 汇总 Preview 6、应用中心和设置可靠性修复。
+> **2026-12-16 · 先读这里**　TuckDock 是 Windows 主屏上的悬浮应用栏和独立状态区。目标是让用户隐藏原生任务栏后，仍能快速找到应用、切换窗口、使用系统托盘，并能随时恢复桌面。当前公开版为 0.2.0-preview.8（合并交付设置生命周期、导入与图标、更新检查与收口代码侧）；preview.9 候选（手动更新+反馈+议题A+导入卡片/去重）本地待试用。
 
 ## 一分钟接手
 
 1. 工作区可能打开在仓库的上一级。进入有 `TuckDock.csproj` 和 `.git` 的 `tuckdock` 目录，先执行 `git status -sb`、`git log -5 --oneline`。交接时分支为 `main`，仓库为 [theGu218/TuckDock](https://github.com/theGu218/TuckDock)。本机未跟踪的 `意见文件.md` 是用户提供的分析材料，保留原样，别随提交带上。
-2. 本次确认按四项 P0 发布 Preview 7 预发布版，保留 Preview 5 回退包，P1 后续处理。新增功能的实测边界见[验证记录](VERIFICATION.md)。
+2. 发布与回滚：公开 tag v0.2.0-preview.8；回滚参照 [回滚地图](REVERT-MAP-0.2.0-preview.8.md)；提交按块原子（见 CONTRIBUTING 硬规则）。实测边界见[验证记录](VERIFICATION.md)。
 3. 使用简体中文，遵循用户提供的 AGENTS.md 和[开发规范](../CONTRIBUTING.md)。下一阶段先确认右下角状态区单独触底和真全屏保护。不要重复实现已经完成的功能。
 
 下面是 Preview 6 的历史验收项，Preview 7 的四项 P0 见[开发计划](PLAN.md)。
@@ -18,7 +18,7 @@
 | **P0-04** | **主栏放不下时自动收纳到「更多」** | 已实现，保留滚动模式。待跨缩放与真实拖放体验 |
 | **P0-05** | **多窗口应用快速切换与缩略图预览** | 已实现，已测两个同名示例窗口。待实际 QQ 体验 |
 
-**版本边界**　[Preview 7](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.7) 含设置重试、备份与安全恢复、自启动路径修正、显隐恢复。上一公开包为 [Preview 5](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.5)，回退使用升级前的备份。
+**版本边界**　[Preview 8](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.8) 为当前公开包；上一公开包为 [Preview 7](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.7)，回退使用升级前的备份。自动更新已取消，升级靠手动下载。
 
 **本机试用版**　`%USERPROFILE%\Downloads\TuckDock-Preview7-checks\TuckDock.exe`。验证使用隔离数据和模拟启动项，不替换用户的开机自启。确认实际进程路径，避免旧进程占用单实例。
 
