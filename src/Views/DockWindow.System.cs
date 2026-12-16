@@ -136,6 +136,23 @@ public partial class DockWindow
     private readonly DockItem _more = new();
     private readonly List<DockItem> _overflowPins = new(), _overflowRunning = new();
     private readonly HashSet<string> _runningPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _lastUsed = new(StringComparer.OrdinalIgnoreCase);
+    private long _useSeq;
+
+    internal void TouchAppUsage(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        _lastUsed[path!] = ++_useSeq;
+    }
+
+    private string? ForegroundAppPath()
+    {
+        var fg = AppWindow.Foreground;
+        if (fg == IntPtr.Zero) return null;
+        var win = _windows.FirstOrDefault(w => w.Handle == fg);
+        if (win != null) TouchAppUsage(win.Path);
+        return win?.Path;
+    }
 
     private void ArrangeApps()
     {
@@ -149,6 +166,7 @@ public partial class DockWindow
                 if (_runningPaths.Add(win.Path) && !pinned.Contains(win.Path))
                     running.Add(new DockItem { Path = win.Path, Name = FilePath.GetFileNameWithoutExtension(win.Path) });
         }
+        string? fgPath = ForegroundAppPath();
         var tools = ToolTiles().ToList();
         double width = MaxWidth - 2 * (_frame.Margin.Left + _frame.BorderThickness.Left + _panel.Margin.Left);
         var layout = Settings.AutoOverflow
@@ -158,25 +176,104 @@ public partial class DockWindow
         _panel.AfterTools = layout.Tools;
         _panel.BaseSize = layout.Size;
         _panel.Spacing = layout.Gap;
-        foreach (var item in _items.Take(layout.Pins)) _panel.Children.Add(PinnedTile(item));
-        _panel.BeforeRunning = _panel.Children.Count;
-        foreach (var item in running.Take(layout.Running)) _panel.Children.Add(RunningTile(item));
+
         _overflowPins.Clear();
-        _overflowPins.AddRange(_items.Skip(layout.Pins));
         _overflowRunning.Clear();
-        _overflowRunning.AddRange(running.Skip(layout.Running));
+
         if (!layout.More)
         {
+            foreach (var item in _items) _panel.Children.Add(PinnedTile(item));
+            _panel.BeforeRunning = _panel.Children.Count;
+            foreach (var item in running) _panel.Children.Add(RunningTile(item));
             if (_folder?.Group == _more) _folder.Close();
             return;
         }
-        _more.Name = L("更多", "More");
-        var dots = Glyph("\uE712");
-        dots.Foreground = IconInk;
-        var button = ButtonTile(dots, _more.Name, () => ShowFolder(_more));
+
+        // D4：按智能优先级挑出留在主栏的槽位，同时在主栏与叠放图标内严格保留原有顺序。
+        int appSlots = layout.Pins + layout.Running;
+        var candidates = new List<DockLayout.SlotCandidate>(_items.Count + running.Count);
+        for (int i = 0; i < _items.Count; i++)
+        {
+            var item = _items[i];
+            string resolved = item.IsGroup ? "" : AppPath(item);
+            bool isRun = !item.IsGroup && _runningPaths.Contains(resolved);
+            bool isFg = !item.IsGroup && fgPath != null && string.Equals(resolved, fgPath, StringComparison.OrdinalIgnoreCase);
+            long used = !item.IsGroup && _lastUsed.TryGetValue(resolved, out long t) ? t : 0;
+            candidates.Add(new DockLayout.SlotCandidate(i, isPin: true, isGroup: item.IsGroup, isRunning: isRun, isForeground: isFg, lastUsed: used));
+        }
+        for (int j = 0; j < running.Count; j++)
+        {
+            var item = running[j];
+            bool isFg = fgPath != null && string.Equals(item.Path, fgPath, StringComparison.OrdinalIgnoreCase);
+            long used = _lastUsed.TryGetValue(item.Path, out long t) ? t : 0;
+            candidates.Add(new DockLayout.SlotCandidate(_items.Count + j, isPin: false, isGroup: false, isRunning: true, isForeground: isFg, lastUsed: used));
+        }
+
+        var kept = DockLayout.PickVisible(candidates, appSlots);
+        for (int i = 0; i < _items.Count; i++)
+        {
+            if (kept.Contains(i)) _panel.Children.Add(PinnedTile(_items[i]));
+            else _overflowPins.Add(_items[i]);
+        }
+        _panel.BeforeRunning = _panel.Children.Count;
+        for (int j = 0; j < running.Count; j++)
+        {
+            if (kept.Contains(_items.Count + j)) _panel.Children.Add(RunningTile(running[j]));
+            else _overflowRunning.Add(running[j]);
+        }
+
+        // D3：用与左侧文件夹同款的 2×2 叠放缩略图 + 角标 +N 替代生硬的「| ⋯」。
+        var overflowAll = new List<DockItem>();
+        overflowAll.AddRange(_overflowPins);
+        overflowAll.AddRange(_overflowRunning);
+        int hiddenCount = (tools.Count - layout.Tools) + overflowAll.Count;
+        bool hiddenHasRunning = _overflowRunning.Count > 0 ||
+            _overflowPins.Any(p => !p.IsGroup && _runningPaths.Contains(AppPath(p)));
+
+        _more.Name = L($"叠放应用 (+{hiddenCount})", $"More apps (+{hiddenCount})");
+        var stackArt = BuildOverflowArtwork(overflowAll, hiddenCount);
+        var button = ButtonTile(stackArt, _more.Name, () => ShowFolder(_more));
         button.Name = "MoreApps";
         button.Tag = _more;
+        if (hiddenHasRunning) Mark(button);
         _panel.Children.Add(button);
+    }
+
+    private UIElement BuildOverflowArtwork(List<DockItem> hidden, int count)
+    {
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 2, Margin = new Thickness(4) };
+        foreach (var item in hidden.Take(4)) grid.Children.Add(Artwork(item, mini: true));
+        var box = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(95, 244, 248, 255)),
+            CornerRadius = new CornerRadius(12),
+            Child = grid,
+            Margin = new Thickness(2),
+        };
+        var badgeText = new TextBlock
+        {
+            Text = "+" + count,
+            Foreground = Brushes.White,
+            FontSize = 9.5,
+            FontWeight = FontWeights.Bold,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        var badge = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(228, 30, 48, 75)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(190, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(4, 0, 4, 1),
+            MinWidth = 18,
+            Height = 15,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -1, -1, 0),
+            Child = badgeText,
+        };
+        return new Grid { Children = { box, badge } };
     }
 
     private Border PinnedTile(DockItem item)
@@ -228,6 +325,12 @@ public partial class DockWindow
     private ToolTip? _feedback;
 
     private void OpenApp(DockItem item, Border tile, bool force = false)
+    {
+        if (!item.IsGroup) TouchAppUsage(AppPath(item));
+        OpenAppCore(item, tile, force);
+    }
+
+    private void OpenAppCore(DockItem item, Border tile, bool force = false)
     {
         string path = AppPath(item);
         bool exe = path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);

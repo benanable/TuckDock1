@@ -56,4 +56,51 @@ internal readonly struct DockLayout(int size, int gap, int tools, int pins, int 
         double maxLeft = screenWidth - Math.Max(leftMargin, rightReserved) - dockWidth;
         return Math.Max(leftMargin, Math.Min(centered, maxLeft));
     }
+
+    /// <summary>收起优先级候选项（D4）。</summary>
+    internal readonly struct SlotCandidate(int index, bool isPin, bool isGroup, bool isRunning, bool isForeground, long lastUsed)
+    {
+        internal readonly int Index = index;
+        internal readonly bool IsPin = isPin;
+        internal readonly bool IsGroup = isGroup;
+        internal readonly bool IsRunning = isRunning;
+        internal readonly bool IsForeground = isForeground;
+        internal readonly long LastUsed = lastUsed;
+    }
+
+    /// <summary>
+    /// D4 智能收起优先级：从总候选中选出最多 capacity 个留在主栏（返回留存索引集合），其余收进叠放图标。
+    /// 保留优先级（高→低）：当前前台应用 &gt; 文件夹 &gt; 运行中应用 &gt; 最近用过的固定项 &gt; 未运行且最久未用的固定项。
+    /// </summary>
+    internal static System.Collections.Generic.HashSet<int> PickVisible(
+        System.Collections.Generic.IReadOnlyList<SlotCandidate> candidates, int capacity)
+    {
+        var kept = new System.Collections.Generic.HashSet<int>();
+        if (capacity <= 0 || candidates.Count == 0) return kept;
+        if (candidates.Count <= capacity)
+        {
+            for (int i = 0; i < candidates.Count; i++) kept.Add(candidates[i].Index);
+            return kept;
+        }
+
+        var ordered = new System.Collections.Generic.List<SlotCandidate>(candidates);
+        ordered.Sort((a, b) =>
+        {
+            int rankA = KeepRank(a), rankB = KeepRank(b);
+            if (rankA != rankB) return rankA.CompareTo(rankB);
+            if (a.LastUsed != b.LastUsed) return b.LastUsed.CompareTo(a.LastUsed);
+            return a.Index.CompareTo(b.Index);
+        });
+        for (int i = 0; i < capacity; i++) kept.Add(ordered[i].Index);
+        return kept;
+    }
+
+    private static int KeepRank(SlotCandidate c)
+    {
+        if (c.IsForeground) return 0; // 当前前台所属应用永不先收
+        if (c.IsGroup) return 1;      // 文件夹永不先收
+        if (c.IsRunning && !c.IsPin) return 2; // 未固定运行中应用优先露出
+        if (c.IsRunning && c.IsPin) return 3;  // 已固定运行中应用次之
+        return 4;                              // 已固定未运行：按最近使用时间降序，最久未用最先收起
+    }
 }

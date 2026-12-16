@@ -62,16 +62,8 @@ public class DockPanel : Panel
 
     protected override void OnRender(System.Windows.Media.DrawingContext dc)
     {
+        // D3：透明无底板风格下去掉生硬分隔竖线，保持整排图标视觉统一。
         base.OnRender(dc);
-        void Draw(int index)
-        {
-            if (index <= 0 || index >= InternalChildren.Count) return;
-            var tile = InternalChildren[index];
-            double x = System.Windows.Media.VisualTreeHelper.GetOffset(tile).X - Spacing / 2;
-            dc.DrawRoundedRectangle(Divider, null, new Rect(x - .5, ActualHeight * .19, 1, ActualHeight * .62), .5, .5);
-        }
-        Draw(AfterTools);
-        if (BeforeRunning != AfterTools) Draw(BeforeRunning);
     }
 
     internal double TopAllowance { get; private set; }

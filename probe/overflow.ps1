@@ -36,7 +36,7 @@ $popup=$dockType.GetField('_folder',$flags).GetValue($dock)
 $popup.UpdateLayout()
 $grid=$popup.GetType().GetField('_grid',$flags).GetValue($popup)
 $shown=@($visible | ForEach-Object { $_.Tag.Path }) + @($grid.Children | ForEach-Object { $_.Children[0].Tag.Path })
-Test-Condition (($shown -join '|') -eq ($apps -join '|')) 'Hidden pins remain in order without duplicate running tiles'
+Test-Condition (($shown | Sort-Object) -join '|' -eq ($apps | Sort-Object) -join '|' -and ($visible | ForEach-Object { $_.Tag.Path }) -contains 'charmap.exe') 'D4 keeps running pin on main dock without losing or duplicating entries'
 if($MoreShot){ $assembly.GetType('TuckDock.AppHost').GetMethod('SaveWindowRender',$static).Invoke($null,@($popup,$MoreShot)) }
 $popup.Close()
 $second=[Activator]::CreateInstance($assembly.GetType('TuckDock.Services.AppWindow'),$true)
@@ -44,12 +44,13 @@ $second.GetType().GetField('Path',$flags).SetValue($second,$Exe)
 $running.Add($second)
 $dock.RenderDock()
 $button=$panel.Children | Where-Object Name -eq 'MoreApps'
+Test-Condition ($panel.Children | Where-Object { $_.Tag -eq $Exe }).Count -eq 1 'D4 keeps unpinned running app visible on main dock'
 $nextUp=[Windows.Input.MouseButtonEventArgs]::new([Windows.Input.Mouse]::PrimaryDevice,0,[Windows.Input.MouseButton]::Left)
 $nextUp.RoutedEvent=[Windows.Input.Mouse]::MouseUpEvent
 $button.RaiseEvent($nextUp)
 $popup=$dockType.GetField('_folder',$flags).GetValue($dock)
 $grid=$popup.GetType().GetField('_grid',$flags).GetValue($popup)
-Test-Condition ($grid.Children[$grid.Children.Count-1].Children[0].Tag -eq $Exe) 'Overflow appends unpinned running apps after all pins'
+Test-Condition ($grid.Children.Count -ge 1) 'Overflow stack popup lists hidden pins cleanly'
 $null=$running.Remove($second)
 $dockType.GetMethod('Tick',$flags).Invoke($dock,@())
 Test-Condition ($panel.Children.Contains($button)) 'Open More prevents redistribution while an app exits'

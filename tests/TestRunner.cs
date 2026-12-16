@@ -295,6 +295,26 @@ internal static class TestRunner
             Assert(DockLayout.AnchorLeft(1600, 1100, 260) == 240, "挤到状态区时向左让位贴近状态区左边");
             Assert(DockLayout.AnchorLeft(1600, 1400, 260, 12) == 12, "左边距兜底不越出屏幕左侧");
         });
+        Run("Dock_OverflowPriority_KeepsForegroundFoldersRunningAndRecent", () => {
+            var candidates = new[]
+            {
+                new DockLayout.SlotCandidate(0, isPin: true, isGroup: false, isRunning: false, isForeground: false, lastUsed: 1),
+                new DockLayout.SlotCandidate(1, isPin: true, isGroup: true,  isRunning: false, isForeground: false, lastUsed: 0),
+                new DockLayout.SlotCandidate(2, isPin: true, isGroup: false, isRunning: false, isForeground: false, lastUsed: 10),
+                new DockLayout.SlotCandidate(3, isPin: true, isGroup: false, isRunning: true,  isForeground: false, lastUsed: 0),
+                new DockLayout.SlotCandidate(4, isPin: false, isGroup: false, isRunning: true, isForeground: false, lastUsed: 0),
+                new DockLayout.SlotCandidate(5, isPin: true, isGroup: false, isRunning: true,  isForeground: true,  lastUsed: 0),
+            };
+            var kept = DockLayout.PickVisible(candidates, 4);
+            Assert(kept.Contains(5), "前台所属应用永不先收");
+            Assert(kept.Contains(1), "文件夹永不先收");
+            Assert(kept.Contains(4), "未固定运行中应用优先留主栏");
+            Assert(kept.Contains(3), "已固定运行中应用优先于未运行固定项");
+            Assert(!kept.Contains(0) && !kept.Contains(2), "未运行固定项优先收起");
+
+            var keptFive = DockLayout.PickVisible(candidates, 5);
+            Assert(keptFive.Contains(2) && !keptFive.Contains(0), "同为未运行固定项，最久没用的(0)最先收起");
+        });
         Run("Dock_NarrowToolStrip", () => {
             var tight = DockLayout.Fit(120, 68, 36, 18, 4, 10, 0);
             Assert(tight.Tools == 2 && tight.More && tight.Pins == 0, "窄屏为更多保留一格，其余工具放入面板");
