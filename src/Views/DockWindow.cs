@@ -56,7 +56,8 @@ public partial class DockWindow : Window
         UseLayoutRounding = true;
         _motion = new DockMotion(_frame, _panel);
         AutoHide = new AutoHideController(this) { Motion = _motion };
-        AutoHide.ContactOverride = () => _appCenter != null || _previewPanel != null || (_panel.HasPointer && Settings.KeepHover) || (_dragged != null && Settings.KeepDrag) || _menu ||
+        AutoHide.ContactOverride = () => _panel.IsMouseCaptureWithin || _appCenter != null || _previewPanel != null ||
+            (_panel.HasPointer && Settings.KeepHover) || (_dragged != null && Settings.KeepDrag) || _menu ||
             Application.Current.Windows.Cast<Window>().Any(w => w.IsVisible && (w is SettingsWindow or SearchWindow || w is FolderWindow && Settings.KeepFolder));
         if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged += ThemeChanged;
         _frame.Child = new ScrollViewer { Content = _panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
@@ -72,19 +73,18 @@ public partial class DockWindow : Window
         Content = _frame;
         AcceptDrops(_frame, _items);
         PreviewMouseUp += (_, e) => {
-            if (_appCenter != null && !Editing && e.OriginalSource is not Border { Name: "AppCenter" }) _appCenter.Close();
+            var tile = _panel.EntryFor(e.OriginalSource);
+            if (_appCenter != null && !Editing && tile?.Name != "AppCenter") _appCenter.Close();
             if (_folder == null || Editing) return;
             // 原文件夹图标单独处理开关和右键改名。
-            if (e.OriginalSource is Border tile && tile.Tag == _folder.Group) return;
+            if (tile?.Tag == _folder.Group) return;
             _folder.Dismiss();
         };
         PreviewMouseMove += (_, e) => {
             if (_dragged == null && !_menu && e.LeftButton == MouseButtonState.Released)
                 _panel.TrackPointer(e.GetPosition(_panel));
         };
-        _panel.PreviewMouseLeftButtonDown += (_, _) => _panel.ClearPointer();
         MouseLeave += (_, _) => _panel.LeavePointer();
-        _panel.MouseLeftButtonUp += (_, e) => { if (!Editing) _panel.SetPointer(e.GetPosition(_panel).X); };
         scroll.ScrollChanged += (_, e) => {
             if (e.HorizontalChange != 0 && _panel.IsMouseOver && !Editing) _panel.SetPointer(Mouse.GetPosition(_panel).X);
         };
@@ -253,12 +253,7 @@ public partial class DockWindow : Window
         if (!Settings.Running) { _windows.Clear(); _signature = ""; }
         Extras();
         ArrangeApps();
-        foreach (Border tile in _panel.Children)
-        {
-            var art = tile.Child;
-            tile.Child = null;
-            tile.Child = new Decorator { Child = art, IsHitTestVisible = false };
-        }
+        foreach (Border tile in _panel.Children) DockPanel.PrepareTile(tile);
         _panel.BindHover(Settings);
         _panel.InvalidateVisual();
         UpdateLayout();

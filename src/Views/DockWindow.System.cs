@@ -194,7 +194,7 @@ public partial class DockWindow
         Mark(tile);
         void Open() { _folder?.Dismiss(); OpenApp(item, tile); }
         if (overflow) BindDrag(tile, item, _overflowRunning, Open);
-        else tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; Open(); };
+        else BindPress(tile, Open);
         tile.MouseRightButtonUp += (_, e) => {
             e.Handled = true;
             var menu = new ContextMenu();

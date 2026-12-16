@@ -8,7 +8,7 @@ using TuckDock.Services;
 
 namespace TuckDock.Views;
 
-// 外层 Border 保留命中范围，收放使用 Decorator，这里只变换最内层图像。
+// 外层保留原占位，收放使用 Decorator，悬停变换图像及其点击层。
 internal sealed class HoverMotion
 {
     private sealed class Node
@@ -55,6 +55,12 @@ internal sealed class HoverMotion
         _grid = grid;
         host.Unloaded += (_, _) => Reset();
         host.IsVisibleChanged += (_, _) => { if (!host.IsVisible) Reset(); };
+        host.IsMouseCaptureWithinChanged += (_, _) => {
+            if (_nodes.Count == 0) return;
+            // 按住时停在当前帧。释放后继续，真正拖动时由 BeginDrag 清除。
+            if (host.IsMouseCaptureWithin) { _leaveAt = 0; Stop(); }
+            else Start();
+        };
     }
 
     internal void Bind(IEnumerable<Border> tiles, AppSettings prefs, double pitch, double zoom, double lift, double artWidth = 0)
@@ -116,7 +122,7 @@ internal sealed class HoverMotion
 
     private void Start()
     {
-        if (_active) return;
+        if (_active || _host.IsMouseCaptureWithin) return;
         _active = true;
         _clock.Restart();
         _previous = 0;

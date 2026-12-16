@@ -43,7 +43,6 @@ internal sealed class FolderWindow : Window
             if (!_closing && !_dock.Editing && e.LeftButton == MouseButtonState.Released) _hover.PointAt(e.GetPosition(_grid));
         };
         _grid.MouseLeave += (_, _) => _hover.Leave();
-        _grid.PreviewMouseDown += (_, _) => _hover.Reset();
         _group = group;
         Owner = dock;
         Topmost = true;
@@ -190,6 +189,8 @@ internal sealed class FolderWindow : Window
         body.BeginAnimation(OpacityProperty, fade);
     }
 
+    internal void ClearHover() => _hover.Reset();
+
     internal void Refresh()
     {
         _title.Text = _group.Name;
@@ -198,7 +199,7 @@ internal sealed class FolderWindow : Window
         foreach (var (child, tile) in entries)
         {
             tile.Width = tile.Height = 52;
-            tile.Child.IsHitTestVisible = false;
+            DockPanel.PrepareTile(tile);
             var column = new StackPanel { Width = 81, Height = 86 };
             column.Children.Add(tile);
             column.Children.Add(new TextBlock { Text = child.Name, TextAlignment = TextAlignment.Center,

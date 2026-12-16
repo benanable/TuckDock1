@@ -7,7 +7,7 @@ using TuckDock.Services;
 
 namespace TuckDock.Views;
 
-/// <summary>固定每个入口的占位与命中范围，只变换图像，不移动运行指示点。</summary>
+/// <summary>固定每个入口的占位和运行指示点，上浮图像与原占位都可点击。</summary>
 public class DockPanel : Panel
 {
     public double BaseSize { get; set; } = 50;
@@ -17,6 +17,48 @@ public class DockPanel : Panel
     public DockPanel() => _hover = new HoverMotion(this, false);
     internal int AfterTools, BeforeRunning;
     internal System.Windows.Media.Brush Divider = System.Windows.Media.Brushes.SlateGray;
+
+    // 分层窗口完全透明的像素会穿透到下层窗口。只给入口和图像加最低非零透明度，
+    // 不让图标之间的空白、上方预留的动画空间变成点击目标。
+    internal static readonly Brush HitSurface = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+
+    internal static void PrepareTile(Border tile)
+    {
+        static Border Clickable(UIElement art)
+        {
+            art.IsHitTestVisible = false;
+            var surface = new Border { Background = HitSurface, Child = art };
+            if (art is FrameworkElement element)
+            {
+                surface.Width = element.Width;
+                surface.Height = element.Height;
+                surface.Margin = element.Margin;
+                surface.HorizontalAlignment = element.HorizontalAlignment;
+                surface.VerticalAlignment = element.VerticalAlignment;
+                element.Margin = new Thickness(0);
+            }
+            return surface;
+        }
+
+        if (tile.Background == Brushes.Transparent) tile.Background = HitSurface;
+        var content = tile.Child;
+        tile.Child = null;
+        if (content is Grid { Name: "RunningIcon" } grid)
+        {
+            var icon = grid.Children[0];
+            grid.Children.RemoveAt(0);
+            grid.Children.Insert(0, Clickable(icon));
+        }
+        else content = Clickable(content);
+        tile.Child = new Decorator { Child = content };
+    }
+
+    internal Border? EntryFor(object source)
+    {
+        for (var child = source as Visual; child != null && child != this; child = VisualTreeHelper.GetParent(child) as Visual)
+            if (child is Border tile && tile.Parent == this) return tile;
+        return null;
+    }
 
     protected override void OnRender(System.Windows.Media.DrawingContext dc)
     {
@@ -37,7 +79,7 @@ public class DockPanel : Panel
 
     internal void TrackPointer(Point point)
     {
-        // 只有从图标区抬起鼠标时才容许越过上沿，不扩大可点击区域。
+        // 上方容差只维持悬停，实际点击由图像跟随层和原占位接收。
         if (HoverProfile.InLane(point.X, point.Y, ActualWidth, ActualHeight, TopAllowance, HasPointer))
             SetPointer(point.X);
         else LeavePointer();
@@ -60,7 +102,7 @@ public class DockPanel : Panel
     public void SetPointer(double x) => _hover.PointAt(new Point(x, 0));
     internal void LeavePointer() => _hover.Leave();
 
-    /// <summary>拖动或交互开始时清除悬停效果。</summary>
+    /// <summary>开始拖动或打开其他面板时清除悬停效果。</summary>
     public void ClearPointer() => _hover.Reset();
 
     protected override Size MeasureOverride(Size availableSize)

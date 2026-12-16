@@ -148,6 +148,7 @@ public partial class DockWindow
         _dragged = item;
         _source = list;
         _panel.ClearPointer();
+        _folder?.ClearHover();
         string? temp = null;
         try
         {
@@ -192,7 +193,7 @@ public partial class DockWindow
         if (_hint != null)
         {
             _hint.BorderThickness = new Thickness(0);
-            _hint.Background = Brushes.Transparent;
+            _hint.Background = DockPanel.HitSurface;
             _hint = null;
         }
     }
@@ -225,7 +226,7 @@ public partial class DockWindow
                 tile.BorderBrush = Brushes.DeepSkyBlue;
                 tile.BorderThickness = merge != null ? new Thickness(2) :
                     new Thickness(x < .5 ? 3 : 0, 0, x < .5 ? 0 : 3, 0);
-                tile.Background = merge != null ? Brushes.LightSkyBlue : Brushes.Transparent;
+                tile.Background = merge != null ? Brushes.LightSkyBlue : DockPanel.HitSurface;
             }
             else ClearHint();
             e.Effects = DragDropEffects.Copy;
@@ -247,12 +248,15 @@ public partial class DockWindow
         host.Drop += (_, e) => Handle(e, true);
     }
 
-    private void BindDrag(Border tile, DockItem item, List<DockItem> list, Action click)
+    private void BindDrag(Border tile, DockItem item, List<DockItem> list, Action click) =>
+        BindPress(tile, click, () => BeginDrag(tile, item, list));
+
+    // 在固定的入口坐标系里判断位移。鼠标捕获丢失、拖动或取消后，松手都不能再启动应用。
+    private static void BindPress(Border tile, Action click, Action? drag = null)
     {
         Point? origin = null;
         tile.MouseLeftButtonDown += (_, e) => {
-            origin = e.GetPosition(tile);
-            tile.CaptureMouse();
+            origin = tile.CaptureMouse() ? e.GetPosition(tile) : null;
             e.Handled = true;
         };
         tile.LostMouseCapture += (_, _) => origin = null;
@@ -261,7 +265,7 @@ public partial class DockWindow
                 (e.GetPosition(tile) - origin.Value).Length < 6) return;
             origin = null;
             tile.ReleaseMouseCapture();
-            BeginDrag(tile, item, list);
+            drag?.Invoke();
         };
         tile.MouseLeftButtonUp += (_, e) => {
             if (!origin.HasValue) return;
