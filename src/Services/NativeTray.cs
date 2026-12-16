@@ -38,6 +38,8 @@ internal sealed class NativeTray
     internal bool Toggle()
     {
         if (TaskbarService.TryGetVisible(out bool visible) && visible) Prepare();
+        // 按需等待：启动/隐藏前的预准备通常已完成；未完成时给用户点击一次短暂等待，避免误报未找到。
+        if (_button != null && !_button.IsCompleted) _button.Wait(600);
         if (_button?.Status != TaskStatus.RanToCompletion || _button.Result is not { } arrow) return false;
         try
         {

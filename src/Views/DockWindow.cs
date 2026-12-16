@@ -48,6 +48,8 @@ public partial class DockWindow : Window
         _items = _config.Load();
         Icons = new IconVisibilityController(_config.DataDirectory);
         Taskbar = new TaskbarVisibilityController(_config.DataDirectory, _nativeTray.Prepare);
+        // 启动即后台预准备原生托盘箭头，隐藏任务栏前通常已就绪。
+        _nativeTray.Prepare();
         WindowStyle = WindowStyle.None;
         AllowDrop = true;
         AllowsTransparency = Topmost = true;
