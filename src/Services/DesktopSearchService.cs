@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 
 namespace TuckDock.Services;
 
@@ -46,44 +47,69 @@ public static class DesktopSearchService
         return name.IndexOf(keyword!.Trim(), StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    /// <summary>
-    /// 在桌面范围递归查找 Office 文件。
-    /// 目录不存在或无权访问时返回空列表（绝不抛异常打断界面）。
-    /// </summary>
-    public static IReadOnlyList<string> FindOfficeFiles(string? keyword = null, int limit = 200)
+    internal sealed class ScanResult
     {
-        var results = new List<string>();
-        string root = DesktopDirectory;
+        internal List<string> Files = new();
+        internal bool Truncated;
+        internal int SkippedDirs;
+    }
 
+    /// <summary>
+    /// 逐目录容错_walk：单个目录无权/异常只跳过该目录；跳过重解析点；限制深度；
+    /// 达到上限标记 Truncated 而不是静默截断；支持取消。
+    /// </summary>
+    internal static ScanResult Scan(string root, int limit = 500, int maxDepth = 6, CancellationToken token = default)
+    {
+        var result = new ScanResult();
         if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
         {
             LogService.Warn("桌面目录不可用，搜索返回空结果：" + root);
-            return results;
+            return result;
         }
-
-        try
+        var pending = new Stack<(string Dir, int Depth)>();
+        pending.Push((root, 0));
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (pending.Count > 0)
         {
-            foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            token.ThrowIfCancellationRequested();
+            var (dir, depth) = pending.Pop();
+            if (!seen.Add(dir)) continue;
+            try
             {
-                if (!IsOfficeFile(file) || !Matches(file, keyword))
+                foreach (string file in Directory.EnumerateFiles(dir))
                 {
-                    continue;
+                    if (!IsOfficeFile(file)) continue;
+                    result.Files.Add(file);
+                    if (result.Files.Count >= limit) { result.Truncated = true; pending.Clear(); break; }
                 }
-
-                results.Add(file);
-
-                if (results.Count >= limit)
+                if (result.Truncated || depth >= maxDepth) continue;
+                foreach (string sub in Directory.EnumerateDirectories(dir))
                 {
-                    break;
+                    try
+                    {
+                        if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                    pending.Push((sub, depth + 1));
                 }
             }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                result.SkippedDirs++;
+                LogService.Warn("跳过无法读取的搜索目录：" + dir + " " + ex.Message);
+            }
         }
-        catch (Exception ex)
-        {
-            LogService.Warn("搜索桌面文件时中断：" + ex.Message);
-        }
+        result.Files.Sort(StringComparer.OrdinalIgnoreCase);
+        return result;
+    }
 
-        results.Sort(StringComparer.OrdinalIgnoreCase);
+    /// <summary>兼容旧调用：桌面范围递归查找 Office 文件（逐目录容错）。</summary>
+    public static IReadOnlyList<string> FindOfficeFiles(string? keyword = null, int limit = 200)
+    {
+        var scan = Scan(DesktopDirectory, limit);
+        var results = new List<string>();
+        foreach (string file in scan.Files)
+            if (Matches(file, keyword)) results.Add(file);
         return results;
     }
 }

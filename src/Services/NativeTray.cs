@@ -13,9 +13,8 @@ internal sealed class NativeTray
 
     internal void Prepare()
     {
+        // 只启动后台查找，不在调用线程（UI）同步等待；Toggle 按任务状态判断就绪。
         _button = Task.Run(Find);
-        // 不让无响应的辅助功能提供程序阻塞任务栏切换。
-        _button.Wait(750);
     }
 
     private static InvokePattern? Find()

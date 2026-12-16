@@ -24,6 +24,10 @@ public sealed partial class SettingsWindow : Window
     private readonly ScrollViewer _body;
     private readonly Border _notice = new() { Background = Brushes.OldLace, Padding = new Thickness(14, 10, 14, 10) };
     private string _section = "";
+    private TextBlock _updateStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 6, 0, 6) };
+    private Button _updateNow = null!;
+    private DispatcherTimer? _renderCoalesce;
+    private int _index;
     private readonly SolidColorBrush _ink = new(Color.FromRgb(34, 49, 74));
     private readonly SolidColorBrush _blue = new(Color.FromRgb(32, 91, 181));
 
@@ -36,7 +40,6 @@ public sealed partial class SettingsWindow : Window
         Height = Math.Min(600, SystemParameters.WorkArea.Height - 24);
         MinWidth = 540;
         MinHeight = 360;
-        Topmost = true;
         FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI");
         FontSize = 14;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -61,6 +64,16 @@ public sealed partial class SettingsWindow : Window
         Content = layout;
         Build(0);
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+        // 非模态后外部操作（托盘恢复任务栏、取消固定等）可能改变状态：重新激活时刷新当前页并保留滚动位置。
+        Activated += (_, _) =>
+        {
+            if (!IsLoaded) return;
+            // 先让未提交的输入框落盘（LostKeyboardFocus 提交），避免重建丢输入。
+            System.Windows.Input.Keyboard.ClearFocus();
+            double position = _body.VerticalOffset;
+            Build(_index);
+            Dispatcher.BeginInvoke(new Action(() => _body.ScrollToVerticalOffset(position)), DispatcherPriority.Loaded);
+        };
     }
 
     internal void ShowAnimationPage() => Build(3);
@@ -69,6 +82,7 @@ public sealed partial class SettingsWindow : Window
 
     private void Build(int index)
     {
+        _index = index;
         Title = T("settings.title");
         string[] names = { T("settings.general"), T("settings.appearance"), "Dock", L("动画", "Animation"), L("应用管理", "Apps"), L("桌面与任务栏", "Desktop & tray"), L("关于与诊断", "About") };
         _nav.Children.Clear();
@@ -128,7 +142,7 @@ public sealed partial class SettingsWindow : Window
                 ActionRow(L("自定义颜色", "Custom color"), () => {
                     using var picker = new System.Windows.Forms.ColorDialog { FullOpen = true,
                         Color = System.Drawing.ColorTranslator.FromHtml(_prefs.Tint) };
-                    if (picker.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                    if (picker.ShowDialog(new PickerOwner(this)) == System.Windows.Forms.DialogResult.OK)
                     {
                         _prefs.FollowTheme = false;
                         _prefs.Tint = $"#{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}";
@@ -209,6 +223,39 @@ public sealed partial class SettingsWindow : Window
                 Hint("TuckDock  " + typeof(SettingsWindow).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
                     .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().First().InformationalVersion.Split('+')[0] + "    ·    MIT\nWindows  " + Environment.OSVersion.Version +
                     "\n" + L("运行级别", "Integrity") + "  " + DesktopIconService.GetProcessIntegrityLevel());
+                Hint(L("软件更新", "Software update"));
+                Choice(L("更新模式", "Update mode"), new[] { L("手动检查", "Manual"), L("自动检查，确认安装", "Check + confirm"), L("自动下载安装", "Auto install") },
+                    _prefs.UpdateMode, v => { _prefs.UpdateMode = v; Save(); });
+                Choice(L("更新通道", "Channel"), new[] { L("正式版", "Stable"), L("预览版及正式版", "Preview + stable") },
+                    _prefs.UpdateChannel, v => { _prefs.UpdateChannel = v; Save(); });
+                _updateStatus.Text = _prefs.LastUpdateCheckUtc == 0
+                    ? L("尚未检查更新。", "Never checked.")
+                    : L("上次检查 ", "Last check ") + new DateTime(_prefs.LastUpdateCheckUtc, DateTimeKind.Utc).ToLocalTime().ToString("g");
+                _page.Children.Add(_updateStatus);
+                ActionRow(L("检查更新", "Check now"), async () => {
+                    var coordinator = _dock.Update ?? new UpdateCoordinator(_dock);
+                    _dock.Update = coordinator;
+                    _updateStatus.Text = L("检查中…", "Checking…");
+                    var release = await coordinator.CheckAsync(true);
+                    _updateStatus.Text = coordinator.Status ?? "";
+                    _updateNow.IsEnabled = release != null && UpdateTrust.SigningReady;
+                });
+                _updateNow = new Button { Content = L("更新到最新版本", "Update now"), IsEnabled = false,
+                    HorizontalAlignment = HorizontalAlignment.Left, Foreground = _blue, Background = Brushes.AliceBlue,
+                    BorderThickness = new Thickness(0), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 8, 0, 0), Cursor = Cursors.Hand };
+                _updateNow.Click += async (_, _) => {
+                    var coordinator = _dock.Update;
+                    if (coordinator?.Pending == null) return;
+                    if (MessageBox.Show(this, L($"安装 {coordinator.Pending.Tag}？程序会先恢复任务栏与桌面再退出交接。",
+                        $"Install {coordinator.Pending.Tag}? The app restores taskbar/desktop before handing over."),
+                        "TuckDock", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                    _updateStatus.Text = L("准备更新…", "Preparing…");
+                    bool ok = await coordinator.PrepareAndInstallAsync(coordinator.Pending);
+                    if (!ok) _updateStatus.Text = coordinator.Status ?? "";
+                };
+                _page.Children.Add(_updateNow);
+                ActionRow(L("手动下载（GitHub Releases）", "Manual download (GitHub Releases)"), () =>
+                    ItemLauncher.Open(new DockItem { Name = "Releases", Path = "https://github.com/theGu218/TuckDock/releases" }));
                 ActionRow(T("settings.openlogs"), () => {
                     if (LogService.FilePath != null) ItemLauncher.Open(new DockItem { Name = "Logs", Path = Path.GetDirectoryName(LogService.FilePath)! });
                 });
@@ -309,6 +356,18 @@ public sealed partial class SettingsWindow : Window
 
     private void Save() { _dock.SavePreferences(_section); _changed(); }
 
+    // 滑块拖动每 tick 全量重建会卡界面：合帧到 60ms 一次。
+    private void QueueRender()
+    {
+        if (_renderCoalesce == null)
+        {
+            _renderCoalesce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+            _renderCoalesce.Tick += (_, _) => { _renderCoalesce.Stop(); _dock.RenderDock(); };
+        }
+        _renderCoalesce.Stop();
+        _renderCoalesce.Start();
+    }
+
     private void Check(string label, bool value, Action<bool> change, bool save = true)
     {
         var control = new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0, 9, 0, 9),
@@ -368,7 +427,7 @@ public sealed partial class SettingsWindow : Window
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 9, 0, 9) };
         var value = new TextBlock { Text = current.ToString(), Foreground = _blue, Margin = new Thickness(10, 0, 0, 0) };
         var slider = new Slider { Minimum = min, Maximum = max, Value = current, Width = 205, IsSnapToTickEnabled = true };
-        slider.ValueChanged += (_, _) => { value.Text = slider.Value.ToString("0"); change((int)slider.Value); _dock.RenderDock(); };
+        slider.ValueChanged += (_, _) => { value.Text = slider.Value.ToString("0"); change((int)slider.Value); QueueRender(); };
         slider.PreviewMouseLeftButtonUp += (_, _) => Save();
         slider.KeyUp += (_, _) => Save();
         row.Children.Add(new TextBlock { Text = label, Width = 130 });

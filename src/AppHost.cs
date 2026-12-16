@@ -47,6 +47,19 @@ internal static class AppHost
         }
         var settings = new AppSettings(dataDir);
         settings.Load();
+        // 更新器回退后留下的失败版本：记住并跳过自动重试。
+        if (Directory.Exists(UpdateCoordinator.UpdatesRoot))
+        {
+            foreach (var dir in Directory.GetDirectories(UpdateCoordinator.UpdatesRoot))
+            {
+                string failFile = Path.Combine(dir, "failed.txt");
+                if (!File.Exists(failFile)) continue;
+                settings.UpdateFailedVersion = File.ReadAllText(failFile).Trim();
+                try { File.Delete(failFile); } catch { }
+                settings.Save();
+            }
+        }
+        string? readyFile = args.FirstOrDefault(x => x.StartsWith("--update-ready=", StringComparison.Ordinal))?.Substring(15);
         Strings.Language = settings.Language;
 
         var app = new Application
@@ -62,6 +75,7 @@ internal static class AppHost
 
         var window = new DockWindow(preview ? dataDir : null);
         window.Settings = settings;
+        if (readyFile != null) window.Loaded += (_, _) => { try { File.WriteAllText(readyFile, DateTime.UtcNow.Ticks.ToString()); } catch { } };
         if (!preview) app.SessionEnding += (_, _) => window.RestoreForExit();
         // 窗口和退出入口准备好后再应用。异常恢复启动、截图和短时验证均保留系统原状。
         if (!preview && !onceMode && !recovery && settings.RememberVisibility)
@@ -100,6 +114,22 @@ internal static class AppHost
 
                 tray = new TrayIcon(window);
                 window.SettingsChanged = settingsChanged;
+                window.NotifySaveFailure = tray.NotifySaveFailure;
+                window.Update = new UpdateCoordinator(window);
+                if (!preview && !onceMode && settings.UpdateMode >= 1)
+                {
+                    var updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
+                    updateTimer.Tick += async (_, _) =>
+                    {
+                        updateTimer.Stop();
+                        var release = await window.Update.CheckAsync(false);
+                        if (release == null) return;
+                        if (settings.UpdateMode == 2 && window.Update.IdleEnough && UpdateTrust.SigningReady)
+                            await window.Update.PrepareAndInstallAsync(release);
+                        else tray.NotifyUpdate(window.Update.Status ?? "");
+                    };
+                    updateTimer.Start();
+                }
             }
             catch (Exception ex)
             {

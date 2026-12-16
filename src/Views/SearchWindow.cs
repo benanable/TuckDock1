@@ -5,6 +5,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Threading;
+using System.Threading.Tasks;
 using TuckDock.Services;
 
 namespace TuckDock.Views;
@@ -19,6 +21,8 @@ public class SearchWindow : Window
     private readonly ListBox _results;
     private readonly TextBlock _status;
     private List<string> _files = new();
+    private bool _truncated;
+    private CancellationTokenSource _cts = new();
 
     internal System.Action<Models.DockItem> OpenResult { get; set; } = ItemLauncher.Open;
 
@@ -37,7 +41,7 @@ public class SearchWindow : Window
 
         root.Children.Add(new TextBlock
         {
-            Text = "搜索桌面 Office 文件",
+            Text = Strings.L("搜索桌面 Office 文件", "Search desktop Office files"),
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             Foreground = Brushes.White,
@@ -102,8 +106,23 @@ public class SearchWindow : Window
             Refresh();
         };
 
-        // 预扫一次，避免每次输入都递归磁盘。
-        _files = new List<string>(DesktopSearchService.FindOfficeFiles());
+        // 后台预扫，不阻塞界面；关闭时取消。
+        Closed += (_, _) => _cts.Cancel();
+        _ = LoadFilesAsync();
+    }
+
+    private async Task LoadFilesAsync()
+    {
+        try
+        {
+            var scan = await Task.Run(() => DesktopSearchService.Scan(DesktopSearchService.DesktopDirectory, 500, 6, _cts.Token));
+            if (_cts.IsCancellationRequested) return;
+            _files = scan.Files;
+            _truncated = scan.Truncated;
+            Refresh();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { LogService.Warn("桌面搜索后台扫描失败：" + ex.Message); }
     }
 
     private void Refresh()
@@ -126,7 +145,8 @@ public class SearchWindow : Window
 
         _status.Text = shown == 0
             ? Strings.T("search.empty")
-            : $"共 {shown} 个结果，双击打开";
+            : Strings.L($"共 {shown} 个结果，双击打开", $"{shown} results, double-click to open") +
+              (_truncated ? Strings.L("（已达扫描上限，结果可能不全）", "(scan cap reached; results may be partial)") : "");
     }
 
     private void OpenSelected()

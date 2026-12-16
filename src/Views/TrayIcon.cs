@@ -42,6 +42,36 @@ public class TrayIcon : IDisposable
         catch (Exception ex) { LogService.Warn("无法显示恢复通知：" + ex.Message); }
     }
 
+    /// <summary>设置保存失败且设置窗口最小化/不在时提示；点击气泡打开设置重试。</summary>
+    internal void NotifySaveFailure(string message)
+    {
+        try
+        {
+            _notifyIcon.BalloonTipClicked -= OnSaveFailureClicked;
+            _notifyIcon.BalloonTipClicked += OnSaveFailureClicked;
+            _notifyIcon.ShowBalloonTip(8000, "TuckDock", message, WinForms.ToolTipIcon.Warning);
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("无法显示保存失败通知：" + ex.Message);
+            DockWindow.Warn(message);
+        }
+    }
+
+    private void OnSaveFailureClicked(object? sender, EventArgs e) => _dock.OpenSettings();
+
+    /// <summary>发现新版本且未开自动安装时提示；点击打开设置更新区。</summary>
+    internal void NotifyUpdate(string message)
+    {
+        try
+        {
+            _notifyIcon.BalloonTipClicked -= OnSaveFailureClicked;
+            _notifyIcon.BalloonTipClicked += OnSaveFailureClicked;
+            _notifyIcon.ShowBalloonTip(8000, "TuckDock", message, WinForms.ToolTipIcon.Info);
+        }
+        catch (Exception ex) { LogService.Warn("无法显示更新通知：" + ex.Message); }
+    }
+
     /// <summary>语言切换后重建菜单，让文案立即生效。</summary>
     public void RebuildMenu()
     {

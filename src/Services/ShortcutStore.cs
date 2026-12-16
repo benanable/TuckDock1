@@ -30,7 +30,10 @@ internal sealed class ShortcutStore
         if (!IsShortcut(path) || !DirectChild(path, _desktop) || !File.Exists(path)
             || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return path;
         Directory.CreateDirectory(DirectoryPath);
-        return Transfer(path, DirectoryPath, true);
+        string dest = Transfer(path, DirectoryPath, true);
+        // 移动后相对 IconFile 会失效：改写为指向原桌面目录的绝对路径。
+        ShortcutResolver.FixRelativeIcon(dest, _desktop);
+        return dest;
     }
 
     internal string Restore(string path)

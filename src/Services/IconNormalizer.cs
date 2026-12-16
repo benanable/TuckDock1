@@ -10,7 +10,9 @@ internal static class IconNormalizer
     // 同一线程反复提取图标时复用像素缓冲区，不为每张 256px 图分配 256 KiB。
     [ThreadStatic] private static byte[]? _buffer;
 
-    internal static BitmapSource? Choose(params Func<BitmapSource?>[] sources)
+    internal static BitmapSource? Choose(params Func<BitmapSource?>[] sources) => Choose(null, sources);
+
+    internal static BitmapSource? Choose(Func<BitmapSource?, bool>? isGeneric, params Func<BitmapSource?>[] sources)
     {
         BitmapSource? best = null;
         int bestSize = 0;
@@ -20,6 +22,7 @@ internal static class IconNormalizer
             {
                 var source = read();
                 if (source == null) continue;
+                if (isGeneric != null && isGeneric(source)) continue;
                 var candidate = Inspect(source);
                 if (candidate.Size == 0) continue;
                 if (candidate.Size >= bestSize)

@@ -18,7 +18,7 @@ namespace TuckDock.Services
     /// </summary>
     public static class IconService
     {
-        private static readonly Dictionary<string, (ImageSource? Image, DateTime Stamp, DateTime Refresh)> Cache =
+        private static readonly Dictionary<string, (ImageSource? Image, DateTime Stamp, DateTime Refresh, DateTime RefStamp)> Cache =
             new(StringComparer.OrdinalIgnoreCase);
 
         private static readonly object Gate = new();
@@ -39,22 +39,27 @@ namespace TuckDock.Services
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
             }
 
+            // 引用的图标文件/目标独立更新时也要刷新：把它们的修改时间并入缓存校验。
+            var plan = shortcut ? ShortcutResolver.For(path) : null;
+            var refStamp = ReferenceStamp(plan);
+
             lock (Gate)
             {
-                if (Cache.TryGetValue(path, out var cached) && cached.Stamp == stamp && DateTime.UtcNow < cached.Refresh)
+                if (Cache.TryGetValue(path, out var cached) && cached.Stamp == stamp && cached.RefStamp == refStamp &&
+                    DateTime.UtcNow < cached.Refresh)
                 {
                     return cached.Image;
                 }
             }
 
-            ImageSource? icon = Load(path);
+            ImageSource? icon = Load(path, plan);
 
             lock (Gate)
             {
-                // 关联的图标资源可能独立更新。仅在下一次请求时检查，不启动轮询计时器。
+                // 失败只做短时间负缓存；真实图标按快捷方式/普通文件分别缓存。
                 var refresh = icon == null ? DateTime.UtcNow.AddSeconds(5) :
                     shortcut ? DateTime.UtcNow.AddMinutes(5) : DateTime.MaxValue;
-                Cache[path] = (icon, stamp, refresh);
+                Cache[path] = (icon, stamp, refresh, refStamp);
             }
 
             return icon;
@@ -69,23 +74,140 @@ namespace TuckDock.Services
             }
         }
 
-        private static BitmapSource? Load(string path)
+        private static DateTime ReferenceStamp(IconPlan? plan)
         {
-            var icon = IconNormalizer.Choose(
+            var stamp = default(DateTime);
+            foreach (var file in new[] { plan?.ExplicitFile, plan?.TargetExe })
+            {
+                if (file == null) continue;
+                try
+                {
+                    var write = File.GetLastWriteTimeUtc(file);
+                    if (write > stamp) stamp = write;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+            }
+            return stamp;
+        }
+
+        /// <summary>
+        /// 提取顺序：显式图标资源 → Steam 兜底 → .lnk 目标 exe → Shell 图像列表 → 32px 回退。
+        /// 泛型（默认未知文件/默认 exe）图标视为失败，继续下一来源；全部失败返回 null 交界面占位。
+        /// </summary>
+        private static BitmapSource? Load(string path, IconPlan? plan)
+        {
+            // 目标已失效且无显式图标/Steam 兜底：直接占位，不再取泛型图。
+            if (plan is { TargetMissing: true, HasExplicit: false } && LoadSteam(plan) == null) return null;
+            var icon = IconNormalizer.Choose(IsGeneric,
+                () => plan is { HasExplicit: true } ? ExtractIcon(plan.ExplicitFile!, plan.ExplicitIndex) : null,
+                () => LoadSteam(plan),
+                () => plan?.TargetExe is { } target ? LoadFromList(target, SHIL_JUMBO) : null,
                 () => LoadFromList(path, SHIL_JUMBO),
-                () => ShortcutExport.IconTarget(path) is { } target ? LoadFromList(target, SHIL_JUMBO) : null,
                 () => LoadFromList(path, SHIL_EXTRALARGE),
                 () => LoadLarge(path));
             if (icon?.CanFreeze == true) icon.Freeze();
             return icon;
         }
 
-        private static BitmapSource? LoadFromList(string path, int listSize)
+        /// <summary>Steam 游戏 .url 的三层兜底：games 同名图标 → librarycache 图标 → steam.exe 图标。</summary>
+        private static BitmapSource? LoadSteam(IconPlan? plan)
+        {
+            if (plan is not { Url: { } url } || plan.HasExplicit) return null;
+            string? baseName = plan.ExplicitFile == null ? null : Path.GetFileName(plan.ExplicitFile);
+            foreach (var candidate in ShortcutResolver.SteamCandidates(url, ShortcutResolver.SteamPath(), baseName))
+            {
+                if (!File.Exists(candidate)) continue;
+                if (candidate.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                    candidate.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var image = new BitmapImage();
+                        image.BeginInit();
+                        image.CacheOption = BitmapCacheOption.OnLoad;
+                        image.UriSource = new Uri(candidate);
+                        image.EndInit();
+                        image.Freeze();
+                        return image;
+                    }
+                    catch (Exception ex) when (ex is IOException or NotSupportedException or UriFormatException) { continue; }
+                }
+                if (ExtractIcon(candidate, 0) is { } extracted) return extracted;
+            }
+            return null;
+        }
+
+        /// <summary>直接从 .ico/.exe/.dll 提取 256px 图标；负索引为资源 ID。</summary>
+        private static BitmapSource? ExtractIcon(string file, int index)
+        {
+            IntPtr hIcon = IntPtr.Zero;
+            try
+            {
+                uint count = PrivateExtractIconsW(file, index, 256, 256, out hIcon, out _, 1, 0);
+                if (count == 0 || hIcon == IntPtr.Zero)
+                {
+                    hIcon = IntPtr.Zero;
+                    if (ExtractIconExW(file, index, out IntPtr large, out _, 1) <= 0 || large == IntPtr.Zero) return null;
+                    hIcon = large;
+                }
+                return Imaging.CreateBitmapSourceFromHIcon(hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+            finally
+            {
+                if (hIcon != IntPtr.Zero) DestroyIcon(hIcon);
+            }
+        }
+
+        private static HashSet<string>? _genericSignatures;
+
+        /// <summary>与系统默认未知文件/默认 exe 图标一致的候选视为提取失败。按原始尺寸比较，避免缩放插值差异。</summary>
+        private static bool IsGeneric(BitmapSource? source)
+        {
+            if (source == null) return false;
+            var signatures = _genericSignatures ??= BuildGenericSignatures();
+            return signatures.Contains(Signature(source));
+        }
+
+        private static HashSet<string> BuildGenericSignatures()
+        {
+            var set = new HashSet<string>();
+            foreach (var dummy in new[] { "TuckDock.__unknown__", "TuckDock.__generic__.exe" })
+            {
+                foreach (var icon in new[]
+                {
+                    LoadFromList(dummy, SHIL_JUMBO, SHGFI_USEFILEATTRIBUTES, FILE_ATTRIBUTE_NORMAL),
+                    LoadFromList(dummy, SHIL_EXTRALARGE, SHGFI_USEFILEATTRIBUTES, FILE_ATTRIBUTE_NORMAL),
+                    LoadLarge(dummy, SHGFI_USEFILEATTRIBUTES, FILE_ATTRIBUTE_NORMAL),
+                })
+                {
+                    if (icon != null) set.Add(Signature(icon));
+                }
+            }
+            return set;
+        }
+
+        /// <summary>原始尺寸像素哈希（宽度参与哈希），同尺寸同源渲染才相等。</summary>
+        private static string Signature(BitmapSource source)
+        {
+            BitmapSource bitmap = source.Format == PixelFormats.Bgra32 || source.Format == PixelFormats.Pbgra32
+                ? source : new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+            int stride = bitmap.PixelWidth * 4;
+            var pixels = new byte[stride * bitmap.PixelHeight];
+            bitmap.CopyPixels(pixels, stride, 0);
+            ulong hash = 14695981039346656037;
+            hash ^= (ulong)bitmap.PixelWidth; hash *= 1099511628211;
+            hash ^= (ulong)bitmap.PixelHeight; hash *= 1099511628211;
+            foreach (byte b in pixels) { hash ^= b; hash *= 1099511628211; }
+            return hash.ToString("x16");
+        }
+
+        private static BitmapSource? LoadFromList(string path, int listSize, uint extraFlags = 0, uint attributes = 0)
         {
             SHFILEINFO info = new();
             IntPtr result = SHGetFileInfo(
-                path, 0, ref info, (uint)Marshal.SizeOf(info),
-                SHGFI_SYSICONINDEX);
+                path, attributes, ref info, (uint)Marshal.SizeOf(info),
+                SHGFI_SYSICONINDEX | extraFlags);
 
             if (result == IntPtr.Zero)
             {
@@ -122,12 +244,12 @@ namespace TuckDock.Services
         }
 
         /// <summary>回退：SHGetFileInfo 的大图标（32px）。</summary>
-        private static BitmapSource? LoadLarge(string path)
+        private static BitmapSource? LoadLarge(string path, uint extraFlags = 0, uint attributes = 0)
         {
             SHFILEINFO info = new();
             IntPtr result = SHGetFileInfo(
-                path, 0, ref info, (uint)Marshal.SizeOf(info),
-                SHGFI_ICON | SHGFI_LARGEICON);
+                path, attributes, ref info, (uint)Marshal.SizeOf(info),
+                SHGFI_ICON | SHGFI_LARGEICON | extraFlags);
 
             if (result == IntPtr.Zero || info.hIcon == IntPtr.Zero)
             {
@@ -198,6 +320,8 @@ namespace TuckDock.Services
         private const uint SHGFI_ICON = 0x000000100;
         private const uint SHGFI_LARGEICON = 0x000000000;
         private const uint SHGFI_SYSICONINDEX = 0x000004000;
+        private const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
+        private const uint FILE_ATTRIBUTE_NORMAL = 0x00000080;
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr SHGetFileInfo(string path, uint attributes, ref SHFILEINFO info, uint size, uint flags);
@@ -207,5 +331,11 @@ namespace TuckDock.Services
 
         [DllImport("user32.dll")]
         private static extern bool DestroyIcon(IntPtr handle);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint PrivateExtractIconsW(string file, int index, int width, int height, out IntPtr icon, out int id, uint count, uint flags);
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int ExtractIconExW(string file, int index, out IntPtr large, out IntPtr small, uint count);
     }
 }

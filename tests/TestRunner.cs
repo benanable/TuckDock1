@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -878,6 +879,29 @@ internal static class TestRunner
         Run("c11 VisibilityController_SetVisible_Visible_ClearsFlag", CoreVisibleClearsFlag);
         Run("c11 VisibilityController_RecoverStale_WithFlag_Restores", CoreRecoverStaleRestores);
         Run("c11 VisibilityController_Sync_RehidesWhenExternalRestored", CoreSyncRehides);
+        Run("p8 Resolver_SplitIconLocation_Variants", ResolverSplitIconLocation);
+        Run("p8 Resolver_ReadUrl_Encodings", ResolverReadUrlEncodings);
+        Run("p8 Resolver_SteamCandidates_Order", ResolverSteamCandidates);
+        Run("p8 Resolver_Collect_RewritesRelativeIcon", ResolverCollectRewritesRelativeIcon);
+        Run("p8 Icon_UrlExplicitIcon_Loads", IconUrlExplicitIcon);
+        Run("p8 Icon_LnkBrokenIcon_FallsBackToTarget", IconLnkBrokenIconFallsBackToTarget);
+        Run("p8 Icon_LnkAllMissing_IsNull", IconLnkAllMissingIsNull);
+        Run("p8 Icon_GenericUnknown_IsNull", IconGenericUnknownIsNull);
+        Run("p8 Import_Classify_Rules", ImportClassifyRules);
+        Run("p8 Import_Scan_Metadata", ImportScanMetadata);
+        Run("p8 ImportBatch_Roundtrip", ImportBatchRoundtrip);
+        Run("p8 Import_BuildTree_Hierarchy", ImportBuildTreeHierarchy);
+        Run("p8 Import_Undo_OnlyBatchAndEmptyGroups", ImportUndoOnlyBatchAndEmptyGroups);
+        Run("p8 Import_RemoveEntries_KeepsGroups", ImportRemoveEntriesKeepsGroups);
+        Run("p8 Import_DockFile_FormatUnchanged", ImportDockFileFormatUnchanged);
+        Run("p9 VersionCompare_Order", VersionCompareOrder);
+        Run("p9 UpdateFiles_Whitelist", UpdateFilesWhitelist);
+        Run("p9 UpdateManifest_SignVerify", UpdateManifestSignVerify);
+        Run("p9 UpdateChecker_ChannelAndDowngrade", UpdateCheckerChannelAndDowngrade);
+        Run("p10 Avoidance_EdgeRevealUnderDodge", AvoidanceEdgeRevealUnderDodge);
+        Run("p10 Avoidance_FullScreenSuppress", AvoidanceFullScreenSuppress);
+        Run("p10 Avoidance_IndependentControllers", AvoidanceIndependentControllers);
+        Run("p10 Search_ScanDepthAndTruncation", SearchScanDepthAndTruncation);
 
         Console.WriteLine();
         Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
@@ -1453,6 +1477,360 @@ internal static class TestRunner
             Cleanup(dir);
         }
     }
+
+    private static void ImportBatchRoundtrip()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            Assert(ImportBatchStore.Load(dir) == null, "无批次返回 null");
+            var batch = new ImportBatch { TimeUtc = DateTime.UtcNow, Paths = { "C:\\a.lnk" }, Groups = { "开始菜单\\G" } };
+            ImportBatchStore.Save(dir, batch);
+            var loaded = ImportBatchStore.Load(dir);
+            Assert(loaded != null && loaded.Paths[0] == "C:\\a.lnk" && loaded.Groups[0] == "开始菜单\\G", "批次往返一致");
+            File.WriteAllText(Path.Combine(dir, "imports.txt"), "garbage");
+            Assert(ImportBatchStore.Load(dir) == null, "损坏批次返回 null");
+            ImportBatchStore.Clear(dir);
+            Assert(!File.Exists(Path.Combine(dir, "imports.txt")), "清除后文件不存在");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void ImportBuildTreeHierarchy()
+    {
+        var entries = new List<ScanEntry>
+        {
+            new() { Name = "GameA", Path = "C:\\a.exe", RelDir = "Games\\Sub" },
+            new() { Name = "GameB", Path = "C:\\b.exe", RelDir = "Games" },
+            new() { Name = "Tool", Path = "C:\\t.exe", RelDir = "" },
+        };
+        var tree = AppCatalog.BuildImportTree(entries, "开始菜单");
+        Assert(tree.Count == 1 && tree[0].Name == "开始菜单", "顶层统一分组");
+        var games = tree[0].Children!.First(i => i.Name == "Games");
+        Assert(games.Children!.Count == 2, "组内保留目录与入口");
+        Assert(games.Children!.First(i => i.IsGroup).Name == "Sub", "嵌套目录保留");
+        Assert(tree[0].Children!.Any(i => i.Name == "Tool"), "根目录入口直接在顶层组");
+    }
+
+    private static void ImportUndoOnlyBatchAndEmptyGroups()
+    {
+        var catalog = new List<DockItem>
+        {
+            new() { Name = "我的组", Children = new List<DockItem> { new DockItem { Name = "A", Path = "C:\\a.exe" } } },
+        };
+        var batch = new ImportBatch { Paths = { "C:\\b.exe" }, Groups = { "开始菜单", "开始菜单\\G" } };
+        catalog.Add(new DockItem { Name = "开始菜单", Children = new List<DockItem> {
+            new DockItem { Name = "G", Children = new List<DockItem> {
+                new DockItem { Name = "B", Path = "C:\\b.exe" },
+                new DockItem { Name = "C", Path = "C:\\c.exe" } } } } });
+        int removed = AppCatalog.RemovePaths(catalog, batch.Paths, batch.Groups);
+        Assert(removed == 1, "只删批次内条目");
+        Assert(DockTree.Leaves(catalog).Any(i => i.Path == "C:\\c.exe"), "批次外条目保留");
+        Assert(DockTree.Leaves(catalog).Any(i => i.Path == "C:\\a.exe"), "用户原有分组不受影响");
+        Assert(AppCatalog.GroupPaths(catalog).Contains("开始菜单\\G"), "非空组保留");
+        var batch2 = new ImportBatch { Paths = { "C:\\c.exe" }, Groups = { "开始菜单", "开始菜单\\G" } };
+        AppCatalog.RemovePaths(catalog, batch2.Paths, batch2.Groups);
+        Assert(!AppCatalog.GroupPaths(catalog).Contains("开始菜单"), "本批空组递归清理");
+        Assert(AppCatalog.GroupPaths(catalog).Contains("我的组"), "用户组仍在");
+    }
+
+    private static void ImportRemoveEntriesKeepsGroups()
+    {
+        var catalog = new List<DockItem> { new DockItem { Name = "G", Children = new List<DockItem> { new DockItem { Name = "B", Path = "C:\\b.exe" } } } };
+        int removed = AppCatalog.RemovePaths(catalog, new[] { "C:\\b.exe" }, null);
+        Assert(removed == 1 && catalog.Count == 1 && catalog[0].Children!.Count == 0, "手动移除不删分组");
+    }
+
+    private static void ImportDockFileFormatUnchanged()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            var config = new DockConfigService(dir);
+            config.Catalog.Add(new DockItem { Name = "X", Path = "C:\\x.exe" });
+            config.Save(new List<DockItem>());
+            ImportBatchStore.Save(dir, new ImportBatch { Paths = { "C:\\x.exe" } });
+            var lines = File.ReadAllLines(Path.Combine(dir, "dock.txt"));
+            Assert(lines.All(l => l.StartsWith("[g]") || l.Contains("\t") || l.StartsWith("[recent-v1]") || l.StartsWith("[apps-v1]")),
+                "dock.txt 不含批次行，旧版可安全读取");
+            Assert(File.Exists(Path.Combine(dir, "imports.txt")), "批次独立存放");
+        }
+        finally { Cleanup(dir); }
+    }
+
+
+    private static void AvoidanceEdgeRevealUnderDodge()
+    {
+        var policy = new DockAvoidance();
+        policy.Reset(0);
+        Assert(!policy.Show(1000, false, true, false, false, true, false, 800), "触底首帧不立即唤出");
+        Assert(policy.Show(1200, false, true, false, false, true, false, 800), "停留满 dwell 后唤出（即使被遮挡）");
+    }
+
+    private static void AvoidanceFullScreenSuppress()
+    {
+        var policy = new DockAvoidance();
+        policy.Reset(0);
+        Assert(!policy.Show(1000, false, true, true, false, true, true, 800), "真全屏抑制触底");
+        Assert(!policy.Show(5000, true, true, true, false, false, true, 800), "真全屏下已展开也收起");
+    }
+
+    private static void AvoidanceIndependentControllers()
+    {
+        var dock = new DockAvoidance();
+        var status = new DockAvoidance();
+        dock.Reset(0); status.Reset(0);
+        Assert(dock.Show(1000, true, false, true, false, false, false, 800), "主栏停留保持");
+        Assert(!status.Show(1000, false, false, false, false, true, false, 800), "状态区独立判定不随主栏");
+        Assert(status.Show(1000, false, true, false, false, true, false, 800) == false, "状态区触底首帧不唤出");
+        Assert(status.Show(1200, false, true, false, false, true, false, 800), "状态区触底停留后独立唤出");
+    }
+
+    private static void SearchScanDepthAndTruncation()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string cur = dir;
+            for (int d = 0; d < 8; d++)
+            {
+                File.WriteAllText(Path.Combine(cur, "f" + d + ".docx"), "x");
+                cur = Path.Combine(cur, "sub" + d);
+                Directory.CreateDirectory(cur);
+            }
+            var shallow = DesktopSearchService.Scan(dir, 500, 3);
+            Assert(shallow.Files.Count == 4 && !shallow.Truncated, "深度限制生效（0..3 层）");
+            var capped = DesktopSearchService.Scan(dir, 2, 8);
+            Assert(capped.Files.Count == 2 && capped.Truncated, "上限标记 Truncated");
+            var full = DesktopSearchService.Scan(dir, 500, 8);
+            Assert(full.Files.Count == 8, "限深内全部找到");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void VersionCompareOrder()
+    {
+        Assert(VersionCompare.Compare("0.2.0-preview.10", "0.2.0-preview.9") > 0, "preview.10 高于 preview.9");
+        Assert(VersionCompare.Compare("0.2.0", "0.2.0-preview.9") > 0, "正式版高于同号预发布");
+        Assert(VersionCompare.Compare("0.2.0-preview.7", "0.2.0-preview.7") == 0, "同版本相等");
+        Assert(VersionCompare.Compare("0.10.0", "0.9.0") > 0, "次版本数值比较");
+        Assert(VersionCompare.Compare("v0.2.0-preview.7", "0.2.0-preview.7") == 0, "容忍 v 前缀");
+        Assert(VersionCompare.Compare("garbage", "0.2.0") < 0, "非法版本视为最旧");
+        Assert(VersionCompare.IsPrerelease("0.2.0-preview.7") && !VersionCompare.IsPrerelease("0.2.0"), "预发布识别");
+    }
+
+    private static void UpdateFilesWhitelist()
+    {
+        Assert(UpdateFiles.IsProgramFile("TuckDock.exe") && UpdateFiles.IsProgramFile("README.md"), "程序文件在白名单");
+        Assert(!UpdateFiles.IsProgramFile("settings.txt") && !UpdateFiles.IsProgramFile("dock.txt"), "数据不在白名单");
+        Assert(!UpdateFiles.IsProgramFile("我的文件.docx"), "用户文件不在白名单");
+        Assert(UpdateFiles.IsProtected("Shortcuts") && UpdateFiles.IsProtected("settings.txt.bak") &&
+            UpdateFiles.IsProtected("taskbar-hidden.flag"), "受保护数据识别");
+    }
+
+    private static void UpdateManifestSignVerify()
+    {
+        string json = "{\"version\":\"0.2.0-preview.8\",\"channel\":\"preview\",\"assets\":[{\"name\":\"portable.zip\",\"url\":\"https://x/z.zip\",\"size\":10,\"sha256\":\"ab\"}]}";
+        var manifest = UpdateManifest.Parse(json);
+        Assert(manifest != null && manifest.Version == "0.2.0-preview.8" && manifest.Assets.Count == 1, "清单解析");
+        Assert(UpdateManifest.Parse("{broken") == null, "损坏清单返回 null");
+        using var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048);
+        string pub = rsa.ToXmlString(false);
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(json);
+        string sig = Convert.ToBase64String(rsa.SignData(bytes, System.Security.Cryptography.SHA256.Create()));
+        Assert(UpdateTrust.Verify(bytes, sig, pub), "正确签名通过");
+        byte[] tampered = System.Text.Encoding.UTF8.GetBytes(json + " ");
+        Assert(!UpdateTrust.Verify(tampered, sig, pub), "篡改后验签失败");
+        using var other = new System.Security.Cryptography.RSACryptoServiceProvider(2048);
+        Assert(!UpdateTrust.Verify(bytes, sig, other.ToXmlString(false)), "错误公钥验签失败");
+        Assert(!UpdateTrust.SigningReady, "未内置公钥时签名体系未就绪");
+    }
+
+    private static void UpdateCheckerChannelAndDowngrade()
+    {
+        string json = "[{\"tag_name\":\"v0.2.0-preview.8\",\"prerelease\":true,\"draft\":false,\"assets\":[]}," +
+            "{\"tag_name\":\"v0.2.0\",\"prerelease\":false,\"draft\":false,\"assets\":[]}," +
+            "{\"tag_name\":\"v0.3.0-draft\",\"prerelease\":false,\"draft\":true,\"assets\":[]}]";
+        var releases = UpdateChecker.ParseReleases(json);
+        Assert(releases.Count == 2, "草稿被过滤");
+        var stable = UpdateChecker.SelectLatest(releases, 0, "0.2.0-preview.7");
+        Assert(stable != null && stable.Tag == "v0.2.0", "稳定通道只取正式版");
+        var preview = UpdateChecker.SelectLatest(releases, 1, "0.2.0-preview.7");
+        Assert(preview != null && preview.Tag == "v0.2.0", "预览通道取最高版本");
+        Assert(UpdateChecker.SelectLatest(releases, 1, "0.2.0") == null, "不降级");
+    }
+
+    private static void ImportClassifyRules()
+    {
+        Assert(ProgramShortcuts.Classify("Uninstall Foo", "C:\\a\\unins000.exe", false, false) == ScanCategory.Maintenance, "卸载器归维护类");
+        Assert(ProgramShortcuts.Classify("Foo", "C:\\a\\setup.exe", false, false) == ScanCategory.Maintenance, "setup 归维护类");
+        Assert(ProgramShortcuts.Classify("Foo Documentation", "C:\\a\\doc.pdf", false, false) == ScanCategory.Document, "文档归文档类");
+        Assert(ProgramShortcuts.Classify("Foo", "https://example.com", false, false) == ScanCategory.Document, "网页归文档类");
+        Assert(ProgramShortcuts.Classify("Foo", "C:\\a\\foo.lnk", true, false) == ScanCategory.Missing, "目标失效归失效类");
+        Assert(ProgramShortcuts.Classify("Foo", "C:\\a\\foo.exe", false, true) == ScanCategory.Existing, "已存在优先");
+        Assert(ProgramShortcuts.Classify("Foo", "C:\\a\\foo.exe", false, false) == ScanCategory.Recommended, "正常应用归推荐");
+        Assert(ProgramShortcuts.Classify("Counter-Strike", "C:\\a\\cs.url", false, false) == ScanCategory.Recommended, "steam 协议归推荐");
+    }
+
+    private static void ImportScanMetadata()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string root = Path.Combine(dir, "menu");
+            string sub = Path.Combine(root, "Games");
+            Directory.CreateDirectory(sub);
+            File.WriteAllText(Path.Combine(sub, "GameA.exe"), "x");
+            File.WriteAllText(Path.Combine(root, "ToolB.lnk"), "x");
+            var entries = ProgramShortcuts.Scan(new[] { root });
+            Assert(entries.Count == 2, "扫描到两个入口");
+            var game = entries.First(e => e.Name == "GameA");
+            Assert(game.RelDir == "Games" && game.Menu == "个人", "保留相对目录与来源菜单");
+            var tool = entries.First(e => e.Name == "ToolB");
+            Assert(tool.RelDir == "", "根目录条目相对目录为空");
+        }
+        finally { Cleanup(dir); }
+    }
+
+
+    private static string Notepad => Path.Combine(Environment.SystemDirectory, "notepad.exe");
+
+    private static string MakeLnk(string dir, string name, string target, string? iconLocation)
+    {
+        string path = Path.Combine(dir, name + ".lnk");
+        object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!);
+        object link = ((dynamic)shell).CreateShortcut(path);
+        ((dynamic)link).TargetPath = target;
+        if (iconLocation != null) ((dynamic)link).IconLocation = iconLocation;
+        ((dynamic)link).Save();
+        System.Runtime.InteropServices.Marshal.ReleaseComObject(link);
+        System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
+        return path;
+    }
+
+    private static void ResolverSplitIconLocation()
+    {
+        string baseDir = NewTempDir();
+        try
+        {
+            var (f1, i1) = ShortcutResolver.SplitIconLocation("\"" + Path.Combine(baseDir, "a.ico") + ",2\"", baseDir);
+            Assert(f1 == Path.Combine(baseDir, "a.ico") && i1 == 2, "去引号并拆分索引");
+            var (f2, i2) = ShortcutResolver.SplitIconLocation(Path.Combine(baseDir, "b.dll") + ",-5", baseDir);
+            Assert(i2 == -5 && f2 == Path.Combine(baseDir, "b.dll"), "支持负资源 ID");
+            var (f3, _) = ShortcutResolver.SplitIconLocation("%SystemRoot%\\system32\\shell32.dll,0", baseDir);
+            Assert(f3 == Path.Combine(Environment.SystemDirectory, "shell32.dll"), "展开环境变量");
+            var (f4, _) = ShortcutResolver.SplitIconLocation("icons\\c.ico", baseDir);
+            Assert(f4 == Path.Combine(baseDir, "icons", "c.ico"), "相对路径按所在目录解析");
+            var (f5, _) = ShortcutResolver.SplitIconLocation(",0", baseDir);
+            Assert(f5 == null, "空路径视为未指定");
+            var (f6, i6) = ShortcutResolver.SplitIconLocation(null, baseDir);
+            Assert(f6 == null && i6 == 0, "null 视为未指定");
+            var (f7, i7) = ShortcutResolver.SplitIconLocation(Path.Combine(baseDir, "d.ico"), baseDir);
+            Assert(f7 == Path.Combine(baseDir, "d.ico") && i7 == 0, "无索引默认 0");
+        }
+        finally { Cleanup(baseDir); }
+    }
+
+    private static void ResolverReadUrlEncodings()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string utf8 = Path.Combine(dir, "utf8.url");
+            File.WriteAllText(utf8, "[InternetShortcut]\nURL=steam://rungameid/1\nIconFile=中文\\游戏.ico\nIconIndex=-3\n", new UTF8Encoding(true));
+            var u1 = ShortcutResolver.ReadUrl(utf8);
+            Assert(u1.IconFile == "中文\\游戏.ico" && u1.IconIndex == -3 && u1.Url == "steam://rungameid/1", "UTF-8 BOM 中文路径");
+            string utf16 = Path.Combine(dir, "utf16.url");
+            File.WriteAllText(utf16, "[InternetShortcut]\nIconFile=x.ico\n", Encoding.Unicode);
+            Assert(ShortcutResolver.ReadUrl(utf16).IconFile == "x.ico", "UTF-16 LE");
+            string ansi = Path.Combine(dir, "ansi.url");
+            string ansiName = Encoding.Default.CodePage == 936 ? "中文目录" : "ansi-dir";
+            File.WriteAllText(ansi, "[InternetShortcut]\nIconFile=" + ansiName + "\\g.ico\n", Encoding.Default);
+            Assert(ShortcutResolver.ReadUrl(ansi).IconFile == ansiName + "\\g.ico", "系统 ANSI 编码");
+            string plain = Path.Combine(dir, "plain.url");
+            File.WriteAllText(plain, "[InternetShortcut]\nURL=https://example.com\n", new UTF8Encoding(false));
+            var u4 = ShortcutResolver.ReadUrl(plain);
+            Assert(u4.IconFile == null && u4.Url == "https://example.com", "缺失 IconFile 返回 null");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void ResolverSteamCandidates()
+    {
+        var list = new List<string>(ShortcutResolver.SteamCandidates("steam://rungameid/730", "S:\\Steam", "abc.ico"));
+        Assert(list.Count == 3 && list[0] == Path.Combine("S:\\Steam", "steam", "games", "abc.ico") &&
+            list[1] == Path.Combine("S:\\Steam", "appcache", "librarycache", "730_icon.jpg") &&
+            list[2] == Path.Combine("S:\\Steam", "steam.exe"), "Steam 三层兜底顺序");
+        Assert(!new List<string>(ShortcutResolver.SteamCandidates("https://example.com", "S:\\Steam", null)).Any(), "非 Steam 链接无候选");
+        Assert(!new List<string>(ShortcutResolver.SteamCandidates("steam://rungameid/abc", "S:\\Steam", null)).Any(), "非法 id 无候选");
+        Assert(!new List<string>(ShortcutResolver.SteamCandidates("steam://rungameid/730", null, null)).Any(), "未安装 Steam 无候选");
+    }
+
+    private static void ResolverCollectRewritesRelativeIcon()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string data = Path.Combine(dir, "data"), desktop = Path.Combine(dir, "desktop");
+            Directory.CreateDirectory(desktop);
+            string url = Path.Combine(desktop, "game.url");
+            File.WriteAllText(url, "[InternetShortcut]\nURL=steam://rungameid/1\nIconFile=icons\\game.ico\n", new UTF8Encoding(false));
+            var store = new ShortcutStore(data, desktop);
+            string moved = store.Collect(url);
+            Assert(moved != url && File.Exists(moved), "收纳应移动副本");
+            var info = ShortcutResolver.ReadUrl(moved);
+            Assert(info.IconFile == Path.Combine(desktop, "icons", "game.ico"), "相对 IconFile 改写为原目录绝对路径");
+            Assert(!File.Exists(url), "原件已移走");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void IconUrlExplicitIcon()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string url = Path.Combine(dir, "app.url");
+            File.WriteAllText(url, "[InternetShortcut]\nURL=https://example.com\nIconFile=" + Notepad + "\nIconIndex=0\n", new UTF8Encoding(false));
+            Assert(IconService.GetIcon(url) != null, ".url 显式 IconFile 应能取图");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void IconLnkBrokenIconFallsBackToTarget()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string lnk = MakeLnk(dir, "fallback", Notepad, Path.Combine(dir, "missing.dll") + ",0");
+            Assert(IconService.GetIcon(lnk) != null, "显式图标失效应回退目标 exe");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void IconLnkAllMissingIsNull()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string lnk = MakeLnk(dir, "broken", Path.Combine(dir, "gone.exe"), Path.Combine(dir, "missing.dll") + ",0");
+            Assert(IconService.GetIcon(lnk) == null, "目标与图标均失效应返回 null 交占位符");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void IconGenericUnknownIsNull()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string file = Path.Combine(dir, "sample.tuckdock-noassoc");
+            File.WriteAllText(file, "x");
+            Assert(IconService.GetIcon(file) == null, "泛型未知文件图标应被拒绝");
+        }
+        finally { Cleanup(dir); }
+    }
+
 
     private static void CoreSyncRehides()
     {

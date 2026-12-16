@@ -27,7 +27,13 @@ internal sealed class AppCenterWindow : Window
     private readonly Button _next, _prev, _back;
     private readonly int _pageSize;
     private int _page;
-    private bool _menu, _dialog;
+    private bool _menu, _dialog, _batchMode;
+    private readonly HashSet<string> _batchSelected = new(StringComparer.OrdinalIgnoreCase);
+    private readonly StackPanel _batchBar = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(1, 6, 0, 0), Visibility = Visibility.Collapsed };
+    private ComboBox _batchFilter = null!;
+    private Button _batchRemove = null!;
+    private Button _batchToggle = null!;
+    private Button _undoImport = null!;
     private DockItem? _drag;
     private OutsideClickMonitor? _monitor;
     private static readonly SemaphoreSlim IconSlots = new(3);
@@ -78,6 +84,11 @@ internal sealed class AppCenterWindow : Window
         commands.Children.Add(add);
         commands.Children.Add(folder);
         commands.Children.Add(import);
+        _undoImport = Command("", UndoImport);
+        _undoImport.Visibility = Visibility.Collapsed;
+        commands.Children.Add(_undoImport);
+        _batchToggle = Command(L("批量管理", "Batch"), ToggleBatch);
+        commands.Children.Add(_batchToggle);
         var close = Command("×", Close);
         close.FontSize = 18;
         close.ToolTip = L("关闭", "Close");
@@ -108,6 +119,21 @@ internal sealed class AppCenterWindow : Window
         search.Children.Add(clear);
         Row(new Border { Child = search, Height = 40, Background = Brushes.White, CornerRadius = new CornerRadius(11),
             BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromRgb(206, 219, 239)) });
+        _batchFilter = new ComboBox { Width = 120, Padding = new Thickness(5), Margin = new Thickness(0, 0, 8, 0) };
+        _batchFilter.ItemsSource = new[] { L("全部", "All"), L("目标失效", "Missing"), L("文档链接", "Documents"), L("维护安装", "Maintenance") };
+        _batchFilter.SelectedIndex = 0;
+        _batchFilter.SelectionChanged += (_, _) => { _page = 0; Refresh(); };
+        _batchBar.Children.Add(_batchFilter);
+        var selectPage = Command(L("全选当前页", "Select page"), () => {
+            foreach (var child in _grid.Children.OfType<Border>())
+                if (child.Tag is DockItem { IsGroup: false } item) _batchSelected.Add(item.Path);
+            Refresh();
+        });
+        _batchBar.Children.Add(selectPage);
+        _batchRemove = Command(L("移除所选 (0)", "Remove (0)"), RemoveSelected);
+        _batchRemove.IsEnabled = false;
+        _batchBar.Children.Add(_batchRemove);
+        Row(_batchBar);
         var path = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(1, 8, 0, 5) };
         _back = Command("‹", Back);
         _back.ToolTip = L("返回上一级", "Back");
@@ -218,6 +244,9 @@ internal sealed class AppCenterWindow : Window
         if (_trail.Count > 0 && !_dock.Catalog.Contains(_trail[0])) _trail.Clear();
         bool searching = !string.IsNullOrWhiteSpace(_query.Text);
         var list = searching ? AppCatalog.Search(_dock.Catalog, _query.Text) : Current;
+        if (_batchMode) list = list.Where(i => !i.IsGroup && MatchBatchFilter(i)).ToList();
+        UpdateUndoButton();
+        UpdateBatchCount();
         int pages = Math.Max(1, (list.Count + _pageSize - 1) / _pageSize);
         _page = Math.Max(0, Math.Min(_page, pages - 1));
         _counter.Text = $"{_page + 1} / {pages}";
@@ -257,6 +286,65 @@ internal sealed class AppCenterWindow : Window
         finally { IconSlots.Release(); }
     }
 
+    private bool MatchBatchFilter(DockItem item)
+    {
+        bool missing = false;
+        if (item.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+        {
+            var plan = ShortcutResolver.For(item.Path);
+            missing = plan.TargetMissing && !plan.HasExplicit;
+        }
+        return _batchFilter.SelectedIndex switch
+        {
+            1 => missing,
+            2 => ProgramShortcuts.Classify(item.Name, item.Path, missing, false) == ScanCategory.Document,
+            3 => ProgramShortcuts.Classify(item.Name, item.Path, missing, false) == ScanCategory.Maintenance,
+            _ => true,
+        };
+    }
+
+    private void ToggleBatch()
+    {
+        _batchMode = !_batchMode;
+        _batchSelected.Clear();
+        _batchBar.Visibility = _batchMode ? Visibility.Visible : Visibility.Collapsed;
+        _batchToggle.Content = _batchMode ? L("退出批量", "Done") : L("批量管理", "Batch");
+        _page = 0;
+        Refresh();
+    }
+
+    private void UpdateBatchCount()
+    {
+        _batchRemove.Content = L($"移除所选 ({_batchSelected.Count})", $"Remove ({_batchSelected.Count})");
+        _batchRemove.IsEnabled = _batchSelected.Count > 0;
+    }
+
+    private void UpdateUndoButton()
+    {
+        var batch = _dock.LastImport;
+        _undoImport.Visibility = batch == null ? Visibility.Collapsed : Visibility.Visible;
+        if (batch != null) _undoImport.Content = L($"撤销上次导入 ({batch.Paths.Count})", $"Undo import ({batch.Paths.Count})");
+    }
+
+    private void UndoImport()
+    {
+        int count = _dock.UndoLastImport();
+        Refresh();
+        Dialog(() => MessageBox.Show(this, L($"已撤销上次导入，移除 {count} 项。", $"Undid last import, removed {count} entries."),
+            L("应用中心", "App Center"), MessageBoxButton.OK, MessageBoxImage.Information));
+    }
+
+    private void RemoveSelected()
+    {
+        if (_batchSelected.Count == 0) return;
+        int count = _dock.RemoveCatalogEntries(_batchSelected.ToList());
+        _batchSelected.Clear();
+        Refresh();
+        Dialog(() => MessageBox.Show(this, L($"已从应用中心移除 {count} 项。主栏固定与磁盘文件保留。",
+            $"Removed {count} entries from App Center. Pins and files are kept."),
+            L("应用中心", "App Center"), MessageBoxButton.OK, MessageBoxImage.Information));
+    }
+
     private Border Tile(DockItem item, bool searching)
     {
         var art = new Grid { Width = 52, Height = 52 };
@@ -286,7 +374,16 @@ internal sealed class AppCenterWindow : Window
         caption.Margin = new Thickness(3, 6, 3, 0);
         var body = new StackPanel { IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center,
             Children = { art, caption } };
-        var tile = new Border { Child = body, Tag = item, Background = Brushes.Transparent, Margin = new Thickness(2),
+        UIElement tileChild = body;
+        CheckBox? batchCheck = null;
+        if (_batchMode && !item.IsGroup)
+        {
+            batchCheck = new CheckBox { IsChecked = _batchSelected.Contains(item.Path), HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4, 4, 0, 0) };
+            batchCheck.Click += (_, _) => { if (batchCheck.IsChecked == true) _batchSelected.Add(item.Path); else _batchSelected.Remove(item.Path); UpdateBatchCount(); };
+            tileChild = new Grid { Children = { body, batchCheck } };
+        }
+        var tile = new Border { Child = tileChild, Tag = item, Background = Brushes.Transparent, Margin = new Thickness(2),
             ToolTip = item.IsGroup ? item.Name : item.Name + "\n" + item.Path,
             CornerRadius = new CornerRadius(14), Cursor = Cursors.Hand, Opacity = item.IsMissing ? .55 : 1 };
         System.Windows.Automation.AutomationProperties.SetName(tile, item.Name);
@@ -298,7 +395,7 @@ internal sealed class AppCenterWindow : Window
         tile.MouseLeftButtonDown += (_, e) => { start = e.GetPosition(tile); tile.CaptureMouse(); e.Handled = true; };
         tile.LostMouseCapture += (_, _) => start = null;
         tile.MouseMove += (_, e) => {
-            if (start == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(tile) - start.Value).Length < 6) return;
+            if (_batchMode || start == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(tile) - start.Value).Length < 6) return;
             tile.ReleaseMouseCapture();
             _drag = item;
             try { _dock.DragCatalogItem(tile, item); }
@@ -308,6 +405,13 @@ internal sealed class AppCenterWindow : Window
             if (start == null) return;
             tile.ReleaseMouseCapture();
             e.Handled = true;
+            if (_batchMode && batchCheck != null)
+            {
+                batchCheck.IsChecked = !batchCheck.IsChecked;
+                if (batchCheck.IsChecked == true) _batchSelected.Add(item.Path); else _batchSelected.Remove(item.Path);
+                UpdateBatchCount();
+                return;
+            }
             Open(item);
         };
         tile.MouseRightButtonUp += (_, e) => { e.Handled = true; MenuFor(item, tile); };
@@ -404,20 +508,29 @@ internal sealed class AppCenterWindow : Window
 
     private async Task ImportPrograms(Button button)
     {
-        bool confirmed = false;
-        Dialog(() => confirmed = MessageBox.Show(this, L("将当前用户和公共开始菜单的快捷方式加入应用中心？不会固定到主栏。",
-            "Import shortcuts from personal and shared Start menus without pinning them?"), L("应用中心", "App Center"),
-            MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK);
-        if (!confirmed) return;
         button.IsEnabled = false;
         try
         {
-            var apps = await Task.Run(() => ProgramShortcuts.Scan(new[] {
-                Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) }));
+            var entries = await Task.Run(() =>
+            {
+                var scanned = ProgramShortcuts.Scan(new[] {
+                    Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) });
+                ProgramShortcuts.ClassifyAll(scanned, DockTree.Leaves(_dock.Catalog).Select(i => i.Path));
+                return scanned;
+            });
             if (!IsVisible) return;
-            int count = _dock.AddToCatalog(_dock.Catalog, apps);
-            Dialog(() => MessageBox.Show(this, L($"新增 {count} 个入口。", $"Added {count} entries."), L("应用中心", "App Center")));
+            List<ScanEntry>? selected = null;
+            Dialog(() =>
+            {
+                var preview = new ImportPreviewWindow(entries) { Owner = this };
+                if (preview.ShowDialog() == true) selected = preview.Selected;
+            });
+            if (selected == null || selected.Count == 0) return;
+            int count = _dock.ImportEntries(selected);
+            Refresh();
+            Dialog(() => MessageBox.Show(this, L($"新增 {count} 个入口，可用「撤销上次导入」回退。",
+                $"Added {count} entries. Use Undo import to revert."), L("应用中心", "App Center")));
         }
         catch (Exception ex) { if (IsVisible) Dialog(() => DockWindow.Warn(ex.Message)); }
         finally { button.IsEnabled = true; }

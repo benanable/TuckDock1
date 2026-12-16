@@ -69,7 +69,7 @@ try {
     $sample.Path=$Exe
     $sample.Name='Pin me'
     $added=$type.GetMethod('AddToCatalog',$flags).Invoke($dock,@($catalog.PSObject.BaseObject,[TuckDock.Models.DockItem[]]@($sample)))
-    Confirm-Result ($added -eq 1 -and $pins.Count -eq $count) 'Add to app center without pinning'
+    Confirm-Result ($added.Count -eq 1 -and $pins.Count -eq $count) 'Add to app center without pinning'
     $ctor=[Windows.DragEventArgs].GetConstructors($flags) | Where-Object { $_.GetParameters().Count -eq 5 } | Select-Object -First 1
     function Drop-Sample($target,$source,[double]$x){
         $data=[Windows.DataObject]::new('TuckDock.Catalog','entry')

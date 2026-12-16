@@ -19,8 +19,14 @@
 
   <ItemGroup>
     <Reference Include="PresentationCore" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Net.Http" />
     <Reference Include="WindowsBase" />
     <Compile Include="..\src\Services\IconNormalizer.cs" />
+    <Compile Include="..\src\Services\IconService.cs" />
+    <Compile Include="..\src\Services\ShortcutResolver.cs" />
+    <Compile Include="..\src\Services\ShortcutExport.cs" />
     <Compile Include="TestRunner.cs" />
     <Compile Include="..\src\Services\FolderClick.cs" />
     <Compile Include="..\src\Services\HoverProfile.cs" />
@@ -30,6 +36,11 @@
     <Compile Include="..\src\Services\DockLayout.cs" />
     <Compile Include="..\src\Models\AppCatalog.cs" />
     <Compile Include="..\src\Services\ProgramShortcuts.cs" />
+    <Compile Include="..\src\Services\ImportBatch.cs" />
+    <Compile Include="..\src\Services\VersionCompare.cs" />
+    <Compile Include="..\src\Services\UpdateFiles.cs" />
+    <Compile Include="..\src\Services\UpdateManifest.cs" />
+    <Compile Include="..\src\Services\UpdateChecker.cs" />
     <Compile Include="..\src\Services\WindowHistory.cs" />
     <Compile Include="..\src\Services\TaskbarWorkArea.cs" />
     <Compile Include="..\src\Models\DockTree.cs" />

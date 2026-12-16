@@ -12,6 +12,8 @@ try {
         throw "dotnet build failed with exit code $LASTEXITCODE"
     }
 
+    dotnet build updater\TuckDock.Updater.csproj -c Release -v minimal -o $output
+    if ($LASTEXITCODE -ne 0) { throw "updater build failed with exit code $LASTEXITCODE" }
     $exe = Join-Path $output 'TuckDock.exe'
     if (-not (Test-Path $exe)) {
         throw "build succeeded but TuckDock.exe was not found at $exe"

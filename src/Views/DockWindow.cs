@@ -36,6 +36,9 @@ public partial class DockWindow : Window
     public AutoHideController AutoHide { get; }
     public AppSettings Settings { get; set; } = null!;
     public Action? SettingsChanged { get; set; }
+    /// <summary>设置保存失败且设置窗口不可见时的通知入口，由 AppHost 注入托盘气泡；为空时回退弹窗。</summary>
+    internal Action<string>? NotifySaveFailure { get; set; }
+    internal UpdateCoordinator? Update { get; set; }
 
     public DockWindow(string? previewDirectory = null)
     {
@@ -58,7 +61,8 @@ public partial class DockWindow : Window
         AutoHide = new AutoHideController(this) { Motion = _motion };
         AutoHide.ContactOverride = () => _panel.IsMouseCaptureWithin || _appCenter != null || _previewPanel != null ||
             (_panel.HasPointer && Settings.KeepHover) || (_dragged != null && Settings.KeepDrag) || _menu ||
-            Application.Current.Windows.Cast<Window>().Any(w => w.IsVisible && (w is SettingsWindow or SearchWindow || w is FolderWindow && Settings.KeepFolder));
+            Application.Current.Windows.Cast<Window>().Any(w => w.IsVisible && w.WindowState != WindowState.Minimized &&
+                (w is SettingsWindow or SearchWindow || w is FolderWindow && Settings.KeepFolder));
         if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged += ThemeChanged;
         _frame.Child = new ScrollViewer { Content = _panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, PanningMode = PanningMode.HorizontalOnly };
@@ -305,13 +309,19 @@ public partial class DockWindow : Window
         if (tile != null) tile.ToolTip = item.Name;
     }
 
-    internal void Rename(DockItem item, bool create = false, List<DockItem>? destination = null)
+    internal void Rename(DockItem item, bool create = false, List<DockItem>? destination = null, Window? owner = null)
     {
         var input = new TextBox { Text = item.Name, Margin = new Thickness(14), Padding = new Thickness(6), MaxLength = 48 };
-        var ok = new Button { Content = L("确定", "OK"), IsDefault = true, Width = 84, Height = 30, Margin = new Thickness(0, 0, 0, 14) };
+        var ok = new Button { Content = L("确定", "OK"), IsDefault = true, Width = 84, Height = 30 };
+        // IsCancel 让 Esc 直接取消；从应用中心调用时归属调用窗口。
+        // 从 Dock 调用时不设 Owner：Dock 会自动隐藏，子窗口随父窗口隐藏会造成新的卡死；用 Topmost 保证可见。
+        var cancel = new Button { Content = L("取消", "Cancel"), IsCancel = true, Width = 84, Height = 30, Margin = new Thickness(10, 0, 0, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 14), Children = { ok, cancel } };
         var dialog = new Window { Title = L("文件夹名称", "Folder name"), Width = 320, SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = true, ShowInTaskbar = false,
-            ResizeMode = ResizeMode.NoResize, Content = new StackPanel { Children = { input, ok } } };
+            ResizeMode = ResizeMode.NoResize, Content = new StackPanel { Children = { input, buttons } } };
+        if (owner != null) dialog.Owner = owner;
         ok.Click += (_, _) => { if (input.Text.Trim().Length > 0) dialog.DialogResult = true; };
         dialog.Loaded += (_, _) => { input.Focus(); input.SelectAll(); };
         if (dialog.ShowDialog() == true) Edit(() => { item.Name = input.Text.Trim(); if (create) (destination ?? _items).Add(item); });
@@ -373,10 +383,15 @@ public partial class DockWindow : Window
         else Settings.Save();
         if (Settings.SaveError == null) _unsaved.Clear();
         var editor = FindEditor();
-        if (editor != null) editor.RefreshNotice();
-        else if (Settings.SaveError != null)
-            Warn(L($"尚未保存「{UnsavedSections}」。请打开设置重试，否则下次启动仍可能使用旧设置。",
-                $"Unsaved changes ({UnsavedSections}). Open Settings to retry before restarting.") + "\n" + Settings.SaveError);
+        editor?.RefreshNotice();
+        // 设置窗口最小化或不在时，页内提示看不见：改走托盘气泡（可点击打开设置），无托盘时回退弹窗。
+        if (Settings.SaveError != null && (editor == null || editor.WindowState == WindowState.Minimized))
+        {
+            string message = L($"尚未保存「{UnsavedSections}」。请打开设置重试，否则下次启动仍可能使用旧设置。",
+                $"Unsaved changes ({UnsavedSections}). Open Settings to retry before restarting.");
+            if (NotifySaveFailure != null) NotifySaveFailure(message);
+            else Warn(message + "\n" + Settings.SaveError);
+        }
     }
 
     /// <summary>切换桌面图标。明确要求显示时同时取消下次启动隐藏。</summary>
@@ -433,10 +448,19 @@ public partial class DockWindow : Window
 
     public void OpenSettings()
     {
-        if (FindEditor() is { } open) { open.Activate(); return; }
+        if (FindEditor() is { } open)
+        {
+            // 最小化不等于关闭：先还原再激活，短暂置前保证从托盘/齿轮打开时出现在前台。
+            if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
+            open.Activate();
+            open.Topmost = true;
+            open.Topmost = false;
+            return;
+        }
         AutoHide.Suspended = false;
         AutoHide.Expand(false);
-        new SettingsWindow(Settings, this, SettingsChanged ?? RenderDock).ShowDialog();
+        // 非模态：设置打开期间 Dock 仍可操作；单实例由 FindEditor 保证。
+        new SettingsWindow(Settings, this, SettingsChanged ?? RenderDock).Show();
     }
 
     public void ExitApplication()
