@@ -3,6 +3,8 @@ using Microsoft.Win32;
 
 namespace TuckDock.Services;
 
+internal enum StartupState { Off, Current, Different, Unavailable }
+
 /// <summary>
 /// 开机自启（c9）。
 /// **只在用户于设置里主动勾选时才写入注册表**；默认不写、不启动时写。
@@ -13,19 +15,34 @@ public static class AutoStartService
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "TuckDock";
 
-    /// <summary>当前是否已配置开机自启。</summary>
-    public static bool IsEnabled()
+    internal static string Executable => System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName
+        ?? System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TuckDock.exe");
+
+    internal static StartupState Compare(string? command, string executable)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return StartupState.Off;
+        var text = command!.Trim();
+        return string.Equals(text, "\"" + executable + "\"", StringComparison.OrdinalIgnoreCase) ||
+            (!executable.Contains(" ") && string.Equals(text, executable, StringComparison.OrdinalIgnoreCase))
+            ? StartupState.Current : StartupState.Different;
+    }
+
+    /// <summary>当前用户是否已配置开机自启，包括指向旧路径的启动项。</summary>
+    public static bool IsEnabled() => Inspect() is StartupState.Current or StartupState.Different;
+
+    internal static StartupState Inspect()
     {
         try
         {
             using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKey);
             object? value = key?.GetValue(ValueName);
-            return value is string s && s.Length > 0;
+            if (value != null && value is not string) return StartupState.Unavailable;
+            return Compare((string?)value, Executable);
         }
         catch (Exception ex)
         {
             LogService.Warn("读取自启项失败：" + ex.Message);
-            return false;
+            return StartupState.Unavailable;
         }
     }
 
@@ -38,8 +55,7 @@ public static class AutoStartService
 
             if (enabled)
             {
-                string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName
-                             ?? AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\') + "\\TuckDock.exe";
+                string exe = Executable;
                 key.SetValue(ValueName, "\"" + exe + "\"", RegistryValueKind.String);
                 LogService.Info("已开启开机自启：" + exe);
             }
@@ -49,7 +65,7 @@ public static class AutoStartService
                 LogService.Info("已关闭开机自启");
             }
 
-            return true;
+            return Inspect() == (enabled ? StartupState.Current : StartupState.Off);
         }
         catch (Exception ex)
         {

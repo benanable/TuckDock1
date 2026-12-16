@@ -78,11 +78,20 @@ public class VisibilityController
     /// <summary>当前期望的可见性。</summary>
     public bool DesiredVisible => _desiredVisible;
 
-    /// <summary>设置并立即应用可见性；成功后同步标记文件。</summary>
+    /// <summary>立即应用 visible 指定的可见性。失败时 error 说明原因。</summary>
     public bool SetVisible(bool visible, out string error)
     {
         _startupAttemptsRemaining = 0;
-        return Apply(visible, out error);
+        _hideRequested = false;
+        bool applied = Apply(visible, out error);
+        if (!applied && File.Exists(_flagPath) && (visible || !_owned))
+        {
+            // 明确要求显示后即使 Explorer 暂时无响应，也不能再执行旧的隐藏校正。
+            _owned = false;
+            if (!_desiredVisible || !visible) _startupAttemptsRemaining = StartupAttempts - 1;
+            if (visible) _desiredVisible = true;
+        }
+        return applied;
     }
 
     private bool Apply(bool visible, out string error)
@@ -90,6 +99,11 @@ public class VisibilityController
         error = string.Empty;
         if (!visible && !_owned)
         {
+            if (File.Exists(_flagPath))
+            {
+                error = "上次恢复尚未完成，请先恢复桌面与任务栏。";
+                return false;
+            }
             if (!_target.TryGetVisible(out bool actual))
             {
                 error = "无法确认窗口状态，请稍后再试。";
@@ -150,7 +164,7 @@ public class VisibilityController
         }
         if (_target.TryGetVisible(out bool actual))
         {
-            _desiredVisible = actual;
+            if (!pendingRestore) _desiredVisible = actual;
             // 先处理仍未恢复的旧记录，不能直接覆盖其中的工作区坐标。
             if (pendingRestore)
             {
@@ -207,7 +221,8 @@ public class VisibilityController
     public void RestoreOnExit()
     {
         _startupAttemptsRemaining = 0;
-        if (!_owned) return;
+        _hideRequested = false;
+        if (!_owned && !File.Exists(_flagPath)) return;
 
         if (SetVisible(true, out string error))
         {
@@ -215,7 +230,8 @@ public class VisibilityController
         }
         else
         {
-            // 恢复失败时保留标记，交给下次启动的兜底逻辑处理。
+            // 手动恢复、注销取消时仍有同步计时器。若已退出，保留标记给下次启动。
+            _startupAttemptsRemaining = StartupAttempts - 1;
             LogService.Warn("退出前恢复" + _target.DisplayName + "失败（保留标记以便下次启动修复）：" + error);
         }
     }

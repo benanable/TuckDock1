@@ -94,7 +94,7 @@ public sealed partial class SettingsWindow
             mode.SelectionChanged += (_, _) => {
                 if (mode.SelectedIndex < 0 || (int)_prefs.ModeFor(key) == mode.SelectedIndex) return;
                 _prefs.SetLaunchMode(key, (LaunchMode)mode.SelectedIndex);
-                _prefs.Save();
+                _dock.SavePreferences(L("应用启动方式", "Launch behavior"));
             };
             target.SelectedIndex = 0;
             Field(L("已固定应用", "Pinned app"), target);

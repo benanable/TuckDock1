@@ -79,6 +79,14 @@ try {
     }
     $during = [AreaProbe]::Read()
     Write-Output "during=$during"
+    # Simulate the next startup after a crash using the flags just written.
+    $pause = [TuckDock.Services.VisibilityController].GetMethod('PauseAfterCrash',[Reflection.BindingFlags]'Static,NonPublic')
+    if (!$pause.Invoke($null,@($dir.PSObject.BaseObject,$null))) { throw 'Missing recovery guard' }
+    [TuckDock.Services.IconVisibilityController]::RecoverStaleState($dir)
+    [TuckDock.Services.TaskbarVisibilityController]::RecoverStaleState($dir)
+    Confirm-Visibility $true
+    if ([IO.Directory]::GetFiles($dir,'*.flag').Length) { throw 'Recovery markers still present' }
+    Write-Output 'PASS startup recovery with simulated interrupted session'
     $dock.Icons.RestoreOnExit()
     $dock.Taskbar.RestoreOnExit()
     $dock.Close()
@@ -91,8 +99,20 @@ try {
     if (!$dock.Taskbar.DesiredVisible -or $dock.Icons.DesiredVisible) { throw 'Independent visibility failed' }
     Write-Output 'PASS taskbar restored independently'
     Invoke-DockButton 'TaskbarToggle'
-    $dock.Restore()
-    Confirm-Visibility $true
+    $editor = [TuckDock.Views.SettingsWindow]::new($dock.Settings,$dock,[Action]{})
+    $editor.ShowActivated = $false
+    $editor.Opacity = 0
+    $editor.Show()
+    $lock = [IO.File]::Open($dock.Settings.FilePath,'Open','Read','Read')
+    try {
+        $dock.Restore()
+        Confirm-Visibility $true
+        $notice = $editor.GetType().GetField('_notice',$flags).GetValue($editor)
+        if (!$notice.IsVisible) { throw 'Expected save warning' }
+        Write-Output 'PASS restore before saving while preferences are locked'
+    } finally { $lock.Dispose() }
+    $notice.Child.Children[0].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+    $editor.Close()
     $saved = [TuckDock.Services.AppSettings]::new($dir)
     $saved.Load()
     if ($saved.HideDesktop -or $saved.HideTaskbar) { throw 'Restore did not reset preferences' }

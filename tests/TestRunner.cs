@@ -29,6 +29,155 @@ internal static class TestRunner
     [STAThread]
     private static int Main()
     {
+        Run("Settings_FailedReplaceAndRetry", () => {
+            string dir = NewTempDir();
+            try {
+                var prefs = new AppSettings(dir) { Size = 48 };
+                prefs.Save();
+                using (var locked = File.Open(prefs.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    prefs.Size = 60;
+                    prefs.Save();
+                    Assert(Directory.GetFiles(dir).Length == 1, "写入失败应清理临时文件");
+                    Assert(File.ReadAllText(prefs.FilePath).Contains("Size=48"), "保留原有设置");
+                    Assert(!string.IsNullOrEmpty(prefs.SaveError), "失败应有错误说明");
+                }
+                prefs.Save();
+                var next = new AppSettings(dir);
+                next.Load();
+                Assert(prefs.SaveError == null && next.Size == 60, "释放占用后重试应写入未保存的设置");
+            } finally { Cleanup(dir); }
+        });
+        Run("Settings_BackupSafeStartup", () => {
+            string dir = NewTempDir();
+            try {
+                var prefs = new AppSettings(dir);
+                const string backup = "Language=en-US\nSize=55\nHideTaskbar=1\nRememberVisibility=1";
+                File.WriteAllText(prefs.FilePath + ".bak", backup);
+                File.WriteAllText(prefs.FilePath, "garbage\nHideDesktop=1\0");
+                prefs.Load();
+                Assert(prefs.Size == 55 && prefs.Language == "en-US", "主文件受损时从备份读取");
+                Assert(!prefs.HideTaskbar && !prefs.HideDesktop, "恢复备份时不应接管系统界面");
+                Assert(File.ReadAllText(prefs.FilePath).StartsWith("garbage"), "读取不落盘");
+                prefs.Save();
+                Assert(File.ReadAllText(prefs.FilePath + ".bak") == backup, "第一次写回保护有效备份");
+                var current = new AppSettings(dir);
+                current.Load();
+                Assert(current.Size == 55 && !current.HideTaskbar, "重试保存后下次启动安全");
+            } finally { Cleanup(dir); }
+        });
+        Run("Settings_MissingInvalidAndTruncated", () => {
+            string dir = NewTempDir();
+            try {
+                var prefs = new AppSettings(dir);
+                prefs.Load();
+                Assert(!prefs.OfferLayout && !File.Exists(prefs.FilePath), "首次加载不迁移不写入");
+                prefs.Size = 57;
+                prefs.Save();
+                prefs.HideTaskbar = true;
+                prefs.Save();
+                string data = File.ReadAllText(prefs.FilePath);
+                File.WriteAllText(prefs.FilePath, data.Substring(0, data.IndexOf("Status=", StringComparison.Ordinal)));
+                var next = new AppSettings(dir);
+                next.Load();
+                Assert(next.Size == 57 && !next.HideTaskbar, "截断后不应误用部分显隐设置");
+                File.WriteAllText(prefs.FilePath + ".bak", "bad");
+                File.WriteAllBytes(prefs.FilePath, new byte[] { 0xff, 0xff });
+                var fallback = new AppSettings(dir);
+                fallback.Load();
+                Assert(fallback.SmartHide && !fallback.OfferLayout && !fallback.HideDesktop, "双损坏使用安全默认值");
+                File.WriteAllText(prefs.FilePath, "Size=56\nStatus=broken\nAlpha=20");
+                var partial = new AppSettings(dir);
+                partial.Load();
+                Assert(partial.Size == 56 && partial.Status && partial.Alpha == 20, "坏字段应保留默认值，其他字段继续生效");
+            } finally { Cleanup(dir); }
+        });
+        Run("Settings_LockedLoadProtectsOriginal", () => {
+            string dir = NewTempDir();
+            try {
+                var prefs = new AppSettings(dir);
+                File.WriteAllText(prefs.FilePath, "Size=64");
+                File.WriteAllText(prefs.FilePath + ".bak", "Size=40");
+                using (File.Open(prefs.FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    prefs.Load();
+                Assert(prefs.Size == 40 && prefs.ReadBlocked, "占用期间只读备份");
+                prefs.Save();
+                Assert(prefs.SaveError != null && File.ReadAllText(prefs.FilePath) == "Size=64", "不得用旧备份覆盖原配置");
+                prefs.Size = 59;
+                prefs.RetrySave();
+                Assert(!prefs.ReadBlocked && prefs.SaveError == null && File.ReadAllText(prefs.FilePath).Contains("Size=59"), "明确重试保存本次修改");
+                string[] preserved = Directory.GetFiles(dir, "*.original");
+                Assert(preserved.Length == 1 && File.ReadAllText(preserved[0]) == "Size=64" &&
+                    File.ReadAllText(prefs.FilePath + ".bak") == "Size=40", "保留原文件和旧备份");
+            } finally { Cleanup(dir); }
+        });
+        Run("Startup_CompareCommand", () => {
+            const string exe = @"D:\Apps 新版\TuckDock.exe";
+            Assert(AutoStartService.Compare(null, exe) == StartupState.Off, "未配置");
+            Assert(AutoStartService.Compare("\"d:\\apps 新版\\TuckDock.exe\"", exe) == StartupState.Current, "忽略大小写");
+            Assert(AutoStartService.Compare(@"D:\Old\TuckDock.exe", exe) == StartupState.Different, "旧路径");
+            Assert(AutoStartService.Compare(exe + ".old", exe) == StartupState.Different, "不能只比较前缀");
+            Assert(AutoStartService.Compare("\"" + exe + "\" --once", exe) == StartupState.Different, "带参数的命令不能冒充标准项");
+        });
+        Run("Restore_ExplorerUnavailableDuringRestore", () => {
+            string dir = NewTempDir();
+            try {
+                var target = new FakeTarget();
+                var ctrl = new VisibilityController(dir, "test.flag", target);
+                ctrl.HideAtStartup();
+                target.Ready = target.SetResult = false;
+                ctrl.RestoreOnExit();
+                Assert(File.Exists(Path.Combine(dir, "test.flag")), "暂时失败不能清除标记");
+                target.Ready = target.SetResult = target.Visible = true;
+                ctrl.SyncToDesired();
+                Assert(target.Visible && !File.Exists(Path.Combine(dir, "test.flag")), "用户恢复后不能被旧的校正再次隐藏");
+            } finally { Cleanup(dir); }
+        });
+        Run("Restore_ManualRetryPendingMarker", () => {
+            string dir = NewTempDir();
+            try {
+                string flag = Path.Combine(dir, "test.flag");
+                File.WriteAllText(flag, "area=0,0,1920,1040,1920,1080");
+                var target = new FakeTarget { Visible = false };
+                var ctrl = new VisibilityController(dir, "test.flag", target);
+                ctrl.RestoreOnExit();
+                Assert(target.Visible && !File.Exists(flag), "手动恢复需要处理尚未认领的旧标记");
+            } finally { Cleanup(dir); }
+        });
+        Run("Restore_ProtectPendingWorkArea", () => {
+            string dir = NewTempDir();
+            try {
+                string flag = Path.Combine(dir, "test.flag");
+                File.WriteAllText(flag, "area=0,0,1920,1040,1920,1080");
+                var target = new FakeTarget { SetResult = false };
+                var ctrl = new VisibilityController(dir, "test.flag", target);
+                Assert(!ctrl.SetVisible(false, out _) && File.Exists(flag) && File.ReadAllText(flag).StartsWith("area="),
+                    "旧工作区没恢复前不可覆盖其恢复记录");
+            } finally { Cleanup(dir); }
+        });
+        Run("Settings_CorrectedRangeSuspendsHide", () => {
+            string dir = NewTempDir();
+            try {
+                var prefs = new AppSettings(dir);
+                File.WriteAllText(prefs.FilePath, "Size=-1\nRememberVisibility=1\nHideTaskbar=1");
+                prefs.Load();
+                Assert(prefs.Size == 36 && !prefs.HideTaskbar && prefs.Recovery == AppSettings.RecoveryKind.Partial,
+                    "越界字段保留纠正值，本次不接管任务栏");
+            } finally { Cleanup(dir); }
+        });
+        Run("Restore_ExplicitShowFailedDuringExplorerRestart", () => {
+            string dir = NewTempDir();
+            try {
+                var target = new FakeTarget();
+                var ctrl = new VisibilityController(dir, "test.flag", target);
+                ctrl.HideAtStartup();
+                target.Ready = target.SetResult = false;
+                Assert(!ctrl.SetVisible(true, out _) && ctrl.DesiredVisible, "显示失败后仍应以用户要求的显示为目标");
+                target.Ready = target.SetResult = true;
+                ctrl.SyncToDesired();
+                Assert(target.Visible && ctrl.DesiredVisible, "Explorer 就绪后补试显示");
+            } finally { Cleanup(dir); }
+        });
         Run("Catalog_LegacyAndHistory", () => {
             string dir = NewTempDir();
             try {

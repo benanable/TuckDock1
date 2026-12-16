@@ -5,8 +5,7 @@ using System.Text;
 namespace TuckDock.Services;
 
 /// <summary>
-/// 应用设置（c9）。存于配置目录的 settings.txt，格式 <c>key=value</c>。
-/// 目前包含：开机自启、语言、自动隐藏。
+/// 应用偏好存于配置目录的 settings.txt，沿用 <c>key=value</c> 格式。
 /// </summary>
 public class AppSettings
 {
@@ -128,109 +127,157 @@ public class AppSettings
 
     public string FilePath => _path;
 
+    internal enum RecoveryKind { None, Partial, Backup, Defaults }
+    internal RecoveryKind Recovery { get; private set; }
+    internal bool ReadBlocked { get; private set; }
+
+    /// <summary>读取设置。缺失或损坏时优先尝试备份，恢复期间不自动隐藏系统界面。</summary>
     public void Load()
     {
-        if (!File.Exists(_path))
+        Recovery = RecoveryKind.None;
+        ReadBlocked = false;
+        SaveError = null;
+        if (TryRead(_path, out bool missing, out bool partial))
         {
-            return;
+            if (!partial) return;
+            Recovery = RecoveryKind.Partial;
         }
+        else if (TryRead(_path + ".bak", out bool backupMissing, out _))
+            Recovery = RecoveryKind.Backup;
+        else if (missing && backupMissing) return;
+        else Recovery = RecoveryKind.Defaults;
 
+        HideDesktop = HideTaskbar = false;
+        LogService.Warn("设置读取异常，恢复方式：" + Recovery);
+    }
+
+    private bool TryRead(string path, out bool missing, out bool partial)
+    {
+        missing = partial = false;
+        string text;
         try
         {
-            _launchModes.Clear();
-            OfferLayout = true;
-            FollowTheme = false;
-            SmartHide = false; // 旧配置继续使用定时收起，直到用户选择新布局。
-            bool hasTime = false, hasStatusMode = false;
-            foreach (string line in File.ReadAllLines(_path, Encoding.UTF8))
-            {
-                int split = line.IndexOf('=');
-                if (split <= 0)
-                {
-                    continue;
-                }
-
-                string key = line.Substring(0, split).Trim();
-                string value = line.Substring(split + 1).Trim();
-
-                switch (key)
-                {
-                    case "LayoutReviewed": OfferLayout = value != "1"; break;
-                    case "SmartHide": SmartHide = value == "1"; break;
-                    case "FollowTheme": FollowTheme = value == "1"; break;
-                    case "Motion": Motion = value == "1"; break;
-                    case "HoverStyle" when int.TryParse(value, out int style): HoverStyle = Math.Max(0, Math.Min(2, style)); break;
-                    case "Influence" when int.TryParse(value, out int power): Influence = Math.Max(0, Math.Min(100, power)); break;
-                    case "Hover": Hover = value == "1"; break;
-                    case "FolderHover": FolderHover = value == "1"; break;
-                    case "Lift" when int.TryParse(value, out int nLift): Lift = Math.Max(0, Math.Min(16, nLift)); break;
-                    case "HoverMs" when int.TryParse(value, out int nHoverMs): HoverMs = Math.Max(60, Math.Min(400, nHoverMs)); break;
-                    case "IdleMs" when int.TryParse(value, out int nIdleMs): hasTime = true; IdleMs = Math.Max(200, Math.Min(180000, nIdleMs)); break;
-                    case "EdgeMs" when int.TryParse(value, out int nEdgeMs): EdgeMs = Math.Max(0, Math.Min(1000, nEdgeMs)); break;
-                    case "EdgePixels" when int.TryParse(value, out int nEdgePixels): EdgePixels = Math.Max(1, Math.Min(15, nEdgePixels)); break;
-                    case "KeepDesktop": KeepDesktop = value == "1"; break;
-                    case "DodgeMaximized": DodgeMaximized = value == "1"; break;
-                    case "DodgeWindows": DodgeWindows = value == "1"; break;
-                    case "BlockFullScreen": BlockFullScreen = value == "1"; break;
-                    case "KeepHover": KeepHover = value == "1"; break;
-                    case "KeepFolder": KeepFolder = value == "1"; break;
-                    case "KeepDrag": KeepDrag = value == "1"; break;
-                    case "StatusMode" when int.TryParse(value, out int nStatusMode): hasStatusMode = true; StatusMode = Math.Max(0, Math.Min(2, nStatusMode)); break;
-                    case "Direction" when int.TryParse(value, out int nDirection): Direction = Math.Max(0, Math.Min(2, nDirection)); break;
-                    case "RevealEffect" when int.TryParse(value, out int nRevealEffect): RevealEffect = Math.Max(0, Math.Min(3, nRevealEffect)); break;
-                    case "HideEffect" when int.TryParse(value, out int nHideEffect): HideEffect = Math.Max(0, Math.Min(3, nHideEffect)); break;
-                    case "Speed" when int.TryParse(value, out int nSpeed): Speed = Math.Max(50, Math.Min(200, nSpeed)); break;
-                    case "Bounce" when int.TryParse(value, out int nBounce): Bounce = Math.Max(0, Math.Min(16, nBounce)); break;
-                    case "Stagger" when int.TryParse(value, out int nStagger): Stagger = Math.Max(0, Math.Min(90, nStagger)); break;
-                    case "Tint":
-                        if (System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$")) Tint = value;
-                        break;
-                    case "ShowDesktopToggle": ShowDesktopToggle = value == "1"; break;
-                    case "ShowTaskbarToggle": ShowTaskbarToggle = value == "1"; break;
-                    case "RememberVisibility": RememberVisibility = value == "1"; break;
-                    case "HideDesktop": HideDesktop = value == "1"; break;
-                    case "HideTaskbar": HideTaskbar = value == "1"; break;
-                    case "Collect": Collect = value == "1"; break;
-                    case "Status": Status = value == "1"; break;
-                    case "LaunchMode":
-                        int bar = value.IndexOf('|');
-                        if (bar > 0 && bar + 1 < value.Length && Enum.TryParse(value.Substring(0, bar), out LaunchMode mode)
-                            && Enum.IsDefined(typeof(LaunchMode), mode))
-                            SetLaunchMode(value.Substring(bar + 1), mode);
-                        break;
-                    case "Running": Running = value == "1"; break;
-                    case "AutoOverflow": AutoOverflow = value != "0"; break;
-                    case "ListOnly": ListOnly = value == "1"; break;
-                    case "WidthPercent" when int.TryParse(value, out int width): WidthPercent = Math.Max(30, Math.Min(100, width)); break;
-                    case "MinimumSize" when int.TryParse(value, out int minimum): MinimumSize = Math.Max(36, Math.Min(68, minimum)); break;
-                    case "Glass": Glass = value == "1"; break;
-                    case "Search": Search = value == "1"; break;
-                    case "Start": Start = value == "1"; break;
-                    case "StatusAutoHide": StatusAutoHide = value == "1"; break;
-                    case "Alpha" when int.TryParse(value, out int vAlpha): Alpha = Math.Min(100, Math.Max(0, vAlpha)); break;
-                    case "Size" when int.TryParse(value, out int vSize): Size = Math.Min(68, Math.Max(36, vSize)); break;
-                    case "Gap" when int.TryParse(value, out int vGap): Gap = Math.Min(18, Math.Max(2, vGap)); break;
-                    case "Delay" when int.TryParse(value, out int vDelay): Delay = Math.Min(180, Math.Max(2, vDelay)); break;
-                    case "Radius" when int.TryParse(value, out int vRadius): Radius = Math.Min(36, Math.Max(0, vRadius)); break;
-                    case "Zoom" when int.TryParse(value, out int vZoom): Zoom = Math.Min(150, Math.Max(100, vZoom)); break;
-                    case "AutoStart":
-                        AutoStart = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
-                        break;
-                    case "Language":
-                        Language = value.Length > 0 ? value : "zh-CN";
-                        break;
-                    case "AutoHide":
-                        AutoHide = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
-                        break;
-                }
-            }
-            if (!hasTime) IdleMs = SmartHide ? 1500 : Delay * 1000;
-            if (!hasStatusMode) StatusMode = StatusAutoHide ? 1 : AutoHide && !SmartHide ? 2 : 0;
+            text = new UTF8Encoding(false, true).GetString(File.ReadAllBytes(path)).TrimStart('\uFEFF');
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            LogService.Warn("读取设置失败，使用默认值：" + ex.Message);
+            missing = true;
+            return false;
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or DecoderFallbackException)
+        {
+            // 被占用与文件损坏不同，不能用旧备份覆盖暂时无法读取的主文件。
+            if (ex is not DecoderFallbackException) ReadBlocked = true;
+            LogService.Warn("读取设置失败：" + ex.Message);
+            return false;
+        }
+        if (text.IndexOf('\0') >= 0) return false;
+        // 新格式用首尾标记识别写入截断。早期版本只有普通键值行。
+        if (text.StartsWith("SettingsVersion=", StringComparison.Ordinal) &&
+            !text.TrimEnd().EndsWith("\nSettingsEnd=1", StringComparison.Ordinal)) return false;
+
+        bool hasTime = false, hasStatusMode = false, hasValidEntry = false, hasInvalidEntry = false;
+        int Limit(int value, int min, int max)
+        {
+            if (value < min || value > max) hasInvalidEntry = true;
+            return Math.Max(min, Math.Min(max, value));
+        }
+        OfferLayout = true;
+        FollowTheme = SmartHide = false;
+        _launchModes.Clear();
+        foreach (string raw in text.Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line is "" or "SettingsVersion=1" or "SettingsEnd=1" || line.StartsWith("#")) continue;
+            int split = line.IndexOf('=');
+            if (split <= 0) { hasInvalidEntry = true; continue; }
+            string key = line.Substring(0, split).Trim();
+            string value = line.Substring(split + 1).Trim();
+            bool flag = value is "0" or "1";
+            switch (key)
+            {
+                case "LayoutReviewed" when flag: OfferLayout = value != "1"; break;
+                case "SmartHide" when flag: SmartHide = value == "1"; break;
+                case "FollowTheme" when flag: FollowTheme = value == "1"; break;
+                case "Motion" when flag: Motion = value == "1"; break;
+                case "HoverStyle" when int.TryParse(value, out int style): HoverStyle = Limit(style, 0, 2); break;
+                case "Influence" when int.TryParse(value, out int power): Influence = Limit(power, 0, 100); break;
+                case "Hover" when flag: Hover = value == "1"; break;
+                case "FolderHover" when flag: FolderHover = value == "1"; break;
+                case "Lift" when int.TryParse(value, out int nLift): Lift = Limit(nLift, 0, 16); break;
+                case "HoverMs" when int.TryParse(value, out int nHoverMs): HoverMs = Limit(nHoverMs, 60, 400); break;
+                case "IdleMs" when int.TryParse(value, out int nIdleMs): hasTime = true; IdleMs = Limit(nIdleMs, 200, 180000); break;
+                case "EdgeMs" when int.TryParse(value, out int nEdgeMs): EdgeMs = Limit(nEdgeMs, 0, 1000); break;
+                case "EdgePixels" when int.TryParse(value, out int nEdgePixels): EdgePixels = Limit(nEdgePixels, 1, 15); break;
+                case "KeepDesktop" when flag: KeepDesktop = value == "1"; break;
+                case "DodgeMaximized" when flag: DodgeMaximized = value == "1"; break;
+                case "DodgeWindows" when flag: DodgeWindows = value == "1"; break;
+                case "BlockFullScreen" when flag: BlockFullScreen = value == "1"; break;
+                case "KeepHover" when flag: KeepHover = value == "1"; break;
+                case "KeepFolder" when flag: KeepFolder = value == "1"; break;
+                case "KeepDrag" when flag: KeepDrag = value == "1"; break;
+                case "StatusMode" when int.TryParse(value, out int nStatusMode): hasStatusMode = true; StatusMode = Limit(nStatusMode, 0, 2); break;
+                case "Direction" when int.TryParse(value, out int nDirection): Direction = Limit(nDirection, 0, 2); break;
+                case "RevealEffect" when int.TryParse(value, out int nRevealEffect): RevealEffect = Limit(nRevealEffect, 0, 3); break;
+                case "HideEffect" when int.TryParse(value, out int nHideEffect): HideEffect = Limit(nHideEffect, 0, 3); break;
+                case "Speed" when int.TryParse(value, out int nSpeed): Speed = Limit(nSpeed, 50, 200); break;
+                case "Bounce" when int.TryParse(value, out int nBounce): Bounce = Limit(nBounce, 0, 16); break;
+                case "Stagger" when int.TryParse(value, out int nStagger): Stagger = Limit(nStagger, 0, 90); break;
+                case "Tint" when System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$"):
+                    Tint = value;
+                    break;
+                case "ShowDesktopToggle" when flag: ShowDesktopToggle = value == "1"; break;
+                case "ShowTaskbarToggle" when flag: ShowTaskbarToggle = value == "1"; break;
+                case "RememberVisibility" when flag: RememberVisibility = value == "1"; break;
+                case "HideDesktop" when flag: HideDesktop = value == "1"; break;
+                case "HideTaskbar" when flag: HideTaskbar = value == "1"; break;
+                case "Collect" when flag: Collect = value == "1"; break;
+                case "Status" when flag: Status = value == "1"; break;
+                case "LaunchMode":
+                    int bar = value.IndexOf('|');
+                    if (bar > 0 && bar + 1 < value.Length && Enum.TryParse(value.Substring(0, bar), out LaunchMode mode)
+                        && Enum.IsDefined(typeof(LaunchMode), mode))
+                        SetLaunchMode(value.Substring(bar + 1), mode);
+                    else { hasInvalidEntry = true; continue; }
+                    break;
+                case "Running" when flag: Running = value == "1"; break;
+                case "AutoOverflow" when flag: AutoOverflow = value != "0"; break;
+                case "ListOnly" when flag: ListOnly = value == "1"; break;
+                case "WidthPercent" when int.TryParse(value, out int width): WidthPercent = Limit(width, 30, 100); break;
+                case "MinimumSize" when int.TryParse(value, out int minimum): MinimumSize = Limit(minimum, 36, 68); break;
+                case "Glass" when flag: Glass = value == "1"; break;
+                case "Search" when flag: Search = value == "1"; break;
+                case "Start" when flag: Start = value == "1"; break;
+                case "StatusAutoHide" when flag: StatusAutoHide = value == "1"; break;
+                case "Alpha" when int.TryParse(value, out int vAlpha): Alpha = Limit(vAlpha, 0, 100); break;
+                case "Size" when int.TryParse(value, out int vSize): Size = Limit(vSize, 36, 68); break;
+                case "Gap" when int.TryParse(value, out int vGap): Gap = Limit(vGap, 2, 18); break;
+                case "Delay" when int.TryParse(value, out int vDelay): Delay = Limit(vDelay, 2, 180); break;
+                case "Radius" when int.TryParse(value, out int vRadius): Radius = Limit(vRadius, 0, 36); break;
+                case "Zoom" when int.TryParse(value, out int vZoom): Zoom = Limit(vZoom, 100, 150); break;
+                case "AutoStart" when flag || bool.TryParse(value, out _):
+                    AutoStart = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    break;
+                case "Language" when value is "zh-CN" or "en-US":
+                    Language = value;
+                    break;
+                case "AutoHide" when flag || bool.TryParse(value, out _):
+                    AutoHide = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    break;
+                default: hasInvalidEntry = true; continue;
+            }
+            hasValidEntry = true;
+        }
+        if (!hasValidEntry)
+        {
+            OfferLayout = false;
+            FollowTheme = SmartHide = true;
+            return false;
+        }
+        partial = hasInvalidEntry;
+        if (!hasTime) IdleMs = SmartHide ? 1500 : Delay * 1000;
+        if (!hasStatusMode) StatusMode = StatusAutoHide ? 1 : AutoHide && !SmartHide ? 2 : 0;
+        return true;
     }
 
     internal void SetRememberVisibility(bool remember, bool desktopHidden, bool taskbarHidden)
@@ -240,14 +287,31 @@ public class AppSettings
         HideTaskbar = remember && taskbarHidden;
     }
 
-    public void Save()
+    internal string? SaveError { get; private set; }
+
+    /// <summary>一次替换全部设置。失败时保留本次修改供界面重试。</summary>
+    public void Save() => SaveCore(false);
+
+    // 只有用户点重试才允许替换启动时无法读取的文件，原文件另存，既有备份不动。
+    internal void RetrySave() => SaveCore(true);
+
+    private void SaveCore(bool retry)
     {
+        string temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path) ?? ".");
-            string temp = _path + ".tmp";
 
+            if (ReadBlocked)
+            {
+                if (!retry) throw new IOException(Language == "en-US"
+                    ? "Original settings unavailable. Check file access and retry in Settings."
+                    : "启动时无法读取原设置，请检查文件权限或占用后在设置中重试。");
+                foreach (var path in new[] { _path, _path + ".bak" })
+                    if (File.Exists(path)) File.OpenRead(path).Dispose();
+            }
             var sb = new StringBuilder();
+            sb.AppendLine("SettingsVersion=1");
             sb.AppendLine("AutoStart=" + (AutoStart ? "1" : "0"));
             sb.AppendLine("Language=" + Language);
             sb.AppendLine("LayoutReviewed=" + (OfferLayout ? "0" : "1"));
@@ -304,13 +368,22 @@ public class AppSettings
             sb.AppendLine("Bounce=" + Bounce);
             sb.AppendLine("Stagger=" + Stagger);
             sb.AppendLine("Tint=" + Tint);
+            sb.AppendLine("SettingsEnd=1");
             File.WriteAllText(temp, sb.ToString(), Encoding.UTF8);
-            if (File.Exists(_path)) File.Replace(temp, _path, _path + ".bak");
+            string? backup = ReadBlocked ? _path + "." + Guid.NewGuid().ToString("N") + ".original"
+                : Recovery == RecoveryKind.None ? _path + ".bak" : null;
+            if (File.Exists(_path)) File.Replace(temp, _path, backup);
             else File.Move(temp, _path);
+            ReadBlocked = false;
+            Recovery = RecoveryKind.None;
+            SaveError = null;
         }
         catch (Exception ex)
         {
+            SaveError = ex.Message;
             LogService.Error("保存设置失败", ex);
+            try { File.Delete(temp); }
+            catch (Exception cleanup) { LogService.Warn("未能清理设置临时文件：" + cleanup.Message); }
         }
     }
 }

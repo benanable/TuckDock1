@@ -28,6 +28,7 @@ public partial class DockWindow : Window
     private readonly ShortcutStore _store;
     private FolderWindow? _folder;
     private readonly bool _preview;
+    internal bool IsPreview => _preview;
     private bool _menu;
     private readonly DispatcherTimer _sync = new() { Interval = TimeSpan.FromSeconds(2) };
     public IconVisibilityController Icons { get; }
@@ -364,38 +365,65 @@ public partial class DockWindow : Window
         if (entering) _motion.Play(Settings, true);
     }
 
+    private readonly HashSet<string> _unsaved = new();
+    internal string UnsavedSections => string.Join(" · ", _unsaved);
+
+    private static SettingsWindow? FindEditor() =>
+        Application.Current.Windows.OfType<SettingsWindow>().FirstOrDefault(w => w.IsVisible);
+
+    internal void SavePreferences(string? section = null, bool retry = false)
+    {
+        if (section != null) _unsaved.Add(section);
+        if (retry) Settings.RetrySave();
+        else Settings.Save();
+        if (Settings.SaveError == null) _unsaved.Clear();
+        var editor = FindEditor();
+        if (editor != null) editor.RefreshNotice();
+        else if (Settings.SaveError != null)
+            Warn(L($"尚未保存「{UnsavedSections}」。请打开设置重试，否则下次启动仍可能使用旧设置。",
+                $"Unsaved changes ({UnsavedSections}). Open Settings to retry before restarting.") + "\n" + Settings.SaveError);
+    }
+
+    /// <summary>切换桌面图标。明确要求显示时同时取消下次启动隐藏。</summary>
     public void ToggleIcons()
     {
-        if (!Icons.SetVisible(!Icons.DesiredVisible, out string error)) { Warn(error); return; }
-        Settings.HideDesktop = Settings.RememberVisibility && !Icons.DesiredVisible;
-        Settings.Save();
+        bool show = !Icons.DesiredVisible;
+        if (!Icons.SetVisible(show, out string error))
+        {
+            Warn(error);
+            if (!show) return;
+        }
+        Settings.HideDesktop = Settings.RememberVisibility && !show;
+        SavePreferences(L("桌面图标", "Desktop icons"));
         RenderDock();
     }
 
+    /// <summary>切换任务栏，结束临时显示并更新启动选择。</summary>
     public void ToggleTaskbar()
     {
         bool show = TaskbarHidden;
         if (!Taskbar.SetVisible(show, out string error))
         {
             Warn(error);
-            if (!show || !Taskbar.DesiredVisible) return;
+            if (!show) return;
         }
         _until = null;
-        Settings.HideTaskbar = Settings.RememberVisibility && !Taskbar.DesiredVisible;
-        Settings.Save();
+        Settings.HideTaskbar = Settings.RememberVisibility && !show;
+        SavePreferences(L("任务栏", "Taskbar"));
         RenderDock();
     }
 
+    /// <summary>先恢复本程序接管的桌面和任务栏，再持久化取消隐藏的选择。</summary>
     public void Restore()
     {
         _until = null;
         Settings.HideDesktop = Settings.HideTaskbar = false;
-        Settings.Save();
         Icons.RestoreOnExit();
         Taskbar.RestoreOnExit();
         AutoHide.Suspended = false;
         AutoHide.Expand(false);
         RenderDock();
+        SavePreferences(L("恢复桌面与任务栏", "Restore desktop and taskbar"));
     }
 
     internal void OpenStorage()
@@ -410,7 +438,7 @@ public partial class DockWindow : Window
 
     public void OpenSettings()
     {
-        if (Application.Current.Windows.OfType<SettingsWindow>().FirstOrDefault() is { } open) { open.Activate(); return; }
+        if (FindEditor() is { } open) { open.Activate(); return; }
         AutoHide.Suspended = false;
         AutoHide.Expand(false);
         new SettingsWindow(Settings, this, SettingsChanged ?? RenderDock).ShowDialog();

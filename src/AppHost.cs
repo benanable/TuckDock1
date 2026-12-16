@@ -109,6 +109,13 @@ internal static class AppHost
             }
         }
 
+        if (!preview && !onceMode && settings.Recovery != AppSettings.RecoveryKind.None)
+            window.Loaded += (_, _) => {
+                string notice = SettingsWindow.RecoveryNotice(settings);
+                if (tray != null) tray.NotifyRecovery(notice);
+                else DockWindow.Warn(notice);
+            };
+
         int result = 0;
         if (onceMode && !screenshotMode)
         {

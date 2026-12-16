@@ -35,6 +35,7 @@
     <Compile Include="..\src\Models\DockTree.cs" />
     <Compile Include="..\src\Services\ShortcutStore.cs" />
     <Compile Include="..\src\Services\AppSettings.cs" />
+    <Compile Include="..\src\Services\AutoStartService.cs" />
     <Compile Include="..\src\Models\DockItem.cs" Link="Shared\DockItem.cs" />
     <Compile Include="..\src\Services\LogService.cs" Link="Shared\LogService.cs" />
     <Compile Include="..\src\Services\DockConfigService.cs" Link="Shared\DockConfigService.cs" />

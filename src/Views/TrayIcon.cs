@@ -36,6 +36,12 @@ public class TrayIcon : IDisposable
         LogService.Info("托盘图标已创建");
     }
 
+    internal void NotifyRecovery(string message)
+    {
+        try { _notifyIcon.ShowBalloonTip(6000, "TuckDock", message, WinForms.ToolTipIcon.Warning); }
+        catch (Exception ex) { LogService.Warn("无法显示恢复通知：" + ex.Message); }
+    }
+
     /// <summary>语言切换后重建菜单，让文案立即生效。</summary>
     public void RebuildMenu()
     {
@@ -52,7 +58,7 @@ public class TrayIcon : IDisposable
         autoHideItem.CheckedChanged += (_, _) =>
         {
             _dock.Settings.AutoHide = autoHideItem.Checked;
-            _dock.Settings.Save();
+            _dock.SavePreferences(Strings.T("tray.autohide"));
             _dock.AutoHide.Suspended = false;
             _dock.RenderDock();
             if (!autoHideItem.Checked)

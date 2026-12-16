@@ -21,6 +21,9 @@ public sealed partial class SettingsWindow : Window
     private readonly Action _changed;
     private readonly StackPanel _page = new();
     private readonly StackPanel _nav = new();
+    private readonly ScrollViewer _body;
+    private readonly Border _notice = new() { Background = Brushes.OldLace, Padding = new Thickness(14, 10, 14, 10) };
+    private string _section = "";
     private readonly SolidColorBrush _ink = new(Color.FromRgb(34, 49, 74));
     private readonly SolidColorBrush _blue = new(Color.FromRgb(32, 91, 181));
 
@@ -42,12 +45,19 @@ public sealed partial class SettingsWindow : Window
         var layout = new Grid { Background = Brushes.White };
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(166) });
         layout.ColumnDefinitions.Add(new ColumnDefinition());
-        layout.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(241, 245, 251)),
-            Padding = new Thickness(14, 24, 14, 14), Child = _nav });
-        var body = new ScrollViewer { Content = _page, Padding = new Thickness(28, 24, 28, 18),
+        var sidebar = new Border { Background = new SolidColorBrush(Color.FromRgb(241, 245, 251)),
+            Padding = new Thickness(14, 24, 14, 14), Child = _nav };
+        layout.Children.Add(sidebar);
+        _body = new ScrollViewer { Content = _page, Padding = new Thickness(28, 24, 28, 18),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Grid.SetColumn(body, 1);
-        layout.Children.Add(body);
+        Grid.SetColumn(_body, 1);
+        layout.Children.Add(_body);
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition());
+        Grid.SetRow(sidebar, 1);
+        Grid.SetRow(_body, 1);
+        Grid.SetColumnSpan(_notice, 2);
+        layout.Children.Add(_notice);
         Content = layout;
         Build(0);
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
@@ -73,7 +83,9 @@ public sealed partial class SettingsWindow : Window
                 Child = new TextBlock { Text = names[i], Foreground = i == index ? _blue : _ink, FontWeight = FontWeights.Medium }
             }, names[i], () => Build(id)));
         }
-        ((ScrollViewer)((Grid)Content).Children[1]).ScrollToTop();
+        _section = names[index];
+        RefreshNotice();
+        _body.ScrollToTop();
         _page.Children.Clear();
         _page.Children.Add(new TextBlock { Text = names[index], FontWeight = FontWeights.SemiBold, FontSize = 23,
             Margin = new Thickness(0, 0, 0, 14) });
@@ -86,10 +98,9 @@ public sealed partial class SettingsWindow : Window
                     ActionRow(L("应用新版推荐布局", "Use recommended layout"), () => { _prefs.ChooseLayout(true); Save(); Build(0); });
                     ActionRow(L("保留当前布局", "Keep current layout"), () => { _prefs.ChooseLayout(false); Save(); Build(0); });
                 }
-                Check(T("settings.autostart"), AutoStartService.IsEnabled(), value => {
-                    if (AutoStartService.SetEnabled(value)) _prefs.AutoStart = value;
-                    else { DockWindow.Warn(L("修改开机自启失败", "Startup change failed")); Build(0); }
-                });
+                if (_dock.IsPreview)
+                    StartupControls(_prefs.AutoStart ? StartupState.Current : StartupState.Off, _ => true);
+                else StartupControls(AutoStartService.Inspect(), AutoStartService.SetEnabled);
                 Check(L("拖入时收纳桌面快捷方式", "Collect desktop shortcuts on drop"), _prefs.Collect, v => _prefs.Collect = v);
                 Hint(L("默认只固定。开启后会移走个人桌面上的 .lnk、.url，取消固定时还原。文档和程序本体始终保留。", "Off by default. Only personal desktop .lnk and .url files move into storage. Unpin to restore them."));
                 ActionRow(L("打开收纳目录", "Open shortcut storage"), _dock.OpenStorage);
@@ -177,11 +188,11 @@ public sealed partial class SettingsWindow : Window
                 Check(L("隐藏 Windows 任务栏", "Hide Windows taskbar"), _dock.TaskbarHidden, v => {
                     if (v != _dock.TaskbarHidden) _dock.ToggleTaskbar();
                     Build(5);
-                });
+                }, save: false);
                 Check(L("隐藏桌面图标", "Hide desktop icons"), !_dock.Icons.DesiredVisible, v => {
                     if (v == _dock.Icons.DesiredVisible) _dock.ToggleIcons();
                     Build(5);
-                });
+                }, save: false);
                 Check(L("记住显隐选择，下次启动时应用", "Remember visibility on launch"), _prefs.RememberVisibility,
                     v => _prefs.SetRememberVisibility(v, !_dock.Icons.DesiredVisible, _dock.TaskbarHidden));
                 Hint(L("蓝色按钮表示已隐藏。退出时会恢复本次隐藏的项目。", "Blue means hidden. Exiting restores items hidden by TuckDock."));
@@ -231,13 +242,78 @@ public sealed partial class SettingsWindow : Window
         ActionRow(L("恢复默认动画", "Reset animation"), () => { _prefs.ResetMotion(); Save(); Build(3); });
     }
 
-    private void Save() { _prefs.Save(); _changed(); }
+    private void StartupControls(StartupState state, Func<bool, bool> apply)
+    {
+        if (state == StartupState.Unavailable)
+        {
+            Hint(L("无法读取开机自启项。请检查权限后重新打开设置。", "Cannot read the startup entry. Check permissions and reopen Settings."));
+            return;
+        }
+        void Change(bool enabled)
+        {
+            if (apply(enabled))
+            {
+                _prefs.AutoStart = enabled;
+                _dock.SavePreferences(L("自启动偏好副本（系统启动项已更新）", "Startup preference copy (Windows entry updated)"));
+            }
+            else DockWindow.Warn(L("未能确认自启动更改，请检查权限和启动项。", "Could not verify startup changes. Check permissions and the startup entry."));
+            Build(0);
+        }
+        Check(T("settings.autostart"), state != StartupState.Off, Change, save: false);
+        if (state == StartupState.Different)
+        {
+            Hint(L("开机自启指向其他路径或带有额外参数。修正会替换原启动命令，使用当前程序。",
+                "The startup command has a different path or arguments. Updating it replaces the entire command with this app."));
+            ActionRow(L("改用当前程序自启动", "Use this copy at startup"), () => Change(true));
+        }
+    }
 
-    private void Check(string label, bool value, Action<bool> change)
+    internal static string RecoveryNotice(AppSettings prefs)
+    {
+        string reason = prefs.Recovery switch {
+            AppSettings.RecoveryKind.Backup => L("已从 settings.txt.bak 载入备份。", "Loaded settings from settings.txt.bak. "),
+            AppSettings.RecoveryKind.Defaults => L("设置和备份均不可用，已使用默认值。", "No usable settings or backup. Using defaults. "),
+            AppSettings.RecoveryKind.Partial => L("已保留可读取的设置，跳过无效字段。", "Kept valid settings and skipped invalid entries. "),
+            _ => ""
+        };
+        if (reason.Length == 0) return "";
+        return reason + L("已取消自动隐藏桌面和任务栏。", "Automatic desktop and taskbar hiding is off. ") +
+            (prefs.ReadBlocked ? L("请检查文件权限或占用。", "Check file access.") : "");
+    }
+
+    internal void RefreshNotice()
+    {
+        _notice.Visibility = Visibility.Collapsed;
+        string message = RecoveryNotice(_prefs);
+        if (_prefs.SaveError == null && message.Length == 0) return;
+        var row = new System.Windows.Controls.DockPanel();
+        var retry = new Button { Content = _prefs.SaveError == null ? L("保存当前设置", "Save settings") : L("重试保存", "Retry save"),
+            Padding = new Thickness(12, 5, 12, 5),
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+        retry.Click += (_, _) => _dock.SavePreferences(retry: true);
+        System.Windows.Controls.DockPanel.SetDock(retry, Dock.Right);
+        row.Children.Add(retry);
+        if (_prefs.SaveError != null)
+        {
+            string sections = _dock.UnsavedSections.Length > 0 ? _dock.UnsavedSections : L("恢复的设置", "Recovered settings");
+            message = L($"尚未保存「{sections}」。", $"Unsaved changes ({sections}). ") +
+                L("请检查文件占用和写入权限后重试。", "Check file access and retry.");
+        }
+        if (_prefs.ReadBlocked) message += L("保存会使用当前设置，原文件另存为 .original。",
+            " Saving uses the current settings and preserves the original as .original.");
+        row.Children.Add(new TextBlock { Foreground = Brushes.SaddleBrown, TextWrapping = TextWrapping.Wrap,
+            Text = message, ToolTip = _prefs.SaveError, VerticalAlignment = VerticalAlignment.Center });
+        _notice.Child = row;
+        _notice.Visibility = Visibility.Visible;
+    }
+
+    private void Save() { _dock.SavePreferences(_section); _changed(); }
+
+    private void Check(string label, bool value, Action<bool> change, bool save = true)
     {
         var control = new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0, 9, 0, 9),
             VerticalContentAlignment = VerticalAlignment.Center, Foreground = _ink };
-        control.Click += (_, _) => { change(control.IsChecked == true); Save(); };
+        control.Click += (_, _) => { change(control.IsChecked == true); if (save) Save(); };
         _page.Children.Add(control);
     }
 
