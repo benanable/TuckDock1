@@ -1,5 +1,27 @@
 # 验证记录
 
+## 2026-12-16 · 上浮图标点击修复（本地开发版）
+
+在 Preview 7（`1634fcd`）复现：图标上沿超出原占位的部分未命中，按下原占位时图标立即回落。代码提交 `9b0160b` 重新构建后验证。
+
+```text
+BUILD OK: %USERPROFILE%\Downloads\TuckDock-HoverClick-checks\TuckDock.exe (244736 bytes)
+PASSED: 92  FAILED: 0
+TESTS OK
+```
+
+- [点击检查](../probe/press.ps1) 28 项通过。底板全透明，图标大小 40 和 52，放大 150%，上浮 16，间距 10。分别检查上沿、原位置下沿、相邻入口、空白和丢失捕获。大小 52 时在上沿按住 180 毫秒再松手，示例程序只启动一次。另检查运行指示点、运行中应用和九宫格。
+- 主栏和文件夹 94 项、设置 10 项、启动 3 项通过。应用中心的拖到左边缘排序检查有一次失败，同一构建独立重跑三次均通过 19 项，偶发原因待查。
+- 已查看主栏、弹窗、设置和状态区的渲染结果。点击检查使用 WPF 窗口坐标命中和模拟鼠标事件，没有移动真实指针或实测物理拖拽。
+
+![按住上浮的示例应用时的主栏](dock-window.pressed.png)
+
+在项目根目录运行以下命令复测，`$exe` 指向构建出的程序。可选参数 `-PressShot` 指定按住时的截图路径。
+
+```powershell
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\probe\press.ps1 -Exe $exe
+```
+
 ## 2026-12-16 · Preview 7 预发布
 
 从 `f5835de` 审阅到 [56621a5](https://github.com/theGu218/TuckDock/commit/56621a5)，[代码 CI](https://github.com/theGu218/TuckDock/actions/runs/49739991976) 通过。按确认的范围交付四项 P0，同时包含 Preview 6 和应用中心。P1 单独跟进。
