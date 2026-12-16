@@ -272,25 +272,34 @@ internal static class TestRunner
         });
         Run("Dock_ExactAndOverflow", () => {
             var full = DockLayout.Fit(168, 36, 36, 8, 1, 2, 1);
-            Assert(full.Pins == 2 && full.Running == 1 && !full.More, "四格刚好放满");
-            var extra = DockLayout.Fit(168, 36, 36, 8, 1, 2, 2);
-            Assert(extra.Pins == 2 && extra.Running == 0 && extra.More, "多一项，预留更多，固定项优先");
+            Assert(full.Pins == 2 && full.Running == 1 && full.Gap == 8 && !full.More, "四格原间距刚好放满");
+            var gapTight = DockLayout.Fit(160, 36, 36, 8, 1, 2, 1);
+            Assert(gapTight.Size == 36 && gapTight.Gap == 5 && !gapTight.More, "D2：先缩间距保住原图标尺寸");
+            var extra = DockLayout.Fit(168, 36, 36, 4, 1, 2, 2);
+            Assert(extra.Pins == 2 && extra.Running == 0 && extra.More, "最小间距与最小尺寸仍放不下时进入溢出");
         });
         Run("Dock_ShrinkAndRestore", () => {
-            var fit = DockLayout.Fit(184, 44, 36, 8, 1, 2, 1);
-            Assert(fit.Size == 40 && !fit.More, "先小幅缩小");
+            var gapFirst = DockLayout.Fit(190, 44, 36, 8, 1, 2, 1);
+            Assert(gapFirst.Size == 44 && gapFirst.Gap == 4 && !gapFirst.More, "D2：优先缩间距，尽量不缩图标");
+            var shrinkIcon = DockLayout.Fit(172, 44, 36, 8, 1, 2, 1);
+            Assert(shrinkIcon.Size == 40 && shrinkIcon.Gap == 4 && !shrinkIcon.More, "D2：间距到底后再按比例缩图标");
             var many = DockLayout.Fit(332, 68, 36, 8, 1, 500, 30);
-            Assert(many.Size == 60 && many.Pins == 3 && many.More, "大图标最多缩小八个逻辑像素");
+            Assert(many.Size == 36 && many.Gap == 4 && many.More, "D2：不再限制最多缩 8，收敛到最小尺寸再溢出");
             var wide = DockLayout.Fit(600, 44, 36, 8, 1, 2, 1);
-            Assert(wide.Size == 44 && !wide.More, "变宽恢复用户尺寸");
+            Assert(wide.Size == 44 && wide.Gap == 8 && !wide.More, "变宽恢复用户尺寸与间距");
             var tiny = DockLayout.Fit(80, 40, 36, 8, 4, 2, 5);
             Assert(tiny.Pins == 0 && tiny.Running == 0 && tiny.More, "极窄时仍保留更多");
         });
+        Run("Dock_LeftShiftAvoidsStatus", () => {
+            Assert(DockLayout.AnchorLeft(1600, 600, 260) == 500, "空间够时绝对居中");
+            Assert(DockLayout.AnchorLeft(1600, 1100, 260) == 240, "挤到状态区时向左让位贴近状态区左边");
+            Assert(DockLayout.AnchorLeft(1600, 1400, 260, 12) == 12, "左边距兜底不越出屏幕左侧");
+        });
         Run("Dock_NarrowToolStrip", () => {
-            var tight = DockLayout.Fit(267, 68, 36, 18, 4, 10, 0);
+            var tight = DockLayout.Fit(120, 68, 36, 18, 4, 10, 0);
             Assert(tight.Tools == 2 && tight.More && tight.Pins == 0, "窄屏为更多保留一格，其余工具放入面板");
             var tools = DockLayout.Fit(140, 68, 68, 18, 4, 0, 0);
-            Assert(tools.Tools == 0 && tools.More, "只有工具时也可收纳");
+            Assert(tools.Tools == 1 && tools.More, "只有工具且到最小尺寸时也可收纳");
         });
         Run("Dock_LayoutPreferences", () => {
             string dir = NewTempDir();

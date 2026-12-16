@@ -2,23 +2,58 @@ using System;
 
 namespace TuckDock.Services;
 
-// 只分配格数。调用方始终保留完整顺序，宽度变化不修改固定列表。
-internal readonly struct DockLayout(int size, int tools, int pins, int running, bool more)
+// 只分配格数、间距与图标尺寸。调用方始终保留完整顺序，宽度变化不修改固定列表。
+internal readonly struct DockLayout(int size, int gap, int tools, int pins, int running, bool more)
 {
-    internal readonly int Size = size, Tools = tools, Pins = pins, Running = running;
+    internal readonly int Size = size, Gap = gap, Tools = tools, Pins = pins, Running = running;
     internal readonly bool More = more;
 
+    /// <summary>
+    /// 逐级自适应容量计算（D2）：
+    /// 1) 原尺寸与原间距放得下 → 原样显示；
+    /// 2) 先将间距缩至不低于 min(gap, 4) → 保持原图标尺寸；
+    /// 3) 再按比例缩小图标至不低于 minimum（去掉旧的最多缩 8 限制）；
+    /// 4) 缩到下限仍放不下 → 预留 1 格给叠放入口并进入溢出。
+    /// </summary>
     internal static DockLayout Fit(double width, int size, int minimum, int gap, int tools, int pins, int running)
     {
         int total = tools + pins + running;
-        if (total == 0) return new(size, tools, pins, running, false);
-        int floor = Math.Min(size, Math.Max(size - 8, minimum));
-        int fit = (int)Math.Floor((width + gap) / total) - gap;
-        if (fit >= floor) return new(Math.Min(fit, size), tools, pins, running, false);
-        int capacity = (int)Math.Floor((width + gap) / (floor + gap));
+        if (total == 0) return new(size, gap, tools, pins, running, false);
+
+        // 1) 原样放得下
+        if (total * size + (total - 1) * gap <= width)
+            return new(size, gap, tools, pins, running, false);
+
+        // 2) 先缩间距（最低缩至 min(gap, 4)）
+        int minGap = Math.Min(gap, 4);
+        if (total > 1 && total * size + (total - 1) * minGap <= width)
+        {
+            int fitGap = (int)Math.Floor((width - total * size) / (total - 1));
+            fitGap = Math.Max(minGap, Math.Min(gap, fitGap));
+            return new(size, fitGap, tools, pins, running, false);
+        }
+
+        // 3) 间距到位后按比例缩小图标，直到 minimum（不再限制最多只缩 8）
+        int floor = Math.Min(size, minimum);
+        int fitSize = (int)Math.Floor((width + minGap) / total) - minGap;
+        if (fitSize >= floor)
+            return new(Math.Min(fitSize, size), minGap, tools, pins, running, false);
+
+        // 4) 缩到下限仍装不下 → 预留 1 格给溢出入口
+        int capacity = (int)Math.Floor((width + minGap) / (floor + minGap));
         int visibleTools = Math.Min(tools, Math.Max(0, capacity - 1));
         int slots = Math.Max(0, capacity - visibleTools - 1);
         int visiblePins = Math.Min(slots, pins);
-        return new(floor, visibleTools, visiblePins, slots - visiblePins, true);
+        return new(floor, minGap, visibleTools, visiblePins, slots - visiblePins, true);
+    }
+
+    /// <summary>
+    /// 主栏水平定位（D1）：空间足够时绝对居中；右缘挤到状态区时整体向左让位；左边距兜底。
+    /// </summary>
+    internal static double AnchorLeft(double screenWidth, double dockWidth, double rightReserved, double leftMargin = 12)
+    {
+        double centered = (screenWidth - dockWidth) / 2;
+        double maxLeft = screenWidth - Math.Max(leftMargin, rightReserved) - dockWidth;
+        return Math.Max(leftMargin, Math.Min(centered, maxLeft));
     }
 }

@@ -21,6 +21,8 @@ public class AutoHideController : IDisposable
 
     public int IdleHideMs { get; set; } = 60_000;
     public bool RightAligned { get; set; }
+    /// <summary>主栏右侧为状态区预留的避让宽度（逻辑像素）。居中放不下时主栏向左让位。</summary>
+    internal double RightReserved { get; set; }
     public bool AboveTaskbar { get; set; }
     public bool Suspended { get; set; }
     public bool Enabled { get; set; } = true;
@@ -112,7 +114,16 @@ public class AutoHideController : IDisposable
         _window.UpdateLayout();
         var screen = ScreenSizeDips();
         var inset = (_window.Content as FrameworkElement)?.Margin.Bottom ?? 0;
-        _window.Left = RightAligned ? Math.Max(0, screen.Width - _window.ActualWidth - 10 + inset) : (screen.Width - _window.ActualWidth) / 2;
+        if (RightAligned)
+        {
+            _window.Left = Math.Max(0, screen.Width - _window.ActualWidth - 10 + inset);
+        }
+        else
+        {
+            double visibleWidth = Math.Max(0, _window.ActualWidth - inset * 2);
+            double anchor = DockLayout.AnchorLeft(screen.Width, visibleWidth, RightReserved, 12);
+            _window.Left = anchor - inset;
+        }
         _window.Top = (AboveTaskbar ? SystemParameters.WorkArea.Bottom : screen.Height) - _window.ActualHeight - 10 + inset;
     }
 

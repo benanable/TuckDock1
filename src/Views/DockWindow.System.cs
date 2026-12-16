@@ -116,10 +116,20 @@ public partial class DockWindow
         return _links[item.Path].Path;
     }
 
+    private double RightReservedWidth()
+    {
+        if (!Settings.Status || _status == null || _status.ActualWidth <= 0) return 12;
+        double inset = (_status.Content as FrameworkElement)?.Margin.Right ?? 0;
+        return Math.Max(12, _status.ActualWidth - inset * 2 + 10 + 16);
+    }
+
     private double AvailableWidth()
     {
         double screen = SystemParameters.PrimaryScreenWidth;
-        double safe = screen - 2 * ((_status?.ActualWidth ?? 0) + 18);
+        double right = RightReservedWidth();
+        AutoHide.RightReserved = right;
+        // D1：不再左右对称双倍扣状态区宽度；只扣左侧留白与右侧状态区占位，挤到时主栏自动向左让位。
+        double safe = screen - 12 - right;
         return Math.Max(180, Math.Floor(Math.Min(safe, screen * Settings.WidthPercent / 100)));
     }
 
@@ -143,10 +153,11 @@ public partial class DockWindow
         double width = MaxWidth - 2 * (_frame.Margin.Left + _frame.BorderThickness.Left + _panel.Margin.Left);
         var layout = Settings.AutoOverflow
             ? DockLayout.Fit(width, Settings.Size, Settings.MinimumSize, Settings.Gap, tools.Count, _items.Count, running.Count)
-            : new DockLayout(Settings.Size, tools.Count, _items.Count, running.Count, false);
+            : new DockLayout(Settings.Size, Settings.Gap, tools.Count, _items.Count, running.Count, false);
         foreach (var tool in tools.Take(layout.Tools)) _panel.Children.Add(tool);
         _panel.AfterTools = layout.Tools;
         _panel.BaseSize = layout.Size;
+        _panel.Spacing = layout.Gap;
         foreach (var item in _items.Take(layout.Pins)) _panel.Children.Add(PinnedTile(item));
         _panel.BeforeRunning = _panel.Children.Count;
         foreach (var item in running.Take(layout.Running)) _panel.Children.Add(RunningTile(item));
