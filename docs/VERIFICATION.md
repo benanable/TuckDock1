@@ -1,5 +1,33 @@
 # 验证记录
 
+## 2026-12-17 · preview.9 候选续篇（全套原子块已完成并 CI 全绿，待实机总验）
+
+**原子提交链与 GitHub Actions CI（7/7 全绿）**
+
+| 块 | 提交 | 内容 | CI Run |
+| --- | --- | --- | --- |
+| 块 1 | `0a00ccb` | 原生托盘箭头按句柄缓存复用与隐藏前等待（修复隐藏任务栏后 `∧` 失效） | [49842150172](https://github.com/theGu218/TuckDock/actions/runs/49842150172) success |
+| 块 2a | `0997f71` | 应用中心重构：双页签「我的应用 / 全部应用」、类别卡片、2×2 文件夹缩略图、滚轮浏览 | [49842749104](https://github.com/theGu218/TuckDock/actions/runs/49842749104) success |
+| 块 2b | `96fede1` | 应用中心优先过滤卸载/激活/文档/FAQ 杂项、同套件只留主入口、跨源按目标 URL/exe 去重 | [49843588486](https://github.com/theGu218/TuckDock/actions/runs/49843588486) success |
+| 块 3 | `91f0cf1` | 修复全屏/最大化时主栏无法下沉（后台设置窗锁死 + `HasPointer` 粘滞 + 自绘标题栏真全屏）+ 有窗快收/无窗慢收 | [49844568398](https://github.com/theGu218/TuckDock/actions/runs/49844568398) success |
+| 块 4 | `5c856ff` | 主栏溢出 D1+D2：取消对称双倍扣宽、居中优先左移让位、先缩间距再缩图标 | [49845318629](https://github.com/theGu218/TuckDock/actions/runs/49845318629) success |
+| 块 5 | `2c1c45c` | 主栏溢出 D3+D4：2×2 叠放图标 `+N` 替代 `\| ⋯`、去竖线、智能收起优先级与运行点 | [49846078897](https://github.com/theGu218/TuckDock/actions/runs/49846078897) success |
+| 块 6 | `df7ecfc` | 设置窗口 S1：零依赖 Win11 开关、滑块、导航图标与柔和配色 | [49847059515](https://github.com/theGu218/TuckDock/actions/runs/49847059515) success |
+| 块 7 | `6780c4b` | 设置窗口 S2+S3：全 7 页卡片分组、文案重写、收起/弹出档位化与高级数值折叠 | [49849656539](https://github.com/theGu218/TuckDock/actions/runs/49849656539) success |
+
+**本地全量验证证据**
+
+- 编译：`BUILD OK: %LOCALAPPDATA%\TuckDock-work-build\TuckDock.exe`（GUI 子系统 2，Medium 完整性级别）
+- 单元测试：`PASSED: 122  FAILED: 0`（新增 `NativeTray`、杂物优先级与套件单主入口、Steam URL 跨源去重、自绘标题栏全屏、有窗快收/桌面慢收、左移让位、智能收起优先级、设置档位化与自定义值保留）
+- 实机与界面探针：
+  - `probe/shell.ps1`（先红后绿）：修复前 `popup=False` 复现失败；修复后隐藏任务栏下 `popup=True` / `popup=False` 正常开关，工作区完整恢复 `0,0,2560,1368`
+  - `probe/catalog.ps1`：**25/25 PASS**（双页签、滚轮上下滚动、2×2 文件夹、类别卡片、列表与辅助项开关、跨源搜索、拖放排序与固定主栏）
+  - `probe/preview.ps1`（含 `overflow.ps1`）：**95/95 PASS**（含桌面页一屏无滚动条、D1–D4 溢出优先级与左移）
+  - `probe/settings.ps1`：**10/10 PASS**；`probe/settings-modal.ps1`：**13/13 PASS**；`probe/keyclick.ps1`：**3/3 PASS**
+- 自渲染截图并逐张目视核对（均无隐私内容）：`dock-window.png`、`dock-window.catalog.png`、`dock-window.catalog.all.png`、`dock-window.settings.png`、`dock-window.animation.png`、`dock-window.apps.png`、`dock-window.desktop.png`
+
+**仍待用户实机核对**　退出旧进程后体验新版全屏/最大化下沉与桌面慢收手感、应用中心本机真实开始菜单过滤与搜索去重、主栏 2×2 叠放图标及新卡片式设置窗。
+
 ## 2026-12-16 · preview.9 候选（本地，待试用）
 
 **范围**　手动更新（检查/通道/下载最新版/日志链接）+ 反馈入口（Issues 模板+复制诊断）+ 议题A（tile 点击释放捕获）+ B1 类别卡片 + B3 同目标去重；删除 updater/自动安装/签清单/密钥工具。
