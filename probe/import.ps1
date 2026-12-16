@@ -81,6 +81,9 @@ try {
             $preview.Owner = (State).center
             Step {
                 $pv = (State).preview
+                $cardView = $previewType.GetField('_cardView', $flags).GetValue($pv)
+                $cards = $previewType.GetField('_cards', $flags).GetValue($pv)
+                Confirm-Import ($cardView -and $cards.Children.Count -ge 1) 'Default view is category cards'
                 $checked = $previewType.GetField('_checked', $flags).GetValue($pv)
                 Confirm-Import ($checked.Count -eq 2 -and $checked.Contains((State).goodExe)) 'Preview defaults to recommended only'
                 $filter = $previewType.GetField('_filter', $flags).GetValue($pv)

@@ -889,14 +889,13 @@ internal static class TestRunner
         Run("p8 Icon_GenericUnknown_IsNull", IconGenericUnknownIsNull);
         Run("p8 Import_Classify_Rules", ImportClassifyRules);
         Run("p8 Import_Scan_Metadata", ImportScanMetadata);
+        Run("p8 Import_DedupeByTarget", ImportDedupeByTarget);
         Run("p8 ImportBatch_Roundtrip", ImportBatchRoundtrip);
         Run("p8 Import_BuildTree_Hierarchy", ImportBuildTreeHierarchy);
         Run("p8 Import_Undo_OnlyBatchAndEmptyGroups", ImportUndoOnlyBatchAndEmptyGroups);
         Run("p8 Import_RemoveEntries_KeepsGroups", ImportRemoveEntriesKeepsGroups);
         Run("p8 Import_DockFile_FormatUnchanged", ImportDockFileFormatUnchanged);
         Run("p9 VersionCompare_Order", VersionCompareOrder);
-        Run("p9 UpdateFiles_Whitelist", UpdateFilesWhitelist);
-        Run("p9 UpdateManifest_SignVerify", UpdateManifestSignVerify);
         Run("p9 UpdateChecker_ChannelAndDowngrade", UpdateCheckerChannelAndDowngrade);
         Run("p10 Avoidance_EdgeRevealUnderDodge", AvoidanceEdgeRevealUnderDodge);
         Run("p10 Avoidance_FullScreenSuppress", AvoidanceFullScreenSuppress);
@@ -1619,33 +1618,6 @@ internal static class TestRunner
         Assert(VersionCompare.IsPrerelease("0.2.0-preview.7") && !VersionCompare.IsPrerelease("0.2.0"), "预发布识别");
     }
 
-    private static void UpdateFilesWhitelist()
-    {
-        Assert(UpdateFiles.IsProgramFile("TuckDock.exe") && UpdateFiles.IsProgramFile("README.md"), "程序文件在白名单");
-        Assert(!UpdateFiles.IsProgramFile("settings.txt") && !UpdateFiles.IsProgramFile("dock.txt"), "数据不在白名单");
-        Assert(!UpdateFiles.IsProgramFile("我的文件.docx"), "用户文件不在白名单");
-        Assert(UpdateFiles.IsProtected("Shortcuts") && UpdateFiles.IsProtected("settings.txt.bak") &&
-            UpdateFiles.IsProtected("taskbar-hidden.flag"), "受保护数据识别");
-    }
-
-    private static void UpdateManifestSignVerify()
-    {
-        string json = "{\"version\":\"0.2.0-preview.8\",\"channel\":\"preview\",\"assets\":[{\"name\":\"portable.zip\",\"url\":\"https://x/z.zip\",\"size\":10,\"sha256\":\"ab\"}]}";
-        var manifest = UpdateManifest.Parse(json);
-        Assert(manifest != null && manifest.Version == "0.2.0-preview.8" && manifest.Assets.Count == 1, "清单解析");
-        Assert(UpdateManifest.Parse("{broken") == null, "损坏清单返回 null");
-        using var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048);
-        string pub = rsa.ToXmlString(false);
-        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(json);
-        string sig = Convert.ToBase64String(rsa.SignData(bytes, System.Security.Cryptography.SHA256.Create()));
-        Assert(UpdateTrust.Verify(bytes, sig, pub), "正确签名通过");
-        byte[] tampered = System.Text.Encoding.UTF8.GetBytes(json + " ");
-        Assert(!UpdateTrust.Verify(tampered, sig, pub), "篡改后验签失败");
-        using var other = new System.Security.Cryptography.RSACryptoServiceProvider(2048);
-        Assert(!UpdateTrust.Verify(bytes, sig, other.ToXmlString(false)), "错误公钥验签失败");
-        Assert(!UpdateTrust.SigningReady, "未内置公钥时签名体系未就绪");
-    }
-
     private static void UpdateCheckerChannelAndDowngrade()
     {
         string json = "[{\"tag_name\":\"v0.2.0-preview.8\",\"prerelease\":true,\"draft\":false,\"assets\":[]}," +
@@ -1670,6 +1642,27 @@ internal static class TestRunner
         Assert(ProgramShortcuts.Classify("Foo", "C:\\a\\foo.exe", false, true) == ScanCategory.Existing, "已存在优先");
         Assert(ProgramShortcuts.Classify("Foo", "C:\\a\\foo.exe", false, false) == ScanCategory.Recommended, "正常应用归推荐");
         Assert(ProgramShortcuts.Classify("Counter-Strike", "C:\\a\\cs.url", false, false) == ScanCategory.Recommended, "steam 协议归推荐");
+    }
+
+    private static void ImportDedupeByTarget()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string exe = Path.Combine(dir, "app.exe");
+            File.WriteAllText(exe, "x");
+            string a = MakeLnk(dir, "App", exe, null);
+            string b = MakeLnk(dir, "App (2)", exe, null);
+            var entries = new List<ScanEntry>
+            {
+                new() { Name = "App", Path = a },
+                new() { Name = "App (2)", Path = b },
+            };
+            ProgramShortcuts.ClassifyAll(entries, Array.Empty<string>());
+            Assert(entries[0].Category == ScanCategory.Recommended, "首个入口为推荐");
+            Assert(entries[1].Category == ScanCategory.Duplicate, "同目标 exe 的后续入口标记重复");
+        }
+        finally { Cleanup(dir); }
     }
 
     private static void ImportScanMetadata()

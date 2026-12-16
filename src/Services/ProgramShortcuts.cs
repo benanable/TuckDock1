@@ -14,6 +14,8 @@ internal enum ScanCategory
     Document,
     Missing,
     Existing,
+    /// <summary>与另一入口指向同一目标 exe 的重复入口（默认不勾选、默认隐藏）。</summary>
+    Duplicate,
 }
 
 /// <summary>带来源元数据的扫描条目。</summary>
@@ -92,19 +94,28 @@ internal static class ProgramShortcuts
         return ScanCategory.Recommended;
     }
 
-    /// <summary>结合快捷方式解析与已知路径集合给扫描条目分类。</summary>
+    /// <summary>结合快捷方式解析与已知路径集合给扫描条目分类；同目标 exe 的后续入口标记为重复。</summary>
     internal static void ClassifyAll(IEnumerable<ScanEntry> entries, IEnumerable<string> knownPaths)
     {
         var known = new HashSet<string>(knownPaths, StringComparer.OrdinalIgnoreCase);
+        var seenTarget = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
         {
             bool missing = false;
+            string? target = null;
             if (entry.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
             {
                 var plan = ShortcutResolver.For(entry.Path);
                 missing = plan.TargetMissing && !plan.HasExplicit;
+                target = plan.TargetExe;
+            }
+            else if (entry.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                target = entry.Path;
             }
             entry.Category = Classify(entry.Name, entry.Path, missing, known.Contains(entry.Path));
+            if (entry.Category == ScanCategory.Recommended && target != null && !seenTarget.Add(target))
+                entry.Category = ScanCategory.Duplicate;
         }
     }
 }
