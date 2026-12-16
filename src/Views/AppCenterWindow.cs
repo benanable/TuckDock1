@@ -528,9 +528,15 @@ internal sealed class AppCenterWindow : Window
             });
             if (selected == null || selected.Count == 0) return;
             int count = _dock.ImportEntries(selected);
+            int already = selected.Count - count;
+            // 导入后直接进「开始菜单」组，避免用户停在顶层误以为没导入。
+            var group = _dock.Catalog.FirstOrDefault(i => i.IsGroup && i.Name == L("开始菜单", "Start Menu"));
+            if (group != null) { _trail.Clear(); _trail.Add(group); _page = 0; }
             Refresh();
-            Dialog(() => MessageBox.Show(this, L($"新增 {count} 个入口，可用「撤销上次导入」回退。",
-                $"Added {count} entries. Use Undo import to revert."), L("应用中心", "App Center")));
+            Dialog(() => MessageBox.Show(this,
+                L($"新增 {count} 个入口" + (already > 0 ? $"；另有 {already} 项已在清单中，不重复导入" : "") + "。可用「撤销上次导入」回退。",
+                  $"Added {count} entries" + (already > 0 ? $"; {already} already in catalog, not duplicated" : "") + ". Use Undo import to revert."),
+                L("应用中心", "App Center")));
         }
         catch (Exception ex) { if (IsVisible) Dialog(() => DockWindow.Warn(ex.Message)); }
         finally { button.IsEnabled = true; }
