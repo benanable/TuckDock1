@@ -1,8 +1,8 @@
 # 验证记录
 
-## 2026-12-17 · preview.9 候选续篇（全套原子块已完成并 CI 全绿，待实机总验）
+## 2026-12-17 · v1.0.0 正式版验收（全部原子块 CI 全绿 + 实机验收通过）
 
-**原子提交链与 GitHub Actions CI（7/7 全绿）**
+**原子提交链与 GitHub Actions CI（8/8 全绿）**
 
 | 块 | 提交 | 内容 | CI Run |
 | --- | --- | --- | --- |
@@ -16,18 +16,17 @@
 | 块 7 | `6780c4b` | 设置窗口 S2+S3：全 7 页卡片分组、文案重写、收起/弹出档位化与高级数值折叠 | [49849656539](https://github.com/theGu218/TuckDock/actions/runs/49849656539) success |
 | 块 8 | `0c6260e` | 忽略快捷方式无害来源参数（如 Chrome `--source-shortcut-location`），修复运行中图标未合并 | [49852786091](https://github.com/theGu218/TuckDock/actions/runs/49852786091) success |
 
-**本地全量验证证据**
+**本地全量验证与实机验收证据**
 
-- 编译：`BUILD OK: %LOCALAPPDATA%\TuckDock-work-build\TuckDock.exe`（GUI 子系统 2，Medium 完整性级别）
-- 单元测试：`PASSED: 122  FAILED: 0`（新增 `NativeTray`、杂物优先级与套件单主入口、Steam URL 跨源去重、自绘标题栏全屏、有窗快收/桌面慢收、左移让位、智能收起优先级、设置档位化与自定义值保留）
+- 编译：`BUILD OK`（GUI 子系统 2，Medium 完整性级别）
+- 单元测试：`PASSED: 123  FAILED: 0`（覆盖 `NativeTray`、杂物优先级与套件单主入口、Steam URL 跨源去重、自绘标题栏全屏、有窗快收/桌面慢收、左移让位、智能收起优先级、设置档位化与自定义值保留、Chrome 无害来源参数合并）
 - 实机与界面探针：
   - `probe/shell.ps1`（先红后绿）：修复前 `popup=False` 复现失败；修复后隐藏任务栏下 `popup=True` / `popup=False` 正常开关，工作区完整恢复 `0,0,2560,1368`
   - `probe/catalog.ps1`：**25/25 PASS**（双页签、滚轮上下滚动、2×2 文件夹、类别卡片、列表与辅助项开关、跨源搜索、拖放排序与固定主栏）
   - `probe/preview.ps1`（含 `overflow.ps1`）：**95/95 PASS**（含桌面页一屏无滚动条、D1–D4 溢出优先级与左移）
   - `probe/settings.ps1`：**10/10 PASS**；`probe/settings-modal.ps1`：**13/13 PASS**；`probe/keyclick.ps1`：**3/3 PASS**
-- 自渲染截图并逐张目视核对（均无隐私内容）：`dock-window.png`、`dock-window.catalog.png`、`dock-window.catalog.all.png`、`dock-window.settings.png`、`dock-window.animation.png`、`dock-window.apps.png`、`dock-window.desktop.png`
-
-**仍待用户实机核对**　退出旧进程后体验新版全屏/最大化下沉与桌面慢收手感、应用中心本机真实开始菜单过滤与搜索去重、主栏 2×2 叠放图标及新卡片式设置窗。
+- 自渲染截图并逐张目视核对（均无隐私内容）：`dock-window.png`、`dock-window.catalog.png`、`dock-window.catalog.all.png`、`dock-window.settings.png`、`dock-window.animation.png`、`dock-window.apps.png`、`dock-window.desktop.png`、`dock-window.retry.png`、`dock-window.more.png`
+- 用户 Windows 11 实机总验通过：原生托盘 `∧`、应用中心双页签与过滤去重、全屏/最大化快收与纯桌面慢收、主栏 2×2 叠放图标、Win11 卡片式设置与 Chrome 图标合并均符合预期，确认发布正式版 `v1.0.0`。
 
 ## 2026-12-16 · preview.9 候选（本地，待试用）
 

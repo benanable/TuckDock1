@@ -1,6 +1,6 @@
 # TuckDock 项目交接
 
-> **2026-12-17**　TuckDock 是 Windows 主屏悬浮应用栏与独立状态区（C# 12 / WPF / .NET Framework 4.8，零运行依赖）。当前公开版为 `0.2.0-preview.8`；`main` 已完成 `preview.9` 候选全部核心改进并逐块通过 CI，待实机体验定版。
+> **2026-12-17**　TuckDock 是 Windows 主屏悬浮应用栏与独立状态区（C# 12 / WPF / .NET Framework 4.8，零运行依赖）。当前正式版为 **`v1.0.0`**，全部核心功能与缺陷修复已通过实机验收并完成 CI 绿灯交付。
 
 ## 一分钟接手
 
