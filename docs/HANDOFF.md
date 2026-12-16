@@ -1,12 +1,14 @@
 # TuckDock 新窗口交接
 
-> **2026-12-15 · 先读这里**　TuckDock 是 Windows 主屏上的悬浮应用栏和独立状态区。目标是让用户隐藏原生任务栏后，仍能快速找到应用、切换窗口、使用系统托盘，并能随时恢复桌面。Preview 6 开发代码已实现五项 P0，尚未发布。
+> **2026-12-16 · 先读这里**　TuckDock 是 Windows 主屏上的悬浮应用栏和独立状态区。目标是让用户隐藏原生任务栏后，仍能快速找到应用、切换窗口、使用系统托盘，并能随时恢复桌面。Preview 7 汇总 Preview 6、应用中心和设置可靠性修复。
 
 ## 一分钟接手
 
 1. 工作区可能打开在仓库的上一级。进入有 `TuckDock.csproj` 和 `.git` 的 `tuckdock` 目录，先执行 `git status -sb`、`git log -5 --oneline`。交接时分支为 `main`，仓库为 [theGu218/TuckDock](https://github.com/theGu218/TuckDock)。本机未跟踪的 `意见文件.md` 是用户提供的分析材料，保留原样，别随提交带上。
-2. Preview 6 五项 P0 之后，用户指定先做应用中心、推送并更新 README。应用中心已在 [cc21d5c](https://github.com/theGu218/TuckDock/commit/cc21d5c) 实现，沿用 Preview 6 版本号。未授权打标签或发布。实际覆盖见[验证记录](VERIFICATION.md)。
-3. 使用简体中文，遵循用户提供的 AGENTS.md 和[开发规范](../CONTRIBUTING.md)。下一步可先收集试用反馈，再讨论 Preview 7 的设置可靠性方案。不要重复实现已经完成的功能。
+2. 本次确认按四项 P0 发布 Preview 7 预发布版，保留 Preview 5 回退包，P1 后续处理。新增功能的实测边界见[验证记录](VERIFICATION.md)。
+3. 使用简体中文，遵循用户提供的 AGENTS.md 和[开发规范](../CONTRIBUTING.md)。下一阶段先确认右下角状态区单独触底和真全屏保护。不要重复实现已经完成的功能。
+
+下面是 Preview 6 的历史验收项，Preview 7 的四项 P0 见[开发计划](PLAN.md)。
 
 | 编号 | 用户要解决的问题 | 交接时进度 |
 | --- | --- | --- |
@@ -16,9 +18,9 @@
 | **P0-04** | **主栏放不下时自动收纳到「更多」** | 已实现，保留滚动模式。待跨缩放与真实拖放体验 |
 | **P0-05** | **多窗口应用快速切换与缩略图预览** | 已实现，已测两个同名示例窗口。待实际 QQ 体验 |
 
-**版本边界**　最近发布的 [v0.2.0-preview.5](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.5) 对应 `c3a21c6`。Preview 6 开发代码见 [162298a](https://github.com/theGu218/TuckDock/commit/162298a)，项目和安装器版本字段已对齐。没有创建 Release 或替换启动项。
+**版本边界**　[Preview 7](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.7) 含设置重试、备份与安全恢复、自启动路径修正、显隐恢复。上一公开包为 [Preview 5](https://github.com/theGu218/TuckDock/releases/tag/v0.2.0-preview.5)，回退使用升级前的备份。
 
-**本机试用版**　包含应用中心的验证输出为 `%USERPROFILE%\Downloads\TuckDock-AppCenter-checks\TuckDock.exe`。本轮保留了原来运行的 `%USERPROFILE%\Downloads\TuckDock-0.2.0-preview.5-dev\TuckDock.exe`。试用前先退出旧版并备份整个数据目录。旧版保存布局可能丢弃新清单。
+**本机试用版**　`%USERPROFILE%\Downloads\TuckDock-Preview7-checks\TuckDock.exe`。验证使用隔离数据和模拟启动项，不替换用户的开机自启。确认实际进程路径，避免旧进程占用单实例。
 
 ## 应用中心
 
@@ -45,19 +47,19 @@
 
 ### 数据与恢复
 
-- [DockConfigService](../src/Services/DockConfigService.cs) 默认使用 `%APPDATA%\TuckDock`，不可写时回退到程序旁的 `data`。布局、最近取消固定记录和完整应用清单共用 `dock.txt`。[AppSettings](../src/Services/AppSettings.cs) 管理 `settings.txt`，有备份文件不代表已实现损坏自动恢复。[开机启动项](../src/Services/AutoStartService.cs) 另行管理。
+- [DockConfigService](../src/Services/DockConfigService.cs) 默认使用 `%APPDATA%\TuckDock`，不可写时回退到程序旁的 `data`。布局、最近取消固定记录和完整应用清单共用 `dock.txt`。[AppSettings](../src/Services/AppSettings.cs) 管理 `settings.txt`，读取失败时先尝试备份，恢复时取消隐藏选择，未保存项可在设置顶部重试。[开机启动项](../src/Services/AutoStartService.cs) 另行管理。
 - 区分三件事。拖入默认只固定入口。用户主动开启的[桌面快捷方式收纳](../src/Services/ShortcutStore.cs)可能把符合条件的快捷方式移入 `Shortcuts`。「更多」只改变哪一格显示在哪个面板。
 - `icons-hidden.flag`、`taskbar-hidden.flag` 用于恢复，任务栏标记还涉及工作区。排查时分开核对磁盘偏好、恢复标记和实际可见状态，勿直接清空数据目录或删除标记。右键主栏空白处或托盘可选「恢复桌面与任务栏」。该操作也会清除记住的隐藏偏好。
 
 ## 后续计划
 
-按[路线图](ROADMAP.md)，Preview 7 优先评审保存失败提示与重试、备份恢复和自启动路径。其他功能的具体排期仍待讨论。
+按[路线图](ROADMAP.md)，P1 复查最大化和真全屏、右下角独立触底、多窗口焦点、应用中心及主栏收纳。图标中下部抖动等待新版复现。
 
 应用中心待体验实体鼠标跨页拖放、实际开始菜单导入和慢速路径。框架迁移、多屏独立 Dock、插件、云同步和主题商店暂缓。
 
 ## 验证与交付
 
-**本轮证据**　82 项单测、19 项应用中心检查、94 项主栏与窗口检查、15 项多窗口检查、3 项启动检查通过。5 项真实任务栏检查是上一轮 Preview 6 的记录，本轮未重复改动真实任务栏。详见[验证记录](VERIFICATION.md)。
+**本轮证据**　92 项单测、10 项设置检查和两组真实显隐检查通过。多窗口有完整通过记录，重复检查也有前台切换失败。详见[验证记录](VERIFICATION.md)。
 
 **仍缺证据**　真实重启登录、实体鼠标长时悬停、Explorer 重启、异常退出和 Clash Verge 仅驻留托盘的实际体验。不要把模拟窗口、读取登录时间或短时启动当成上述场景已经通过。
 
@@ -70,6 +72,7 @@ dotnet --version
 $outputDir = if ($env:TUCKDOCK_OUTPUT) { $env:TUCKDOCK_OUTPUT } else { '.\bin' }
 $exe = Join-Path $outputDir 'TuckDock.exe'
 & $exe --integrity | Out-String
+powershell.exe -NoProfile -STA -File .\probe\settings.ps1 -Exe $exe
 powershell.exe -NoProfile -STA -File .\probe\catalog.ps1 -Exe $exe
 powershell.exe -NoProfile -STA -File .\probe\preview.ps1 -Exe $exe
 powershell.exe -NoProfile -STA -File .\probe\windows.ps1 -Exe $exe

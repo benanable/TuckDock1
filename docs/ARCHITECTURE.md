@@ -21,7 +21,7 @@
 ## 两类配置和恢复标记
 
 - [DockConfigService.cs](../src/Services/DockConfigService.cs) 管理数据目录和 `dock.txt`。固定布局、最近取消固定记录与应用清单一起原子保存，收纳的快捷方式存入 `Shortcuts`。清单使用 `[apps-v1]` 行，`-` 表示主动清空。缺少此行的旧布局从固定项和最近记录初始化。若仅清单解析失败，先从备份读取清单，保留当前主栏。
-- [AppSettings.cs](../src/Services/AppSettings.cs) 管理 `settings.txt`。[SettingsWindow.cs](../src/Views/SettingsWindow.cs)、主栏和托盘均有保存入口。开机启动项由 [AutoStartService.cs](../src/Services/AutoStartService.cs) 单独处理。
+- [AppSettings.cs](../src/Services/AppSettings.cs) 管理 `settings.txt`。启动时区分普通加载、跳过无效字段、备份和默认值。新配置有首尾标记以检查截断。恢复期间关闭桌面与任务栏自动隐藏。[SettingsWindow.cs](../src/Views/SettingsWindow.cs)、主栏和托盘共用 `DockWindow.SavePreferences`。保存失败保留修改供重试。首次恢复写回不覆盖备份。读取时文件被占用须用户主动重试，替换时将原文件保留为 `.original`。开机启动项由 [AutoStartService.cs](../src/Services/AutoStartService.cs) 单独处理。打开通用设置时核对启动命令，用户选择修正后才写入。
 - `icons-hidden.flag` 和 `taskbar-hidden.flag` 用于异常恢复。排查可见性问题时，分别核对磁盘偏好、恢复标记和系统实际状态。
 
 配置位置与回退方法见 [README](../README.md)。测试入口为 [tests](../tests/) 和 [probe](../probe/)，执行条件见[开发规范](../CONTRIBUTING.md)。
