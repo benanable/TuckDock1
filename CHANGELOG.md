@@ -12,6 +12,7 @@
 - 修复隐藏任务栏后状态区 `∧` 报「未找到系统隐藏图标面板」的问题：原生托盘箭头按任务栏句柄缓存复用，隐藏前确保查找完成再隐藏，Explorer 重启后自动重查。
 - 修复最大化 / 全屏界面下主栏 Dock 无法下沉的问题：非模态设置与搜索窗口仅在前台激活时保持 Dock，全局鼠标离开区域时自动清理粘滞的悬停态，并兼容自绘标题栏应用的 F11 真全屏识别。
 - 修复应用中心杂物漏网与跨源重复项问题：维护/卸载/激活/文档/FAQ 过滤优先于已存在状态，单套件目录（如 Git、Python）只保留一个主入口，跨源搜索按真实目标 URL / 可执行程序去重。
+- 修复 Chrome 等带无害来源参数（`--source-shortcut-location=desktop`）的桌面快捷方式固定到主栏后，运行中应用另起重复图标未合并的问题。
 
 ### 新增与变更
 
@@ -135,7 +136,7 @@
 
 - 截图方式由全屏截取改为程序自渲染，避免桌面内容泄露
 
-早期未按版本编排的开发记录见[历史归档](docs/archive/README.md)。
+早期开发记录保留在 Git 历史中。
 
-[未发布]: https://github.com/theGu218/TuckDock/compare/v0.2.0-preview.5...HEAD
+[未发布]: https://github.com/theGu218/TuckDock/compare/v0.2.0-preview.8...HEAD
 [0.1.0]: https://github.com/theGu218/TuckDock/tree/v0.1.0

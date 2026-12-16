@@ -14,6 +14,7 @@
 | 块 5 | `2c1c45c` | 主栏溢出 D3+D4：2×2 叠放图标 `+N` 替代 `\| ⋯`、去竖线、智能收起优先级与运行点 | [49846078897](https://github.com/theGu218/TuckDock/actions/runs/49846078897) success |
 | 块 6 | `df7ecfc` | 设置窗口 S1：零依赖 Win11 开关、滑块、导航图标与柔和配色 | [49847059515](https://github.com/theGu218/TuckDock/actions/runs/49847059515) success |
 | 块 7 | `6780c4b` | 设置窗口 S2+S3：全 7 页卡片分组、文案重写、收起/弹出档位化与高级数值折叠 | [49849656539](https://github.com/theGu218/TuckDock/actions/runs/49849656539) success |
+| 块 8 | `0c6260e` | 忽略快捷方式无害来源参数（如 Chrome `--source-shortcut-location`），修复运行中图标未合并 | [49852786091](https://github.com/theGu218/TuckDock/actions/runs/49852786091) success |
 
 **本地全量验证证据**
 
