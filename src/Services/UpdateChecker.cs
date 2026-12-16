@@ -8,6 +8,14 @@ using System.Web.Script.Serialization;
 
 namespace TuckDock.Services;
 
+internal sealed class UpdateAsset
+{
+    internal string Name = "";
+    internal string Url = "";
+    internal long Size;
+    internal string Sha256 = "";
+}
+
 internal sealed class ReleaseInfo
 {
     internal string Tag = "";
@@ -19,6 +27,17 @@ internal sealed class ReleaseInfo
 /// <summary>读取 GitHub Releases 列表（/releases/latest 排除预发布，故读列表自行筛选）。</summary>
 internal static class UpdateChecker
 {
+    internal static string CurrentVersion
+    {
+        get
+        {
+            var info = typeof(UpdateChecker).Assembly
+                .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().First().InformationalVersion;
+            return info.Split('+')[0];
+        }
+    }
+
     private const string Api = "https://api.github.com/repos/theGu218/TuckDock/releases?per_page=30";
 
     internal static async Task<List<ReleaseInfo>?> FetchAsync()

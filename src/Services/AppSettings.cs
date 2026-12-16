@@ -66,12 +66,9 @@ public class AppSettings
     public bool Search { get; set; } = true;
     public bool Start { get; set; } = true;
     public bool StatusAutoHide { get; set; }
-    /// <summary>0 手动检查；1 自动检查+用户确认安装（默认）；2 自动下载安装。</summary>
-    internal int UpdateMode { get; set; } = 1;
     /// <summary>0 仅正式版；1 预览版及正式版（默认）。</summary>
     internal int UpdateChannel { get; set; } = 1;
     internal long LastUpdateCheckUtc { get; set; }
-    internal string UpdateFailedVersion { get; set; } = "";
     public string Tint { get; set; } = "#E3EFFF";
     internal bool FollowTheme { get; set; } = true;
     public int Alpha { get; set; } = 62;
@@ -249,10 +246,10 @@ public class AppSettings
                 case "Running" when flag: Running = value == "1"; break;
                 case "AutoOverflow" when flag: AutoOverflow = value != "0"; break;
                 case "ListOnly" when flag: ListOnly = value == "1"; break;
-                case "UpdateMode" when int.TryParse(value, out int nUpdateMode): UpdateMode = Limit(nUpdateMode, 0, 2); break;
+                case "UpdateMode": break; // 旧版键，手动更新后忽略
                 case "UpdateChannel" when int.TryParse(value, out int nUpdateChannel): UpdateChannel = Limit(nUpdateChannel, 0, 1); break;
                 case "LastUpdateCheckUtc" when long.TryParse(value, out long nCheck): LastUpdateCheckUtc = nCheck; break;
-                case "UpdateFailedVersion": UpdateFailedVersion = value; break;
+                case "UpdateFailedVersion": break; // 旧版键，忽略
                 case "WidthPercent" when int.TryParse(value, out int width): WidthPercent = Limit(width, 30, 100); break;
                 case "MinimumSize" when int.TryParse(value, out int minimum): MinimumSize = Limit(minimum, 36, 68); break;
                 case "Glass" when flag: Glass = value == "1"; break;
@@ -338,10 +335,8 @@ public class AppSettings
             sb.AppendLine("Running=" + (Running ? "1" : "0"));
             sb.AppendLine("AutoOverflow=" + (AutoOverflow ? "1" : "0"));
             sb.AppendLine("ListOnly=" + (ListOnly ? "1" : "0"));
-            sb.AppendLine("UpdateMode=" + UpdateMode);
             sb.AppendLine("UpdateChannel=" + UpdateChannel);
             sb.AppendLine("LastUpdateCheckUtc=" + LastUpdateCheckUtc);
-            sb.AppendLine("UpdateFailedVersion=" + UpdateFailedVersion);
             sb.AppendLine("WidthPercent=" + WidthPercent);
             sb.AppendLine("MinimumSize=" + MinimumSize);
             foreach (var entry in _launchModes)

@@ -38,8 +38,6 @@
     <Compile Include="..\src\Services\ProgramShortcuts.cs" />
     <Compile Include="..\src\Services\ImportBatch.cs" />
     <Compile Include="..\src\Services\VersionCompare.cs" />
-    <Compile Include="..\src\Services\UpdateFiles.cs" />
-    <Compile Include="..\src\Services\UpdateManifest.cs" />
     <Compile Include="..\src\Services\UpdateChecker.cs" />
     <Compile Include="..\src\Services\WindowHistory.cs" />
     <Compile Include="..\src\Services\TaskbarWorkArea.cs" />

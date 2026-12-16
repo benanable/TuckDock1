@@ -13,7 +13,6 @@ on:
       - 'installer.iss'
       - 'TuckDock.csproj'
       - 'tests/TuckDock.Tests.csproj'
-      - 'updater/**'
       - '.github/workflows/**'
   pull_request:
   workflow_dispatch:
@@ -61,7 +60,6 @@ jobs:
           name: TuckDock-exe
           path: |
             bin/TuckDock.exe
-            bin/TuckDock.Updater.exe
             dist/*-portable.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error

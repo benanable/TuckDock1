@@ -26,6 +26,7 @@ public sealed partial class SettingsWindow : Window
     private string _section = "";
     private TextBlock _updateStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 6, 0, 6) };
     private Button _updateNow = null!;
+    private string? _pendingTag;
     private DispatcherTimer? _renderCoalesce;
     private int _index;
     private readonly SolidColorBrush _ink = new(Color.FromRgb(34, 49, 74));
@@ -223,9 +224,7 @@ public sealed partial class SettingsWindow : Window
                 Hint("TuckDock  " + typeof(SettingsWindow).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
                     .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().First().InformationalVersion.Split('+')[0] + "    ·    MIT\nWindows  " + Environment.OSVersion.Version +
                     "\n" + L("运行级别", "Integrity") + "  " + DesktopIconService.GetProcessIntegrityLevel());
-                Hint(L("软件更新", "Software update"));
-                Choice(L("更新模式", "Update mode"), new[] { L("手动检查", "Manual"), L("自动检查，确认安装", "Check + confirm"), L("自动下载安装", "Auto install") },
-                    _prefs.UpdateMode, v => { _prefs.UpdateMode = v; Save(); });
+                Hint(L("软件更新（手动）", "Software update (manual)"));
                 Choice(L("更新通道", "Channel"), new[] { L("正式版", "Stable"), L("预览版及正式版", "Preview + stable") },
                     _prefs.UpdateChannel, v => { _prefs.UpdateChannel = v; Save(); });
                 _updateStatus.Text = _prefs.LastUpdateCheckUtc == 0
@@ -233,29 +232,42 @@ public sealed partial class SettingsWindow : Window
                     : L("上次检查 ", "Last check ") + new DateTime(_prefs.LastUpdateCheckUtc, DateTimeKind.Utc).ToLocalTime().ToString("g");
                 _page.Children.Add(_updateStatus);
                 ActionRow(L("检查更新", "Check now"), async () => {
-                    var coordinator = _dock.Update ?? new UpdateCoordinator(_dock);
-                    _dock.Update = coordinator;
                     _updateStatus.Text = L("检查中…", "Checking…");
-                    var release = await coordinator.CheckAsync(true);
-                    _updateStatus.Text = coordinator.Status ?? "";
-                    _updateNow.IsEnabled = release != null && UpdateTrust.SigningReady;
+                    _updateNow.IsEnabled = false;
+                    var releases = await UpdateChecker.FetchAsync();
+                    _prefs.LastUpdateCheckUtc = DateTime.UtcNow.Ticks;
+                    Save();
+                    if (releases == null) { _updateStatus.Text = L("检查失败，稍后重试。", "Check failed; retry later."); return; }
+                    var latest = UpdateChecker.SelectLatest(releases, _prefs.UpdateChannel, UpdateChecker.CurrentVersion);
+                    _pendingTag = latest?.Tag;
+                    _updateStatus.Text = latest == null
+                        ? L("已是当前通道最新版本。", "Up to date on this channel.")
+                        : L($"发现新版本 {latest.Tag}，点「下载最新版」手动下载安装。", $"New version {latest.Tag}; download and install manually.");
+                    _updateNow.IsEnabled = latest != null;
                 });
-                _updateNow = new Button { Content = L("更新到最新版本", "Update now"), IsEnabled = false,
+                _updateNow = new Button { Content = L("下载最新版", "Download latest"), IsEnabled = false,
                     HorizontalAlignment = HorizontalAlignment.Left, Foreground = _blue, Background = Brushes.AliceBlue,
                     BorderThickness = new Thickness(0), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 8, 0, 0), Cursor = Cursors.Hand };
-                _updateNow.Click += async (_, _) => {
-                    var coordinator = _dock.Update;
-                    if (coordinator?.Pending == null) return;
-                    if (MessageBox.Show(this, L($"安装 {coordinator.Pending.Tag}？程序会先恢复任务栏与桌面再退出交接。",
-                        $"Install {coordinator.Pending.Tag}? The app restores taskbar/desktop before handing over."),
-                        "TuckDock", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-                    _updateStatus.Text = L("准备更新…", "Preparing…");
-                    bool ok = await coordinator.PrepareAndInstallAsync(coordinator.Pending);
-                    if (!ok) _updateStatus.Text = coordinator.Status ?? "";
+                _updateNow.Click += (_, _) => {
+                    if (_pendingTag == null) return;
+                    ItemLauncher.Open(new DockItem { Name = "Release", Path = "https://github.com/theGu218/TuckDock/releases/tag/" + _pendingTag });
                 };
                 _page.Children.Add(_updateNow);
-                ActionRow(L("手动下载（GitHub Releases）", "Manual download (GitHub Releases)"), () =>
-                    ItemLauncher.Open(new DockItem { Name = "Releases", Path = "https://github.com/theGu218/TuckDock/releases" }));
+                ActionRow(L("查看更新日志", "Changelog"), () =>
+                    ItemLauncher.Open(new DockItem { Name = "Changelog", Path = "https://github.com/theGu218/TuckDock/blob/main/CHANGELOG.md" }));
+                Hint(L("用户反馈", "Feedback"));
+                ActionRow(L("反馈问题 / 建议（GitHub Issues）", "Report issue / idea (GitHub Issues)"), () =>
+                    ItemLauncher.Open(new DockItem { Name = "Issues", Path = "https://github.com/theGu218/TuckDock/issues/new/choose" }));
+                ActionRow(L("复制诊断信息", "Copy diagnostics"), () => {
+                    string info = "TuckDock " + UpdateChecker.CurrentVersion + " | Windows " + Environment.OSVersion.Version +
+                        " | " + DesktopIconService.GetProcessIntegrityLevel() + " | log: " + (LogService.FilePath ?? "n/a");
+                    try
+                    {
+                        System.Windows.Clipboard.SetText(info);
+                        _updateStatus.Text = L("诊断信息已复制，粘贴到 issue 即可。", "Diagnostics copied; paste into the issue.");
+                    }
+                    catch (Exception ex) { LogService.Warn("复制诊断信息失败：" + ex.Message); }
+                });
                 ActionRow(T("settings.openlogs"), () => {
                     if (LogService.FilePath != null) ItemLauncher.Open(new DockItem { Name = "Logs", Path = Path.GetDirectoryName(LogService.FilePath)! });
                 });

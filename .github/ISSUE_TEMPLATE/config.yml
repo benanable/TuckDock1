@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 使用讨论 / Questions
+    url: https://github.com/theGu218/TuckDock/discussions
+    about: 用法疑问请先看 README 与 Discussions

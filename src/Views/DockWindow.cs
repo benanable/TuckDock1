@@ -38,7 +38,6 @@ public partial class DockWindow : Window
     public Action? SettingsChanged { get; set; }
     /// <summary>设置保存失败且设置窗口不可见时的通知入口，由 AppHost 注入托盘气泡；为空时回退弹窗。</summary>
     internal Action<string>? NotifySaveFailure { get; set; }
-    internal UpdateCoordinator? Update { get; set; }
 
     public DockWindow(string? previewDirectory = null)
     {
