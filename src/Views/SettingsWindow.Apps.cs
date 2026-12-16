@@ -28,18 +28,14 @@ public sealed partial class SettingsWindow
     {
         Button Command(string label, Action action, bool subtle = false)
         {
-            var button = new Button {
-                Content = label, Cursor = Cursors.Hand, Padding = new Thickness(10, 5, 10, 5),
-                Margin = new Thickness(0, 3, 6, 3), BorderThickness = new Thickness(0),
-                Background = subtle ? Brushes.WhiteSmoke : Brushes.AliceBlue, Foreground = subtle ? _ink : _blue
-            };
-            button.Click += (_, _) => {
-                var scroll = (ScrollViewer)((Grid)Content).Children[1];
-                double position = scroll.VerticalOffset;
+            var button = SettingsTheme.StyledButton(label, () => {
+                double position = _body.VerticalOffset;
                 action();
                 Build(4);
-                scroll.ScrollToVerticalOffset(position);
-            };
+                _body.ScrollToVerticalOffset(position);
+            }, subtle: subtle);
+            button.Padding = new Thickness(11, 5, 11, 5);
+            button.Margin = new Thickness(0, 3, 6, 3);
             return button;
         }
 

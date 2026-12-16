@@ -4,6 +4,7 @@ using System.Linq;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -24,36 +25,49 @@ public sealed partial class SettingsWindow : Window
     private readonly ScrollViewer _body;
     private readonly Border _notice = new() { Background = Brushes.OldLace, Padding = new Thickness(14, 10, 14, 10) };
     private string _section = "";
-    private TextBlock _updateStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 6, 0, 6) };
+    private TextBlock _updateStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = SettingsTheme.Muted, Margin = new Thickness(0, 6, 0, 6) };
     private Button _updateNow = null!;
     private string? _pendingTag;
     private DispatcherTimer? _renderCoalesce;
     private int _index;
-    private readonly SolidColorBrush _ink = new(Color.FromRgb(34, 49, 74));
-    private readonly SolidColorBrush _blue = new(Color.FromRgb(32, 91, 181));
+    private readonly SolidColorBrush _ink = SettingsTheme.Ink;
+    private readonly SolidColorBrush _blue = SettingsTheme.Accent;
 
     public SettingsWindow(AppSettings settings, DockWindow dock, Action onChanged)
     {
         _prefs = settings;
         _dock = dock;
         _changed = onChanged;
-        Width = 660;
-        Height = Math.Min(600, SystemParameters.WorkArea.Height - 24);
-        MinWidth = 540;
-        MinHeight = 360;
-        FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI");
+        Width = 720;
+        Height = Math.Min(650, SystemParameters.WorkArea.Height - 24);
+        MinWidth = 580;
+        MinHeight = 400;
+        FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
         FontSize = 14;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = Brushes.White;
+        Background = SettingsTheme.PageBg;
         Foreground = _ink;
-        var layout = new Grid { Background = Brushes.White };
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(166) });
+        var layout = new Grid { Background = SettingsTheme.PageBg };
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(178) });
         layout.ColumnDefinitions.Add(new ColumnDefinition());
-        var sidebar = new Border { Background = new SolidColorBrush(Color.FromRgb(241, 245, 251)),
-            Padding = new Thickness(14, 24, 14, 14), Child = _nav };
+        var sidebar = new Border
+        {
+            Background = SettingsTheme.SidebarBg,
+            BorderBrush = SettingsTheme.CardBorder,
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Padding = new Thickness(12, 22, 12, 14),
+            Child = _nav,
+        };
         layout.Children.Add(sidebar);
-        _body = new ScrollViewer { Content = _page, Padding = new Thickness(28, 24, 28, 18),
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        _body = new ScrollViewer
+        {
+            Content = _page,
+            Padding = new Thickness(26, 20, 24, 18),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FocusVisualStyle = null,
+            Focusable = false,
+        };
+        _body.Resources.Add(typeof(ScrollBar), SettingsTheme.SlimScrollBarStyle);
         Grid.SetColumn(_body, 1);
         layout.Children.Add(_body);
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -86,24 +100,53 @@ public sealed partial class SettingsWindow : Window
         _index = index;
         Title = T("settings.title");
         string[] names = { T("settings.general"), T("settings.appearance"), "Dock", L("动画", "Animation"), L("应用管理", "Apps"), L("桌面与任务栏", "Desktop & tray"), L("关于与诊断", "About") };
+        string[] glyphs = { "\uE713", "\uE790", "\uE74C", "\uE945", "\uE71D", "\uE7F4", "\uE946" };
         _nav.Children.Clear();
         _nav.Children.Add(new TextBlock { Text = "TuckDock", Foreground = _blue, FontWeight = FontWeights.Bold,
-            FontSize = 21, Margin = new Thickness(10, 0, 0, 24) });
+            FontSize = 20, Margin = new Thickness(10, 0, 0, 20) });
         for (int i = 0; i < names.Length; i++)
         {
             int id = i;
-            _nav.Children.Add(DockWindow.ButtonTile(new Border {
-                Background = i == index ? new SolidColorBrush(Color.FromRgb(215, 230, 252)) : Brushes.Transparent,
-                CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 10, 4, 10),
-                Child = new TextBlock { Text = names[i], Foreground = i == index ? _blue : _ink, FontWeight = FontWeights.Medium }
+            bool active = i == index;
+            var icon = DockWindow.Glyph(glyphs[i], 15);
+            icon.Effect = null;
+            icon.Foreground = active ? _blue : SettingsTheme.Muted;
+            icon.Margin = new Thickness(0, 0, 10, 0);
+            var bar = new Border
+            {
+                Width = 3,
+                Height = 16,
+                CornerRadius = new CornerRadius(1.5),
+                Background = active ? _blue : Brushes.Transparent,
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(bar);
+            row.Children.Add(icon);
+            row.Children.Add(new TextBlock
+            {
+                Text = names[i],
+                FontSize = 13.5,
+                Foreground = active ? _blue : _ink,
+                FontWeight = active ? FontWeights.SemiBold : FontWeights.Medium,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            _nav.Children.Add(DockWindow.ButtonTile(new Border
+            {
+                Background = active ? SettingsTheme.NavActiveBg : Brushes.Transparent,
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(6, 9, 8, 9),
+                Margin = new Thickness(0, 1, 0, 1),
+                Child = row,
             }, names[i], () => Build(id)));
         }
         _section = names[index];
         RefreshNotice();
         _body.ScrollToTop();
         _page.Children.Clear();
-        _page.Children.Add(new TextBlock { Text = names[index], FontWeight = FontWeights.SemiBold, FontSize = 23,
-            Margin = new Thickness(0, 0, 0, 14) });
+        _page.Children.Add(new TextBlock { Text = names[index], FontWeight = FontWeights.SemiBold, FontSize = 22,
+            Foreground = _ink, Margin = new Thickness(0, 0, 0, 14) });
         switch (index)
         {
             case 0:
@@ -131,11 +174,12 @@ public sealed partial class SettingsWindow : Window
                 Check(L("使用系统玻璃效果", "Use system glass"), _prefs.Glass, v => _prefs.Glass = v);
                 Range(L("背景不透明度 %", "Opacity %"), 0, 100, _prefs.Alpha, v => _prefs.Alpha = v);
                 Range(L("圆角", "Corners"), 0, 36, _prefs.Radius, v => _prefs.Radius = v);
-                var colors = new WrapPanel();
+                var colors = new WrapPanel { Margin = new Thickness(0, 6, 0, 4) };
                 foreach (var hex in new[] { "#E3EFFF", "#213047", "#A5E9DD", "#C4B4FA", "#FFBBAF" })
                 {
                     var swatch = new Button { Width = 42, Height = 34, Background = (Brush)new BrushConverter().ConvertFromString(hex),
-                        Margin = new Thickness(0, 10, 10, 0), ToolTip = hex, Content = !_prefs.FollowTheme && hex == _prefs.Tint ? "✓" : "" };
+                        Style = SettingsTheme.PillButtonStyle, Padding = new Thickness(0),
+                        Margin = new Thickness(0, 6, 10, 0), ToolTip = hex, Content = !_prefs.FollowTheme && hex == _prefs.Tint ? "✓" : "" };
                     swatch.Click += (_, _) => { _prefs.FollowTheme = false; _prefs.Tint = hex; Save(); Build(1); };
                     colors.Children.Add(swatch);
                 }
@@ -157,7 +201,7 @@ public sealed partial class SettingsWindow : Window
             case 2:
                 var mode = new ComboBox { ItemsSource = new[] { L("始终显示", "Always show"), L("自动隐藏", "Auto-hide"),
                     L("智能避让（推荐）", "Smart dodge (recommended)") },
-                    SelectedIndex = !_prefs.AutoHide ? 0 : _prefs.SmartHide ? 2 : 1, Padding = new Thickness(8) };
+                    SelectedIndex = !_prefs.AutoHide ? 0 : _prefs.SmartHide ? 2 : 1, Padding = new Thickness(8, 5, 8, 5), Width = 220 };
                 mode.SelectionChanged += (_, _) => {
                     _prefs.AutoHide = mode.SelectedIndex != 0;
                     _prefs.SmartHide = mode.SelectedIndex == 2;
@@ -165,10 +209,11 @@ public sealed partial class SettingsWindow : Window
                     Save();
                     Build(2);
                 };
-                _page.Children.Add(mode);
+                Field(L("隐藏方式", "Hide mode"), mode);
                 if (mode.SelectedIndex != 0 || _prefs.StatusMode == 1)
                 {
-                    Number(L("离开后收起（秒）", "Hide after (s)"), .2, 180, _prefs.IdleMs / 1000.0, v => _prefs.IdleMs = (int)Math.Round(v * 1000));
+                    Number(L("有窗口时收起（秒）", "Hide with windows (s)"), .2, 180, _prefs.IdleMs / 1000.0, v => _prefs.IdleMs = (int)Math.Round(v * 1000));
+                    Number(L("无窗口桌面慢收（秒）", "Hide on desktop (s)"), 1, 180, _prefs.DesktopIdleMs / 1000.0, v => _prefs.DesktopIdleMs = (int)Math.Round(v * 1000));
                     Number(L("触底等待（毫秒）", "Reveal delay (ms)"), 0, 1000, _prefs.EdgeMs, v => _prefs.EdgeMs = (int)v);
                     Number(L("触底范围（像素）", "Edge size (px)"), 1, 15, _prefs.EdgePixels, v => _prefs.EdgePixels = (int)v);
                     if (mode.SelectedIndex == 2)
@@ -184,10 +229,10 @@ public sealed partial class SettingsWindow : Window
                 }
                 Range(L("图标大小", "Icon size"), 36, 68, _prefs.Size, v => _prefs.Size = v);
                 Range(L("间距", "Spacing"), 2, 18, _prefs.Gap, v => _prefs.Gap = v);
-                Check(L("放不下时自动收纳到「更多」", "Move overflow into More"), _prefs.AutoOverflow, v => _prefs.AutoOverflow = v);
+                Check(L("放不下时自动收纳到「叠放图标」", "Move overflow into stack"), _prefs.AutoOverflow, v => _prefs.AutoOverflow = v);
                 Range(L("主栏最大宽度 %", "Max width %"), 30, 100, _prefs.WidthPercent, v => _prefs.WidthPercent = v);
                 Range(L("收纳最小尺寸", "Min icon size"), 36, 68, _prefs.MinimumSize, v => _prefs.MinimumSize = v);
-                Hint(L("最多缩小 8 个逻辑像素。关闭自动收纳后，滚轮横向浏览。", "Shrink icons by up to 8 units. Turn off More to scroll horizontally."));
+                Hint(L("关闭自动收纳后，使用滚轮横向浏览。", "Turn off auto-stack to scroll horizontally."));
                 Check(L("显示正在运行的应用", "Running apps"), _prefs.Running, v => _prefs.Running = v);
                 Check(L("多窗口只显示标题列表，隐藏缩略图", "Show window titles only, without thumbnails"), _prefs.ListOnly, v => _prefs.ListOnly = v);
                 Check(L("显示 Windows 搜索", "Windows Search"), _prefs.Search, v => _prefs.Search = v);
@@ -245,13 +290,13 @@ public sealed partial class SettingsWindow : Window
                         : L($"发现新版本 {latest.Tag}，点「下载最新版」手动下载安装。", $"New version {latest.Tag}; download and install manually.");
                     _updateNow.IsEnabled = latest != null;
                 });
-                _updateNow = new Button { Content = L("下载最新版", "Download latest"), IsEnabled = false,
-                    HorizontalAlignment = HorizontalAlignment.Left, Foreground = _blue, Background = Brushes.AliceBlue,
-                    BorderThickness = new Thickness(0), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 8, 0, 0), Cursor = Cursors.Hand };
-                _updateNow.Click += (_, _) => {
+                _updateNow = SettingsTheme.StyledButton(L("下载最新版", "Download latest"), () => {
                     if (_pendingTag == null) return;
                     ItemLauncher.Open(new DockItem { Name = "Release", Path = "https://github.com/theGu218/TuckDock/releases/tag/" + _pendingTag });
-                };
+                });
+                _updateNow.IsEnabled = false;
+                _updateNow.HorizontalAlignment = HorizontalAlignment.Left;
+                _updateNow.Margin = new Thickness(0, 8, 0, 0);
                 _page.Children.Add(_updateNow);
                 ActionRow(L("查看更新日志", "Changelog"), () =>
                     ItemLauncher.Open(new DockItem { Name = "Changelog", Path = "https://github.com/theGu218/TuckDock/blob/main/CHANGELOG.md" }));
@@ -346,10 +391,11 @@ public sealed partial class SettingsWindow : Window
         string message = RecoveryNotice(_prefs);
         if (_prefs.SaveError == null && message.Length == 0) return;
         var row = new System.Windows.Controls.DockPanel();
-        var retry = new Button { Content = _prefs.SaveError == null ? L("保存当前设置", "Save settings") : L("重试保存", "Retry save"),
-            Padding = new Thickness(12, 5, 12, 5),
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-        retry.Click += (_, _) => _dock.SavePreferences(retry: true);
+        var retry = SettingsTheme.StyledButton(_prefs.SaveError == null ? L("保存当前设置", "Save settings") : L("重试保存", "Retry save"),
+            () => _dock.SavePreferences(retry: true));
+        retry.Padding = new Thickness(12, 5, 12, 5);
+        retry.VerticalAlignment = VerticalAlignment.Center;
+        retry.Margin = new Thickness(12, 0, 0, 0);
         System.Windows.Controls.DockPanel.SetDock(retry, Dock.Right);
         row.Children.Add(retry);
         if (_prefs.SaveError != null)
@@ -382,35 +428,40 @@ public sealed partial class SettingsWindow : Window
 
     private void Check(string label, bool value, Action<bool> change, bool save = true)
     {
-        var control = new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0, 9, 0, 9),
-            VerticalContentAlignment = VerticalAlignment.Center, Foreground = _ink };
+        var control = new CheckBox
+        {
+            Content = label,
+            IsChecked = value,
+            Style = SettingsTheme.ToggleSwitchStyle,
+            Margin = new Thickness(0, 7, 0, 7),
+            Foreground = _ink,
+        };
         control.Click += (_, _) => { change(control.IsChecked == true); if (save) Save(); };
         _page.Children.Add(control);
     }
 
     private void ActionRow(string label, Action action)
     {
-        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, Foreground = _blue,
-            Background = Brushes.AliceBlue, BorderThickness = new Thickness(0), Padding = new Thickness(14, 7, 14, 7),
-            Margin = new Thickness(0, 8, 0, 0), Cursor = Cursors.Hand };
-        button.Click += (_, _) => action();
+        var button = SettingsTheme.StyledButton(label, action);
+        button.HorizontalAlignment = HorizontalAlignment.Left;
+        button.Margin = new Thickness(0, 8, 0, 0);
         _page.Children.Add(button);
     }
 
     private void Hint(string text) => _page.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap,
-        FontSize = 13, LineHeight = 22, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 5, 0, 12) });
+        FontSize = 12.5, LineHeight = 20, Foreground = SettingsTheme.Muted, Margin = new Thickness(0, 4, 0, 10) });
 
     private void Choice(string label, string[] options, int selected, Action<int> change)
     {
-        var list = new ComboBox { ItemsSource = options, SelectedIndex = selected, Width = 192, Padding = new Thickness(5) };
+        var list = new ComboBox { ItemsSource = options, SelectedIndex = selected, Width = 196, Padding = new Thickness(8, 5, 8, 5) };
         list.SelectionChanged += (_, _) => { if (list.SelectedIndex >= 0) { change(list.SelectedIndex); Save(); } };
         Field(label, list);
     }
 
     private void Field(string label, Control control)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 5, 0, 5) };
-        row.Children.Add(new TextBlock { Text = label, Width = 170, VerticalAlignment = VerticalAlignment.Center });
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 6) };
+        row.Children.Add(new TextBlock { Text = label, Width = 176, VerticalAlignment = VerticalAlignment.Center, Foreground = _ink });
         System.Windows.Automation.AutomationProperties.SetName(control, label);
         row.Children.Add(control);
         _page.Children.Add(row);
@@ -418,7 +469,7 @@ public sealed partial class SettingsWindow : Window
 
     private void Number(string label, double min, double max, double value, Action<double> change)
     {
-        var box = new TextBox { Width = 104, Padding = new Thickness(6, 4, 6, 4), Text = value.ToString("0.###"), ToolTip = $"{min} – {max}" };
+        var box = new TextBox { Width = 104, Style = SettingsTheme.InputStyle, Text = value.ToString("0.###"), ToolTip = $"{min} – {max}" };
         void Commit()
         {
             if (double.TryParse(box.Text, out var n) && !double.IsNaN(n))
@@ -436,13 +487,13 @@ public sealed partial class SettingsWindow : Window
 
     private void Range(string label, int min, int max, int current, Action<int> change)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 9, 0, 9) };
-        var value = new TextBlock { Text = current.ToString(), Foreground = _blue, Margin = new Thickness(10, 0, 0, 0) };
-        var slider = new Slider { Minimum = min, Maximum = max, Value = current, Width = 205, IsSnapToTickEnabled = true };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 8) };
+        var value = new TextBlock { Text = current.ToString(), Foreground = _blue, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        var slider = new Slider { Minimum = min, Maximum = max, Value = current, Width = 210, Style = SettingsTheme.SliderStyle, IsSnapToTickEnabled = true };
         slider.ValueChanged += (_, _) => { value.Text = slider.Value.ToString("0"); change((int)slider.Value); QueueRender(); };
         slider.PreviewMouseLeftButtonUp += (_, _) => Save();
         slider.KeyUp += (_, _) => Save();
-        row.Children.Add(new TextBlock { Text = label, Width = 130 });
+        row.Children.Add(new TextBlock { Text = label, Width = 140, VerticalAlignment = VerticalAlignment.Center, Foreground = _ink });
         row.Children.Add(slider);
         row.Children.Add(value);
         _page.Children.Add(row);
