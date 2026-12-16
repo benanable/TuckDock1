@@ -95,6 +95,8 @@ public class AppSettings
     internal int HoverMs { get; set; } = 160;
 
     internal int IdleMs { get; set; } = 1500;
+    /// <summary>纯桌面无窗口时的慢收等待时间（毫秒，默认 6 秒）。</summary>
+    internal int DesktopIdleMs { get; set; } = 6000;
     internal int EdgeMs { get; set; } = 150;
     internal int EdgePixels { get; set; } = 2;
     internal bool KeepDesktop { get; set; } = true;
@@ -210,6 +212,7 @@ public class AppSettings
                 case "Lift" when int.TryParse(value, out int nLift): Lift = Limit(nLift, 0, 16); break;
                 case "HoverMs" when int.TryParse(value, out int nHoverMs): HoverMs = Limit(nHoverMs, 60, 400); break;
                 case "IdleMs" when int.TryParse(value, out int nIdleMs): hasTime = true; IdleMs = Limit(nIdleMs, 200, 180000); break;
+                case "DesktopIdleMs" when int.TryParse(value, out int nDeskIdleMs): DesktopIdleMs = Limit(nDeskIdleMs, 1000, 180000); break;
                 case "EdgeMs" when int.TryParse(value, out int nEdgeMs): EdgeMs = Limit(nEdgeMs, 0, 1000); break;
                 case "EdgePixels" when int.TryParse(value, out int nEdgePixels): EdgePixels = Limit(nEdgePixels, 1, 15); break;
                 case "KeepDesktop" when flag: KeepDesktop = value == "1"; break;
@@ -360,6 +363,7 @@ public class AppSettings
             sb.AppendLine("Lift=" + Lift);
             sb.AppendLine("HoverMs=" + HoverMs);
             sb.AppendLine("IdleMs=" + IdleMs);
+            sb.AppendLine("DesktopIdleMs=" + DesktopIdleMs);
             sb.AppendLine("EdgeMs=" + EdgeMs);
             sb.AppendLine("EdgePixels=" + EdgePixels);
             sb.AppendLine("KeepDesktop=" + (KeepDesktop ? "1" : "0"));

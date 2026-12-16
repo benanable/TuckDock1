@@ -30,6 +30,8 @@ public class AutoHideController : IDisposable
     public bool IsExpanded => _expanded;
     public event Action? Expanded;
     public Func<bool>? ContactOverride { get; set; }
+    /// <summary>当全局鼠标坐标确认已离开 Dock 区域时触发，清理可能因漏收 MouseLeave 而粘滞的悬停态。</summary>
+    internal Action? OnPointerOutside { get; set; }
 
     public AutoHideController(Window window)
     {
@@ -129,14 +131,16 @@ public class AutoHideController : IDisposable
             (int)Math.Ceiling((_window.Top + _window.ActualHeight - margin.Bottom) * dy));
         bool near = p.X >= area.Left - 10 * dx && p.X < area.Right + 10 * dx && p.X >= 0 && p.X < width;
         bool edge = near && p.Y >= height - (Preferences?.EdgePixels ?? 2) && p.Y < height;
-        bool over = near && p.Y >= area.Top - 4 * dy && p.Y < height;
+        bool over = near && p.Y >= area.Top - 20 * dy && p.Y < height;
+        if (!over && !edge) OnPointerOutside?.Invoke();
         var (maximized, ordinary, any, full) = AppWindow.Coverage(now, area, width, height);
         bool covered = DockAvoidance.Dodge(Preferences, Smart, maximized, ordinary, any);
         full &= Preferences?.BlockFullScreen != false;
         over &= Preferences?.KeepHover != false;
         bool busy = ContactOverride?.Invoke() == true;
+        int delay = DockAvoidance.DelayFor(Preferences, any, Smart ? 800 : IdleHideMs);
         bool show = _policy.Show(now, _expanded, edge, over, busy,
-            _manual || covered, full, Preferences?.IdleMs ?? (Smart ? 800 : IdleHideMs), Preferences?.EdgeMs ?? 150);
+            _manual || covered, full, delay, Preferences?.EdgeMs ?? 150);
         if (!_expanded && Motion?.Active == true && over && !full) show = true;
         if (show) Expand(); else if (full || Motion?.Active != true) Hide(!full);
     }

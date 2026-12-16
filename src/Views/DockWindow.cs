@@ -60,10 +60,12 @@ public partial class DockWindow : Window
         UseLayoutRounding = true;
         _motion = new DockMotion(_frame, _panel);
         AutoHide = new AutoHideController(this) { Motion = _motion };
+        AutoHide.OnPointerOutside = () => { if (_panel.HasPointer && !_panel.IsMouseCaptureWithin) _panel.LeavePointer(); };
+        // 非模态设置/搜索窗仅在当前前台激活时才保持 Dock；被全屏或最大化应用盖住后立刻放行下沉。
         AutoHide.ContactOverride = () => _panel.IsMouseCaptureWithin || _appCenter != null || _previewPanel != null ||
             (_panel.HasPointer && Settings.KeepHover) || (_dragged != null && Settings.KeepDrag) || _menu ||
             Application.Current.Windows.Cast<Window>().Any(w => w.IsVisible && w.WindowState != WindowState.Minimized &&
-                (w is SettingsWindow or SearchWindow || w is FolderWindow && Settings.KeepFolder));
+                ((w is SettingsWindow or SearchWindow && w.IsActive) || (w is FolderWindow && Settings.KeepFolder)));
         if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged += ThemeChanged;
         _frame.Child = new ScrollViewer { Content = _panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, PanningMode = PanningMode.HorizontalOnly };

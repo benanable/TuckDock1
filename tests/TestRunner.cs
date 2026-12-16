@@ -904,6 +904,8 @@ internal static class TestRunner
         Run("p10 Avoidance_IndependentControllers", AvoidanceIndependentControllers);
         Run("p10 Search_ScanDepthAndTruncation", SearchScanDepthAndTruncation);
         Run("p9 NativeTray_PrepareAndReuseBeforeHide", NativeTrayPrepareAndReuseBeforeHide);
+        Run("p9 Avoidance_CustomTitleBarFullScreen", AvoidanceCustomTitleBarFullScreen);
+        Run("p9 Avoidance_FastWithWindows_SlowOnDesktop", AvoidanceFastWithWindowsSlowOnDesktop);
 
         Console.WriteLine();
         Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
@@ -1979,5 +1981,44 @@ internal static class TestRunner
         visible = false;
         Assert(findCalls == 2, "任务栏句柄变化后应重新查找");
         Assert(tray.Toggle() && invokes == 3, "新句柄的托盘箭头应可正常触发");
+    }
+
+    private static void AvoidanceCustomTitleBarFullScreen()
+    {
+        var full = new AreaRect(0, 0, 2560, 1440);
+        Assert(DockAvoidance.FullScreen(full, 1440, 2560, 1440, zoomed: false, caption: true),
+            "自绘标题栏 F11 全屏（保留 WS_CAPTION 但客户区铺满整屏）应识别为真全屏");
+        Assert(!DockAvoidance.FullScreen(full, 1400, 2560, 1440, zoomed: false, caption: true),
+            "带常规标题栏的非最大化铺满窗口不误判为真全屏");
+        Assert(!DockAvoidance.FullScreen(full, 1440, 2560, 1440, zoomed: true, caption: true),
+            "普通最大化窗口仍允许触底唤出，不判为真全屏");
+    }
+
+    private static void AvoidanceFastWithWindowsSlowOnDesktop()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            var prefs = new AppSettings(dir) { IdleMs = 1500, DesktopIdleMs = 6000, SmartHide = false };
+            prefs.Save();
+            var loaded = new AppSettings(dir);
+            loaded.Load();
+            Assert(loaded.DesktopIdleMs == 6000, "DesktopIdleMs 应正确持久化");
+            Assert(DockAvoidance.DelayFor(loaded, anyWindow: true, 800) == 1500, "有窗口时应采用快收延迟");
+            Assert(DockAvoidance.DelayFor(loaded, anyWindow: false, 800) == 6000, "纯桌面无窗口时应采用慢收延迟");
+
+            var policy = new DockAvoidance();
+            policy.Reset(0);
+            // 有窗口：1500ms 即收起
+            Assert(!policy.Show(1500, true, false, false, false, true, false,
+                DockAvoidance.DelayFor(loaded, anyWindow: true, 800)), "有窗口 1.5s 快收");
+            // 无窗口：1500ms 仍显示，6000ms 才慢收
+            policy.Reset(0);
+            Assert(policy.Show(2000, true, false, false, false, true, false,
+                DockAvoidance.DelayFor(loaded, anyWindow: false, 800)), "无窗口 2s 时保持显示");
+            Assert(!policy.Show(6000, true, false, false, false, true, false,
+                DockAvoidance.DelayFor(loaded, anyWindow: false, 800)), "无窗口 6s 后慢收");
+        }
+        finally { Cleanup(dir); }
     }
 }

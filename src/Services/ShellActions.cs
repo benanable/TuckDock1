@@ -94,6 +94,7 @@ internal sealed class AppWindow
     private static readonly int Self = Process.GetCurrentProcess().Id;
 
     [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hwnd, out AreaRect rect);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int length);
     [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] private static extern int ReadFrame(IntPtr hwnd, int key, out AreaRect rect, int size);
     private static long _nextScan;
@@ -124,7 +125,10 @@ internal sealed class AppWindow
                 _anyOnPrimary |= DockAvoidance.Overlaps(r, new AreaRect(0, 0, width, height));
                 Frames.Add((r, IsZoomed(h)));
                 if (h == foreground)
-                    _fullscreen = DockAvoidance.FullScreen(r, width, height, IsZoomed(h), (GetWindowLong(h, -16) & 0xc00000) == 0xc00000);
+                {
+                    int clientH = GetClientRect(h, out var cr) ? cr.Bottom - cr.Top : 0;
+                    _fullscreen = DockAvoidance.FullScreen(r, clientH, width, height, IsZoomed(h), (GetWindowLong(h, -16) & 0xc00000) == 0xc00000);
+                }
                 return true;
             }, IntPtr.Zero);
         }
