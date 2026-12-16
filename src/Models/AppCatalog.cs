@@ -34,18 +34,48 @@ internal static class AppCatalog
             .ToList();
     }
 
-    /// <summary>跨「我的应用」与「全部应用（开始菜单源）」联合搜索，按路径去重且「我的应用」排在前面。</summary>
+    /// <summary>生成应用的真实目标去重键：.url 按 URL，.lnk/.exe 按目标程序（宿主带参时拼参数），其余回退路径。</summary>
+    internal static string TargetKey(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        string trimmed = path.Trim();
+        if (trimmed.EndsWith(".url", StringComparison.OrdinalIgnoreCase))
+        {
+            var plan = ShortcutResolver.For(trimmed);
+            if (!string.IsNullOrWhiteSpace(plan.Url)) return "url:" + plan.Url!.Trim();
+        }
+        else if (trimmed.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+        {
+            var plan = ShortcutResolver.For(trimmed);
+            if (!string.IsNullOrWhiteSpace(plan.TargetExe))
+            {
+                string exe = plan.TargetExe!.Trim();
+                if (ProgramShortcuts.IsHostExecutable(exe) && !string.IsNullOrWhiteSpace(plan.Arguments))
+                    return "exe:" + exe + "|" + plan.Arguments!.Trim();
+                return "exe:" + exe;
+            }
+        }
+        else if (trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return "exe:" + trimmed;
+        }
+        return "path:" + trimmed;
+    }
+
+    /// <summary>跨「我的应用」与「全部应用（开始菜单源）」联合搜索，按路径与真实目标双重去重且「我的应用」排在前面。</summary>
     internal static List<DockItem> SearchCombined(List<DockItem> catalog, IEnumerable<ScanEntry> source, string query, bool includeAuxiliary = false)
     {
         string term = query.Trim();
         if (term.Length == 0) return new List<DockItem>();
 
         var mine = Search(catalog, term);
-        var seen = new HashSet<string>(mine.Select(i => i.Path), StringComparer.OrdinalIgnoreCase);
+        var seenPaths = new HashSet<string>(mine.Select(i => i.Path), StringComparer.OrdinalIgnoreCase);
+        var seenTargets = new HashSet<string>(mine.Select(i => TargetKey(i.Path)).Where(k => k.Length > 0), StringComparer.OrdinalIgnoreCase);
         var extra = source
             .Where(e => (includeAuxiliary || !e.IsAuxiliary) &&
                         e.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0 &&
-                        seen.Add(e.Path))
+                        seenPaths.Add(e.Path) &&
+                        seenTargets.Add(TargetKey(e.Path)))
             .OrderByDescending(e => e.Name.StartsWith(term, StringComparison.OrdinalIgnoreCase))
             .ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(e => e.ToItem());
@@ -97,9 +127,14 @@ internal static class AppCatalog
         Append(catalog, incoming);
     }
 
-    /// <summary>判断清单中是否已收录指定路径（跨所有嵌套分组）。</summary>
-    internal static bool ContainsPath(List<DockItem> catalog, string path) =>
-        DockTree.Leaves(catalog).Any(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
+    /// <summary>判断清单中是否已收录指定路径或指向同一目标的应用（跨所有嵌套分组）。</summary>
+    internal static bool ContainsPath(List<DockItem> catalog, string path)
+    {
+        string target = TargetKey(path);
+        return DockTree.Leaves(catalog).Any(i =>
+            string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase) ||
+            (target.Length > 0 && string.Equals(TargetKey(i.Path), target, StringComparison.OrdinalIgnoreCase)));
+    }
 
     /// <summary>按路径移除清单叶子（不删磁盘文件与主栏固定）。</summary>
     internal static int RemovePaths(List<DockItem> catalog, IEnumerable<string> paths, IEnumerable<string>? pruneGroups = null)

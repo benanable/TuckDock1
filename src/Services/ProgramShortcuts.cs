@@ -51,15 +51,18 @@ internal static class ProgramShortcuts
 {
     private static readonly string[] MaintenanceWords =
     {
-        "uninstall", "unins", "repair", "modify", "msiexec", "setup.exe",
-        "install drivers", "install or uninstall", "licence manager", "license manager",
-        "卸载", "修复安装", "安装向导", "驱动程序安装",
+        "uninstall", "unins", "uninstaller", "repair", "modify", "msiexec", "setup.exe",
+        "install drivers", "install or uninstall", "install additional", "licence manager", "license manager",
+        "activate ", "deactivate ", "updater", "check for updates", "installer",
+        "卸载", "修复安装", "安装向导", "驱动程序安装", "安装附加", "更新程序", "激活", "取消激活",
     };
 
     private static readonly string[] DocumentWords =
     {
-        "documentation", "readme", "manual", "guide", "website", "release notes", "changelog",
-        "license agreement", "eula", "使用说明", "帮助文档", "用户手册", "官方网站", "发行说明",
+        "documentation", "readme", "manual", "manuals", "module docs", "guide", "website",
+        "release notes", "release note", "changelog", "faq", "faqs", "frequently asked",
+        "license agreement", "eula", "getting started", "quickstart", "tutorial",
+        "使用说明", "帮助文档", "用户手册", "官方网站", "发行说明", "常见问题", "快速入门",
     };
 
     private static readonly string[] DocumentExts = { ".pdf", ".chm", ".html", ".htm", ".txt", ".rtf", ".doc", ".docx" };
@@ -72,11 +75,24 @@ internal static class ProgramShortcuts
         "java.exe", "python.exe", "pythonw.exe", "wt.exe",
     };
 
+    // 公共/系统/多产品集合目录：包含彼此独立的多个应用，不做“单套件只留一主入口”合并。
+    private static readonly string[] MultiAppDirKeywords =
+    {
+        "windows", "accessories", "administrative", "system tools", "accessibility",
+        "系统", "附件", "管理工具", "辅助功能", "startup", "启动",
+        "microsoft office", "wps office", "libreoffice", "adobe", "jetbrains",
+        "steam", "epic games", "games", "游戏", "microsoft visual studio",
+    };
+
     private static readonly string[] SecondaryNameHints =
     {
         "safe mode", "debug", "command prompt", "command line", "console", "headless",
-        "minimal", "reset", "troubleshoot", "config", "x86", "32-bit", "命令行", "安全模式", "调试",
+        "minimal", "reset", "troubleshoot", "config", "x86", "32-bit", "cmd", "cli",
+        "powershell", "prompt", "命令行", "安全模式", "调试", "配置",
     };
+
+    internal static bool IsHostExecutable(string exePath) =>
+        HostExecutables.Contains(Path.GetFileName(exePath));
 
     private static readonly (string Key, string Zh, string En, int Order, string[] Keywords)[] CategoryRules =
     {
@@ -189,10 +205,9 @@ internal static class ProgramShortcuts
         return entries.OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    /// <summary>纯函数分类：已存在 &gt; 维护/卸载 &gt; 文档/网页 &gt; 目标失效 &gt; 推荐。</summary>
+    /// <summary>纯函数分类：维护/卸载 &gt; 文档/网页 &gt; 目标失效 &gt; 已存在 &gt; 推荐（杂物永不因曾收录而放行）。</summary>
     internal static ScanCategory Classify(string name, string path, bool targetMissing, bool known, string? targetExe = null, string? url = null)
     {
-        if (known) return ScanCategory.Existing;
         string lower = name.ToLowerInvariant();
         string target = (targetExe ?? path).ToLowerInvariant();
         string pathLower = path.ToLowerInvariant();
@@ -210,6 +225,7 @@ internal static class ProgramShortcuts
             return ScanCategory.Document;
 
         if (targetMissing) return ScanCategory.Missing;
+        if (known) return ScanCategory.Existing;
         return ScanCategory.Recommended;
     }
 
@@ -267,10 +283,52 @@ internal static class ProgramShortcuts
             foreach (var other in bucket)
             {
                 if (other == primary) continue;
-                if (other.Category == ScanCategory.Recommended)
-                    other.Category = ScanCategory.Duplicate;
+                other.Category = ScanCategory.Duplicate;
             }
         }
+
+        // 同套件子目录只保留一个主入口（如 Git Bash / Git CMD / Git GUI → 只留 Git Bash），避免刷屏。
+        CollapseSingleSuiteDirs(list);
+    }
+
+    private static void CollapseSingleSuiteDirs(List<ScanEntry> list)
+    {
+        var byDir = list
+            .Where(e => (e.Category == ScanCategory.Recommended || e.Category == ScanCategory.Existing) && TopDir(e).Length > 0)
+            .GroupBy(TopDir, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var dirGroup in byDir)
+        {
+            string dir = dirGroup.Key;
+            var members = dirGroup.ToList();
+            if (members.Count <= 1) continue;
+            string dirLower = dir.ToLowerInvariant();
+            if (MultiAppDirKeywords.Any(k => dirLower.Contains(k))) continue;
+
+            // 提取目录主干词（如 "Python 3.12" -> "python"、"Git" -> "git"），确认目录内成员确实是同一套件的子入口。
+            string token = dirLower.Split(new[] { ' ', '-', '_', '.', '(', ')' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+            if (token.Length < 2) continue;
+            int matchCount = members.Count(m => m.Name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0);
+            if (matchCount * 2 < members.Count) continue;
+
+            var primary = members.OrderBy(e => SuitePrimaryScore(e, dirLower)).First();
+            foreach (var other in members)
+            {
+                if (other == primary) continue;
+                other.Category = ScanCategory.Duplicate;
+            }
+        }
+    }
+
+    private static int SuitePrimaryScore(ScanEntry entry, string dirLower)
+    {
+        int score = PrimaryScore(entry);
+        string lower = entry.Name.ToLowerInvariant();
+        if (lower == dirLower) score -= 40;
+        if (lower.Contains("bash")) score -= 25;
+        if (lower.Contains("gui")) score += 10;
+        if (lower.Contains("idle")) score -= 10;
+        return score;
     }
 
     /// <summary>

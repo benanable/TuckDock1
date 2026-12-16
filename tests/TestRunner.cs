@@ -893,6 +893,8 @@ internal static class TestRunner
         Run("p9 Catalog_SmartDedupe_PrefersPrimaryAndHostArgs", CatalogSmartDedupePrefersPrimaryAndHostArgs);
         Run("p9 Catalog_SmartCategories_GroupsCleanly", CatalogSmartCategoriesGroupsCleanly);
         Run("p9 Catalog_UnifiedSearch_DedupAndOrder", CatalogUnifiedSearchDedupAndOrder);
+        Run("p9 Catalog_FilterBeatsKnownAndSuitePrimary", CatalogFilterBeatsKnownAndSuitePrimary);
+        Run("p9 Catalog_SearchDedupesByTargetUrl", CatalogSearchDedupesByTargetUrl);
         Run("p8 Import_RemoveEntries_KeepsGroups", ImportRemoveEntriesKeepsGroups);
         Run("p8 Import_DockFile_FormatUnchanged", ImportDockFileFormatUnchanged);
         Run("p9 VersionCompare_Order", VersionCompareOrder);
@@ -1575,6 +1577,57 @@ internal static class TestRunner
         Assert(withAux.Count == 3, "开启显示辅助项后可搜到卸载器");
     }
 
+    private static void CatalogFilterBeatsKnownAndSuitePrimary()
+    {
+        var noise = new List<ScanEntry>
+        {
+            new() { Name = "卸载微信", Path = "C:\\m\\u1.lnk", RelDir = "微信" },
+            new() { Name = "Activate MATLAB R2024a", Path = "C:\\m\\act.lnk", RelDir = "MATLAB" },
+            new() { Name = "Deactivate MATLAB R2024a", Path = "C:\\m\\deact.lnk", RelDir = "MATLAB" },
+            new() { Name = "Git FAQs (Frequently Asked Questions)", Path = "C:\\m\\faq.url", RelDir = "Git" },
+            new() { Name = "Git Release Notes", Path = "C:\\m\\rn.lnk", RelDir = "Git" },
+            new() { Name = "Install Additional Tools", Path = "C:\\m\\inst.lnk", RelDir = "Node.js" },
+        };
+        ProgramShortcuts.ClassifyAll(noise, noise.Select(n => n.Path));
+        Assert(noise.All(n => n.IsAuxiliary), "卸载/激活/FAQ/Release Notes 即使曾在清单中也全部归入辅助项");
+
+        var suite = new List<ScanEntry>
+        {
+            new() { Name = "Git CMD", Path = "C:\\m\\git-cmd.exe", RelDir = "Git" },
+            new() { Name = "Git GUI", Path = "C:\\m\\git-gui.exe", RelDir = "Git" },
+            new() { Name = "Git Bash", Path = "C:\\m\\git-bash.exe", RelDir = "Git" },
+            new() { Name = "Word", Path = "C:\\m\\winword.exe", RelDir = "Microsoft Office" },
+            new() { Name = "Excel", Path = "C:\\m\\excel.exe", RelDir = "Microsoft Office" },
+            new() { Name = "PowerPoint", Path = "C:\\m\\powerpnt.exe", RelDir = "Microsoft Office" },
+        };
+        ProgramShortcuts.ClassifyAll(suite, Array.Empty<string>());
+        var gitVisible = suite.Where(s => s.RelDir == "Git" && !s.IsAuxiliary).ToList();
+        Assert(gitVisible.Count == 1 && gitVisible[0].Name == "Git Bash", "Git 套件只保留主入口 Git Bash");
+        var officeVisible = suite.Where(s => s.RelDir == "Microsoft Office" && !s.IsAuxiliary).ToList();
+        Assert(officeVisible.Count == 3, "Microsoft Office 等多应用目录不误合并");
+    }
+
+    private static void CatalogSearchDedupesByTargetUrl()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string desktopUrl = Path.Combine(dir, "desktop_mhw.url");
+            string startUrl = Path.Combine(dir, "start_mhw.url");
+            string content = "[InternetShortcut]\r\nURL=steam://rungameid/582010\r\n";
+            File.WriteAllText(desktopUrl, content);
+            File.WriteAllText(startUrl, content);
+
+            var mine = new List<DockItem> { new() { Name = "Monster Hunter World", Path = desktopUrl } };
+            var source = new List<ScanEntry> { new() { Name = "Monster Hunter World", Path = startUrl, Category = ScanCategory.Recommended } };
+
+            var found = AppCatalog.SearchCombined(mine, source, "monster", includeAuxiliary: false);
+            Assert(found.Count == 1 && found[0].Path == desktopUrl, "不同路径指向同一 Steam URL 应去重且保留我的应用项");
+            Assert(AppCatalog.ContainsPath(mine, startUrl), "同目标 URL 应识别为已在我的应用中");
+        }
+        finally { Cleanup(dir); }
+    }
+
     private static void ImportRemoveEntriesKeepsGroups()
     {
         var catalog = new List<DockItem> { new DockItem { Name = "G", Children = new List<DockItem> { new DockItem { Name = "B", Path = "C:\\b.exe" } } } };
@@ -1679,7 +1732,8 @@ internal static class TestRunner
         Assert(ProgramShortcuts.Classify("Foo Documentation", "C:\\a\\doc.pdf", false, false) == ScanCategory.Document, "文档归文档类");
         Assert(ProgramShortcuts.Classify("Foo", "https://example.com", false, false) == ScanCategory.Document, "网页归文档类");
         Assert(ProgramShortcuts.Classify("Foo", "C:\\a\\foo.lnk", true, false) == ScanCategory.Missing, "目标失效归失效类");
-        Assert(ProgramShortcuts.Classify("Foo", "C:\\a\\foo.exe", false, true) == ScanCategory.Existing, "已存在优先");
+        Assert(ProgramShortcuts.Classify("Foo", "C:\\a\\foo.exe", false, true) == ScanCategory.Existing, "正常应用已存在归已存在类");
+        Assert(ProgramShortcuts.Classify("卸载微信", "C:\\a\\uninst.lnk", false, true) == ScanCategory.Maintenance, "卸载器即使曾在清单中也必须过滤");
         Assert(ProgramShortcuts.Classify("Foo", "C:\\a\\foo.exe", false, false) == ScanCategory.Recommended, "正常应用归推荐");
         Assert(ProgramShortcuts.Classify("Counter-Strike", "C:\\a\\cs.url", false, false) == ScanCategory.Recommended, "steam 协议归推荐");
     }
