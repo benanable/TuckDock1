@@ -125,7 +125,30 @@ try {
                                         Step {
                                             Confirm-Modal ((State).item.Name -eq '探针分组') 'Cancel leaves the name unchanged'
                                             (State).ownerWin.Close()
-                                            Cleanup-Modal
+                                            # 回归：关于页反复切页/重建与失焦再激活不得因控件逻辑父冲突抛异常
+                                            $buildMethod = (State).editor.GetType().GetMethod('Build', $flags)
+                                            $aboutRebuildOk = $true
+                                            try {
+                                                $buildMethod.Invoke((State).editor, @(6))
+                                                $buildMethod.Invoke((State).editor, @(0))
+                                                $buildMethod.Invoke((State).editor, @(6))
+                                                $buildMethod.Invoke((State).editor, @(6))
+                                            } catch {
+                                                $aboutRebuildOk = $false
+                                            }
+                                            Confirm-Modal $aboutRebuildOk 'About page survives repeated rebuilds without visual parent crash'
+                                            (State).other2 = [Windows.Window]::new()
+                                            (State).other2.Width = 120; (State).other2.Height = 80; (State).other2.Title = 'probe-about-reactivate'
+                                            (State).other2.Show()
+                                            Step {
+                                                (State).reactivateOk = $true
+                                                try { (State).editor.Activate() } catch { (State).reactivateOk = $false }
+                                                Step {
+                                                    Confirm-Modal ((State).reactivateOk) 'About page survives deactivate and reactivate'
+                                                    (State).other2.Close()
+                                                    Cleanup-Modal
+                                                }
+                                            }
                                         }
                                     }
                                     Trace 'rename invoke before'; $rename.Invoke($dock, $call); Trace 'rename invoke after'

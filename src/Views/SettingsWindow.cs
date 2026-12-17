@@ -25,9 +25,10 @@ public sealed partial class SettingsWindow : Window
     private readonly ScrollViewer _body;
     private readonly Border _notice = new() { Background = Brushes.OldLace, Padding = new Thickness(14, 10, 14, 10) };
     private string _section = "";
-    private TextBlock _updateStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = SettingsTheme.Muted, FontSize = 12.5 };
-    private Button _updateNow = null!;
+    private string? _updateMessage;
     private string? _pendingTag;
+    private int _buildGen;
+    private bool _building;
     private DispatcherTimer? _renderCoalesce;
     private int _index;
     private bool _showAdvancedTiming;
@@ -80,10 +81,18 @@ public sealed partial class SettingsWindow : Window
         Content = layout;
         Build(0);
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
-        // 非模态后外部操作（托盘恢复任务栏、取消固定等）可能改变状态：重新激活时刷新当前页并保留滚动位置。
+        Closed += (_, _) =>
+        {
+            _renderCoalesce?.Stop();
+            _renderCoalesce = null;
+        };
+        // 非模态后外部操作（托盘恢复任务栏、取消固定等）可能改变状态：
+        // 仅对会受外部影响的页面（通用/应用管理/桌面与任务栏）按需刷新，避免外观/Dock/动画/关于页无谓重绘与状态丢失。
         Activated += (_, _) =>
         {
-            if (!IsLoaded) return;
+            if (!IsLoaded || _building) return;
+            RefreshNotice();
+            if (_index != 0 && _index != 4 && _index != 5) return;
             System.Windows.Input.Keyboard.ClearFocus();
             double position = _body.VerticalOffset;
             Build(_index);
@@ -97,6 +106,11 @@ public sealed partial class SettingsWindow : Window
 
     private void Build(int index)
     {
+        if (_building) return;
+        _building = true;
+        try
+        {
+        _buildGen++;
         _index = index;
         Title = T("settings.title");
         string[] names = { T("settings.general"), T("settings.appearance"), "Dock", L("动画", "Animation"), L("应用管理", "Apps"), L("桌面与任务栏", "Desktop & tray"), L("关于与诊断", "About") };
@@ -169,6 +183,11 @@ public sealed partial class SettingsWindow : Window
             case 4: ApplicationPage(); break;
             case 5: BuildDesktopPage(); break;
             default: BuildAboutPage(); break;
+        }
+        }
+        finally
+        {
+            _building = false;
         }
     }
 
@@ -481,42 +500,60 @@ public sealed partial class SettingsWindow : Window
                     () => ItemLauncher.Open(new DockItem { Name = "Changelog", Path = "https://github.com/theGu218/TuckDock/blob/main/CHANGELOG.md" }), subtle: true))));
 
         _page.Children.Add(SettingsTheme.SectionTitle(L("软件更新（手动）", "Software updates (manual)")));
-        _updateStatus.Text = _prefs.LastUpdateCheckUtc == 0
+        int gen = _buildGen;
+        string initialStatus = _updateMessage ?? (_prefs.LastUpdateCheckUtc == 0
             ? L("尚未检查更新。", "Never checked.")
-            : L("上次检查：", "Last check: ") + new DateTime(_prefs.LastUpdateCheckUtc, DateTimeKind.Utc).ToLocalTime().ToString("g");
+            : L("上次检查：", "Last check: ") + new DateTime(_prefs.LastUpdateCheckUtc, DateTimeKind.Utc).ToLocalTime().ToString("g"));
+        var statusText = new TextBlock
+        {
+            Text = initialStatus,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = SettingsTheme.Muted,
+            FontSize = 12.5,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 12, 0),
+        };
 
-        _updateNow = SettingsTheme.StyledButton(L("下载最新版", "Download latest"), () => {
+        var updateNowBtn = SettingsTheme.StyledButton(L("下载最新版", "Download latest"), () => {
             if (_pendingTag == null) return;
             ItemLauncher.Open(new DockItem { Name = "Release", Path = "https://github.com/theGu218/TuckDock/releases/tag/" + _pendingTag });
         }, primary: true);
-        _updateNow.IsEnabled = false;
-        _updateNow.Margin = new Thickness(8, 0, 0, 0);
+        updateNowBtn.IsEnabled = _pendingTag != null;
+        updateNowBtn.Margin = new Thickness(8, 0, 0, 0);
 
         var checkBtn = SettingsTheme.StyledButton(L("检查更新", "Check now"), async () => {
-            _updateStatus.Text = L("检查中…", "Checking…");
-            _updateNow.IsEnabled = false;
+            _updateMessage = L("检查中…", "Checking…");
+            statusText.Text = _updateMessage;
+            updateNowBtn.IsEnabled = false;
             var releases = await UpdateChecker.FetchAsync();
             _prefs.LastUpdateCheckUtc = DateTime.UtcNow.Ticks;
             Save();
-            if (releases == null) { _updateStatus.Text = L("检查失败，请稍后重试。", "Check failed; try again later."); return; }
+            if (releases == null)
+            {
+                _updateMessage = L("检查失败，请稍后重试。", "Check failed; try again later.");
+                if (_buildGen == gen && IsLoaded) statusText.Text = _updateMessage;
+                return;
+            }
             var latest = UpdateChecker.SelectLatest(releases, _prefs.UpdateChannel, UpdateChecker.CurrentVersion);
             _pendingTag = latest?.Tag;
-            _updateStatus.Text = latest == null
+            _updateMessage = latest == null
                 ? L("已是当前通道最新版本。", "Up to date on this channel.")
                 : L($"发现新版本 {latest.Tag}，点击「下载最新版」手动下载安装。", $"New version {latest.Tag} available for manual download.");
-            _updateNow.IsEnabled = latest != null;
+            if (_buildGen == gen && IsLoaded)
+            {
+                statusText.Text = _updateMessage;
+                updateNowBtn.IsEnabled = latest != null;
+            }
         });
 
         var updateBtns = new StackPanel { Orientation = Orientation.Horizontal };
         updateBtns.Children.Add(checkBtn);
-        updateBtns.Children.Add(_updateNow);
+        updateBtns.Children.Add(updateNowBtn);
 
         var statusRow = new Grid { Margin = new Thickness(14, 10, 14, 10) };
         statusRow.ColumnDefinitions.Add(new ColumnDefinition());
         statusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _updateStatus.VerticalAlignment = VerticalAlignment.Center;
-        _updateStatus.Margin = new Thickness(0, 0, 12, 0);
-        statusRow.Children.Add(_updateStatus);
+        statusRow.Children.Add(statusText);
         Grid.SetColumn(updateBtns, 1);
         statusRow.Children.Add(updateBtns);
 
@@ -534,7 +571,8 @@ public sealed partial class SettingsWindow : Window
             try
             {
                 System.Windows.Clipboard.SetText(info);
-                _updateStatus.Text = L("诊断信息已复制，粘贴到 issue 即可。", "Diagnostics copied; paste into the issue.");
+                _updateMessage = L("诊断信息已复制，粘贴到 issue 即可。", "Diagnostics copied; paste into the issue.");
+                if (_buildGen == gen && IsLoaded) statusText.Text = _updateMessage;
             }
             catch (Exception ex) { LogService.Warn("复制诊断信息失败：" + ex.Message); }
         }, subtle: true));
