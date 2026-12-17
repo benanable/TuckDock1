@@ -7,6 +7,10 @@
 
 ## [未发布]
 
+### 新增
+
+- **自定义应用图标**：主程序与安装程序使用新的 TuckDock 图标，源码中保留 `src/app.png` 便于生成不同尺寸。
+
 ## [1.1.0](https://github.com/theGu218/TuckDock/releases/tag/v1.1.0) - 2026-12-17
 
 ### 修复
