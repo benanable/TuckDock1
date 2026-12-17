@@ -7,6 +7,13 @@
 
 ## [未发布]
 
+## [1.0.1](https://github.com/theGu218/TuckDock/releases/tag/v1.0.1) - 2026-12-17
+
+### 修复
+
+- 修复在内置 `Administrator` 账户、关闭 UAC 或以管理员权限启动的环境中弹出「当前运行级别为 High」并拒绝启动的问题：改为仅拦截无法控制桌面与任务栏的 `Low` 级别，全面放行 `High` 运行级别；当桌面外壳（`explorer.exe`）同为 `High` 时静默正常启动，仅在桌面为 `Medium` 而 TuckDock 被单独提权时通过托盘给出非阻塞拖拽提示。
+- 补全应用程序清单 `app.manifest` 的标准 `requestedExecutionLevel level="asInvoker"` 声明，避免 Windows 启发式误判提权，并清理低权限拦截弹窗中遗留的「试用版」文案。
+
 ## [1.0.0](https://github.com/theGu218/TuckDock/releases/tag/v1.0.0) - 2026-12-17
 
 > 首个正式稳定版。在 Preview 1–8 的基础上完成了实机高频痛点修复、应用中心双页签重做、主栏智能叠放、Win11 卡片式设置界面与文档完善，并通过实机验收。
@@ -144,6 +151,7 @@
 
 早期开发记录保留在 Git 历史中。
 
-[未发布]: https://github.com/theGu218/TuckDock/compare/v1.0.0...HEAD
+[未发布]: https://github.com/theGu218/TuckDock/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/theGu218/TuckDock/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/theGu218/TuckDock/compare/v0.2.0-preview.8...v1.0.0
 [0.1.0]: https://github.com/theGu218/TuckDock/tree/v0.1.0

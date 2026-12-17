@@ -1,5 +1,11 @@
 # 验证记录
 
+## 2026-12-17 · v1.0.1 补丁验证（放行 High 运行级别 + asInvoker 清单）
+
+- **修复提交**：`93fcb73` — [CI Run 50054683303](https://github.com/theGu218/TuckDock/actions/runs/50054683303) `completed / success`
+- **单元测试**：`PASSED: 124  FAILED: 0`（新增 `v1.0.1 Startup_IntegrityPolicy`，覆盖 `Low` 拦截、`Medium` 放行、`High+High` 静默放行、`High/System+Medium` 放行并温和提示及 `null/unknown` 容错）
+- **实机核查**：嵌入清单验证 `HAS_AS_INVOKER=True`；本机实测 `GetProcessIntegrityLevel()` 与 `GetShellIntegrityLevel()` 均返回 `Medium`。
+
 ## 2026-12-17 · v1.0.0 正式版验收（全部原子块 CI 全绿 + 实机验收通过）
 
 **原子提交链与 GitHub Actions CI（8/8 全绿）**
