@@ -30,13 +30,21 @@ internal static class Program
             }
             return AppHost.Run(args);
         }
-        if (integrity != "Medium")
+        string? shellIntegrity = string.Equals(integrity, "High", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(integrity, "System", StringComparison.OrdinalIgnoreCase)
+            ? DesktopIconService.GetShellIntegrityLevel()
+            : null;
+        var integrityAction = DesktopIconService.EvaluateStartupIntegrity(integrity, shellIntegrity);
+        if (integrityAction == StartupIntegrityAction.BlockLow)
         {
-            System.Windows.MessageBox.Show($"当前运行级别为 {integrity}。请从普通用户目录启动试用版，不要以管理员身份运行。", "TuckDock");
+            System.Windows.MessageBox.Show(
+                "当前运行级别为 Low（受限目录或沙箱环境），无法控制桌面与任务栏。\n请将 TuckDock 移至普通用户目录或通过安装包安装后重新启动。",
+                "TuckDock");
             return 1;
         }
+        bool notifyElevation = integrityAction == StartupIntegrityAction.AllowWithElevationNotice;
         LogService.Initialize();
-        LogService.Info($"启动级别 {integrity}，控制台句柄 {GetConsoleWindow()}");
+        LogService.Info($"启动级别 {integrity}（桌面外壳 {shellIntegrity ?? "同级/未检测"}），控制台句柄 {GetConsoleWindow()}");
         LogService.Info("===== TuckDock 启动 =====");
 
         Mutex? mutex = null;
@@ -65,7 +73,7 @@ internal static class Program
 
         try
         {
-            return AppHost.Run(args);
+            return AppHost.Run(args, notifyElevation);
         }
         catch (Exception ex)
         {

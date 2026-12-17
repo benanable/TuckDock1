@@ -937,6 +937,7 @@ internal static class TestRunner
         Run("p9 Avoidance_FastWithWindows_SlowOnDesktop", AvoidanceFastWithWindowsSlowOnDesktop);
         Run("p9 Settings_Presets_MatchAndPreserveCustom", SettingsPresetsMatchAndPreserveCustom);
         Run("p9 Shortcut_BenignSourceArgs_ResolvesToExe", ShortcutBenignSourceArgsResolvesToExe);
+        Run("v1.0.1 Startup_IntegrityPolicy", StartupIntegrityPolicy);
 
         Console.WriteLine();
         Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
@@ -2084,5 +2085,25 @@ internal static class TestRunner
                 "带 --app= 的 PWA 快捷方式应保留原 .lnk 不误合并");
         }
         finally { Cleanup(dir); }
+    }
+
+    private static void StartupIntegrityPolicy()
+    {
+        Assert(DesktopIconService.EvaluateStartupIntegrity("Medium", "Medium") == StartupIntegrityAction.Allow,
+            "Medium 正常放行");
+        Assert(DesktopIconService.EvaluateStartupIntegrity("Low", "Medium") == StartupIntegrityAction.BlockLow,
+            "Low 必须拦截");
+        Assert(DesktopIconService.EvaluateStartupIntegrity("Low", "High") == StartupIntegrityAction.BlockLow,
+            "任何外壳下 Low 都必须拦截");
+        Assert(DesktopIconService.EvaluateStartupIntegrity("High", "High") == StartupIntegrityAction.Allow,
+            "内置 Administrator 或关闭 UAC 时桌面同为 High，应静默放行");
+        Assert(DesktopIconService.EvaluateStartupIntegrity("High", "Medium") == StartupIntegrityAction.AllowWithElevationNotice,
+            "仅 TuckDock 以管理员启动时应放行并给温和提示");
+        Assert(DesktopIconService.EvaluateStartupIntegrity("System", "Medium") == StartupIntegrityAction.AllowWithElevationNotice,
+            "System 高于 Medium 外壳时应放行并给温和提示");
+        Assert(DesktopIconService.EvaluateStartupIntegrity("High", null) == StartupIntegrityAction.Allow,
+            "读取不到外壳级别时放行且不误报");
+        Assert(DesktopIconService.EvaluateStartupIntegrity("unknown(test)", null) == StartupIntegrityAction.Allow,
+            "未知级别不应一刀切拦截");
     }
 }

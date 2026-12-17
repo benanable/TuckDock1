@@ -4,6 +4,17 @@ using System.Text;
 
 namespace TuckDock.Services;
 
+/// <summary>启动完整性级别判定结论。</summary>
+public enum StartupIntegrityAction
+{
+    /// <summary>允许静默正常启动。</summary>
+    Allow,
+    /// <summary>允许启动，但当前进程高于桌面外壳（explorer），跨权限拖放可能被系统拦截。</summary>
+    AllowWithElevationNotice,
+    /// <summary>低完整性（Low）无法控制桌面与任务栏，禁止启动。</summary>
+    BlockLow,
+}
+
 /// <summary>
 /// 桌面图标显示 / 隐藏。
 ///
@@ -149,18 +160,79 @@ public static class DesktopIconService
     }
 
     /// <summary>
+    /// 根据当前进程与桌面外壳（explorer）的完整性级别决定启动策略：
+    /// 仅拦截真正无法控制桌面/任务栏的 Low；High 与 System 均放行，
+    /// 当桌面外壳同为 High（内置 Administrator 账户或关闭 UAC）时静默启动，
+    /// 仅当桌面外壳为 Medium 而本进程被提权时返回温和提示。
+    /// </summary>
+    public static StartupIntegrityAction EvaluateStartupIntegrity(string? currentLevel, string? shellLevel)
+    {
+        if (string.Equals(currentLevel, "Low", StringComparison.OrdinalIgnoreCase))
+        {
+            return StartupIntegrityAction.BlockLow;
+        }
+
+        bool elevated = string.Equals(currentLevel, "High", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(currentLevel, "System", StringComparison.OrdinalIgnoreCase);
+        if (elevated && string.Equals(shellLevel, "Medium", StringComparison.OrdinalIgnoreCase))
+        {
+            return StartupIntegrityAction.AllowWithElevationNotice;
+        }
+
+        return StartupIntegrityAction.Allow;
+    }
+
+    /// <summary>
     /// 读取当前进程的完整性级别（Low / Medium / High / System）。
     /// 低完整性进程无法向 explorer（中完整性）发送窗口消息，
     /// 会导致 ShowWindow / SetWindowPos 静默无效。
     /// </summary>
-    public static string GetProcessIntegrityLevel()
+    public static string GetProcessIntegrityLevel() => GetProcessIntegrityLevel(GetCurrentProcess());
+
+    /// <summary>读取桌面外壳（explorer.exe）的完整性级别；读取失败返回 null。</summary>
+    public static string? GetShellIntegrityLevel()
+    {
+        IntPtr hwnd = FindWindow("Shell_TrayWnd", null);
+        if (hwnd == IntPtr.Zero)
+        {
+            hwnd = FindWindow("Progman", null);
+        }
+        if (hwnd == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        GetWindowThreadProcessId(hwnd, out uint pid);
+        if (pid == 0)
+        {
+            return null;
+        }
+
+        IntPtr process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (process == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            string level = GetProcessIntegrityLevel(process);
+            return level.StartsWith("unknown", StringComparison.OrdinalIgnoreCase) ? null : level;
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+    }
+
+    private static string GetProcessIntegrityLevel(IntPtr processHandle)
     {
         IntPtr token = IntPtr.Zero;
         IntPtr buffer = IntPtr.Zero;
 
         try
         {
-            if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, out token))
+            if (!OpenProcessToken(processHandle, TOKEN_QUERY, out token))
             {
                 return "unknown(OpenProcessToken 失败)";
             }
@@ -210,6 +282,7 @@ public static class DesktopIconService
 
     private const uint TOKEN_QUERY = 0x0008;
     private const int TokenIntegrityLevel = 25;
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
@@ -221,7 +294,13 @@ public static class DesktopIconService
     private static extern IntPtr GetCurrentProcess();
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, uint processId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 

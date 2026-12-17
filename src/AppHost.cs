@@ -16,7 +16,7 @@ internal static class AppHost
     /// 不截取屏幕，因此不会带入桌面等隐私内容。
     /// <c>--icons state|hide|show</c> 用于桌面图标控制（hide 需配合 <c>--hold 秒</c>）。
     /// </summary>
-    public static int Run(string[] args)
+    public static int Run(string[] args, bool notifyElevation = false)
     {
         // 图标控制命令不需要 UI，先处理掉。
         string? iconCommand = GetOptionValue(args, "--icons");
@@ -108,6 +108,17 @@ internal static class AppHost
                 Console.Error.WriteLine("tray: FAILED " + ex.GetType().Name + ": " + ex.Message);
                 LogService.Error("创建托盘图标失败，将无法从托盘退出", ex);
             }
+        }
+
+        if (!preview && !onceMode && notifyElevation)
+        {
+            LogService.Warn("当前进程以高于桌面外壳（Medium）的管理员权限运行，跨权限拖放可能被 Windows 拦截");
+            window.Loaded += (_, _) =>
+            {
+                tray?.NotifyInfo(Strings.L(
+                    "当前以管理员身份运行，若无法从桌面拖入图标，请退出后以普通方式启动。",
+                    "Running as administrator. If dragging icons from the desktop does not work, exit and launch normally."));
+            };
         }
 
         if (!preview && !onceMode && settings.Recovery != AppSettings.RecoveryKind.None)

@@ -42,6 +42,12 @@ public class TrayIcon : IDisposable
         catch (Exception ex) { LogService.Warn("无法显示恢复通知：" + ex.Message); }
     }
 
+    internal void NotifyInfo(string message)
+    {
+        try { _notifyIcon.ShowBalloonTip(6000, "TuckDock", message, WinForms.ToolTipIcon.Info); }
+        catch (Exception ex) { LogService.Warn("无法显示提示通知：" + ex.Message); }
+    }
+
     /// <summary>设置保存失败且设置窗口最小化/不在时提示；点击气泡打开设置重试。</summary>
     internal void NotifySaveFailure(string message)
     {
