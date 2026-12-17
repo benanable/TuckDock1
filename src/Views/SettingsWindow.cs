@@ -565,9 +565,9 @@ public sealed partial class SettingsWindow : Window
         _page.Children.Add(SettingsTheme.SectionTitle(L("版本信息", "Version"), first: true));
         _page.Children.Add(SettingsTheme.Card(
             SettingsTheme.CardRow($"TuckDock  {ver}",
-                $"MIT  ·  Windows {Environment.OSVersion.Version}  ·  github.com/theGu218/TuckDock",
+                $"MIT  ·  Windows {Environment.OSVersion.Version}  ·  github.com/benanable/TuckDock1",
                 SettingsTheme.StyledButton(L("更新日志", "Changelog"),
-                    () => ItemLauncher.Open(new DockItem { Name = "Changelog", Path = "https://github.com/theGu218/TuckDock/blob/main/CHANGELOG.md" }), subtle: true))));
+                    () => ItemLauncher.Open(new DockItem { Name = "Changelog", Path = "https://github.com/benanable/TuckDock1/blob/main/CHANGELOG.md" }), subtle: true))));
 
         var updates = _dock.Updates;
         _aboutRenderedTag = updates.Latest?.Tag;
@@ -637,8 +637,8 @@ public sealed partial class SettingsWindow : Window
         var fallbackLink = SettingsTheme.StyledButton(L("网络异常？手动前往发布页", "Open release page manually"), () => {
             string tag = updates.Latest?.Tag ?? "";
             string url = tag.Length > 0
-                ? "https://github.com/theGu218/TuckDock/releases/tag/" + tag
-                : "https://github.com/theGu218/TuckDock/releases";
+                ? "https://github.com/benanable/TuckDock1/releases/tag/" + tag
+                : "https://github.com/benanable/TuckDock1/releases";
             ItemLauncher.Open(new DockItem { Name = "Release", Path = url });
         }, subtle: true);
         fallbackLink.FontSize = 12;
@@ -811,7 +811,7 @@ public sealed partial class SettingsWindow : Window
             SettingsTheme.CardRow(L("提交问题或建议", "Report issue or idea"),
                 L("打开 GitHub Issues 页面反馈体验问题。", "Open GitHub Issues to report bugs or suggest features."),
                 SettingsTheme.StyledButton(L("打开 Issues", "Open Issues"),
-                    () => ItemLauncher.Open(new DockItem { Name = "Issues", Path = "https://github.com/theGu218/TuckDock/issues/new/choose" }))),
+                    () => ItemLauncher.Open(new DockItem { Name = "Issues", Path = "https://github.com/benanable/TuckDock1/issues/new/choose" }))),
             SettingsTheme.CardRow(L("诊断信息与日志", "Diagnostics & logs"),
                 L("复制版本、系统与运行级别信息，方便排查问题。", "Copy version, OS and integrity info for troubleshooting."),
                 diagBtns)));

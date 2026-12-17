@@ -38,7 +38,7 @@ internal static class UpdateChecker
         }
     }
 
-    private const string Api = "https://api.github.com/repos/theGu218/TuckDock/releases?per_page=30";
+    private const string Api = "https://api.github.com/repos/benanable/TuckDock1/releases?per_page=30";
 
     internal static async Task<List<ReleaseInfo>?> FetchAsync()
     {

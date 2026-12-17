@@ -7,7 +7,7 @@
 #define AppVersion "1.1.0"
 #define NumericVersion "1.1.0.0"
 #define AppPublisher "theGu218"
-#define AppUrl "https://github.com/theGu218/TuckDock"
+#define AppUrl "https://github.com/benanable/TuckDock1"
 #define AppExe "TuckDock.exe"
 
 [Setup]
