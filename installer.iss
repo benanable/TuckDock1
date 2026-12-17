@@ -25,6 +25,7 @@ DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir=dist
 OutputBaseFilename=TuckDock-{#AppVersion}-setup
+SetupIconFile=src\app.ico
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
