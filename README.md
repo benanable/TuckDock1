@@ -1,11 +1,16 @@
 # TuckDock
 
+<p align="center"><img src="src/app.png" alt="TuckDock 图标" width="112"></p>
+
 面向 Windows 10 / 11 的轻量化桌面悬浮应用栏（Dock）与独立状态区。  
 基于 WPF / .NET Framework 4.8 构建，**零第三方运行依赖**、绿色安全、可随时一键恢复系统桌面与任务栏。
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-2563EB.svg)](https://github.com/theGu218/TuckDock/releases/tag/v1.1.0)
+[![Upstream](https://img.shields.io/badge/upstream-v1.1.0-2563EB.svg)](https://github.com/theGu218/TuckDock/releases/tag/v1.1.0)
+[![Fork](https://img.shields.io/badge/fork-benanable%2FTuckDock1-2563EB.svg)](https://github.com/benanable/TuckDock1/tree/local/desktop-features)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4.svg)](#下载与安装)
 [![License](https://img.shields.io/badge/license-MIT-16A34A.svg)](LICENSE)
+
+> **个人分支**：基于 [theGu218/TuckDock](https://github.com/theGu218/TuckDock) v1.1.0。自动更新检查与应用内仓库链接已指向本 fork；相对上游的增强见下方「本分支新增」。
 
 ![主栏上的开始菜单、搜索、九宫格和常用应用](docs/dock-window.png)　![右侧独立状态区：托盘、网络、音量、电量、时钟与设置](docs/dock-window.status.png)
 
@@ -20,13 +25,23 @@
 - **独立状态区与原生托盘**：集成系统托盘 `∧`、网络、滚轮调音量、电量、时钟与设置入口，隐藏 Windows 任务栏后依然顺手。
 - **安全可恢复与一键更新**：支持配置损坏自动备份恢复、三层系统界面恢复保护；内置后台自动更新检测、托盘/状态区齿轮/设置页小红点提醒、更新说明预览与 SHA-256 校验的应用内一键升级。
 
+### 本分支新增（相对上游 v1.1.0）
+
+- **桌面自动收录**：在「设置 → 桌面与任务栏 → 桌面新增收录」打开「自动收录桌面新项目」后，桌面新增或创建的文件、文件夹、快捷方式会自动加入应用中心，并显示在指定的主栏文件夹（默认「桌面新增」）；桌面删除后同步清理。被 Collect 收进 `Shortcuts` 的快捷方式会记录原桌面路径映射，取消固定或发送到桌面后不会被再次自动收录。
+- **文件夹内新建菜单**：展开任意 Dock 文件夹后，在空白处右键 →「新建」，可直接在桌面创建文件夹、快捷方式，以及系统支持的新建项（Office 文档、文本、图片、压缩包等）；新项会加入当前文件夹和应用中心。
+- **拖到真实文件夹归档**：把条目拖到指向真实目录的图标上时，不再创建虚拟分组，而是把磁盘上的文件或文件夹移动到该目录（重名自动加序号，失败会提示）。
+- **安全移到回收站**：只有桌面直接子项会显示「移到回收站」；桌面本身、用户关键目录、Windows / Program Files / ProgramData、程序所在目录和盘符根目录都受保护。删除文件夹时会明确提示整个文件夹及内部内容将进入回收站，执行前还会再校验一次。
+- **其他**：右键菜单点击外部自动关闭；应用与安装器使用自定义图标 `src/app.ico`（源图 `src/app.png`）；自动更新检测和应用内仓库链接已指向本 fork。
+
 ---
 
 ## 下载与安装
 
-**当前正式版：`v1.1.0`**（Windows 11 已实机验证，兼容 Windows 10；无需安装额外运行时，无需管理员权限）。
+**上游基线：`v1.1.0`**（Windows 11 已实机验证，兼容 Windows 10；无需安装额外运行时，无需管理员权限）。
 
-| 发行包 | 说明 |
+> 本分支目前没有预编译 Release；下面三行是**上游官方发行包**，不包含本分支新增功能。需要本分支功能请按「从源码构建」生成。本分支源码：[local/desktop-features](https://github.com/benanable/TuckDock1/tree/local/desktop-features)。
+
+| 发行包（上游官方） | 说明 |
 | --- | --- |
 | [**TuckDock-1.1.0-portable.zip**](https://github.com/theGu218/TuckDock/releases/download/v1.1.0/TuckDock-1.1.0-portable.zip) | **免安装便携版**（推荐体验）。解压到固定目录，双击 `TuckDock.exe` 启动 |
 | [**TuckDock-1.1.0-setup.exe**](https://github.com/theGu218/TuckDock/releases/download/v1.1.0/TuckDock-1.1.0-setup.exe) | **标准安装版**。带安装/卸载向导，可按需勾选桌面快捷方式与开机自启 |
@@ -56,6 +71,10 @@
 | 搜索应用或桌面 Office 文件 | 点放大镜呼出 Windows 搜索；右键主栏空白处可选「搜索桌面 Office 文件」 |
 | 调节音量与快捷面板 | 音量图标上滚轮调音量、右键静音；点击网络/声音开快捷面板，点击日期开日历与通知 |
 | 管理固定项与撤销整理 | 「设置 → 应用管理」可补充系统应用或恢复最近取消固定的 30 项；右键主栏空白处可撤销上次整理 |
+| 自动收录桌面新增内容 | 「设置 → 桌面与任务栏 → 桌面新增收录」打开「自动收录桌面新项目」；默认收进主栏「桌面新增」文件夹 |
+| 在 Dock 文件夹里新建内容 | 展开文件夹后在空白处右键 →「新建」→ 文件夹 / 快捷方式 / 文档 |
+| 把文件归档进真实目录 | 把文件或文件夹条目拖到指向真实目录的图标上 |
+| 安全删除桌面文件 | 桌面直接子项右键 →「移到回收站」；文件夹会强确认，受保护路径不会显示该入口 |
 
 ---
 
@@ -100,7 +119,7 @@
 
 > **随时一键恢复**：右键主栏空白处或系统托盘图标 → **「恢复桌面与任务栏」**。正常退出会自动还原本次隐藏的系统界面；若程序异常关闭，下次启动时检测到未清理的恢复标记会优先恢复并跳过自动隐藏。
 
-- **数据目录**：默认位于 `%APPDATA%\TuckDock`（不可写时回退到程序旁的 `data`），包含 `dock.txt`、`settings.txt` 与 `Shortcuts`。可在「设置 → 通用 → 收纳目录 → 打开目录」后按 `Alt + ↑` 快速定位。
+- **数据目录**：默认位于 `%APPDATA%\TuckDock`（不可写时回退到程序旁的 `data`），包含 `dock.txt`、`settings.txt`、`Shortcuts`，以及桌面自动收录使用的 `desktop-watch-seen.txt` 和 Collect 映射 `desktop-collected.txt`。可在「设置 → 通用 → 收纳目录 → 打开目录」后按 `Alt + ↑` 快速定位。
 - **卸载与回退**：便携版直接删除目录即可（如曾开启桌面快捷方式收纳，建议先取消固定或右键「发送到桌面」还原）；安装版通过系统「应用和功能」卸载，卸载过程不会删除你的个人配置与快捷方式数据。
 
 ---
@@ -136,4 +155,5 @@ powershell -ExecutionPolicy Bypass -File .\publish.ps1
 
 - [常见问题（FAQ）](docs/FAQ.md) · [更新日志](CHANGELOG.md) · [已知问题](docs/ISSUES.md) · [验证记录](docs/VERIFICATION.md)
 - [版本路线图](docs/ROADMAP.md) · [产品约定](docs/DESIGN.md) · [源码导航](docs/ARCHITECTURE.md) · [项目交接](docs/HANDOFF.md)
-- 本项目基于 [MIT License](LICENSE) 开源。随安装包分发的 `README.md` 为纯文本，完整截图请访问 [GitHub 仓库主页](https://github.com/theGu218/TuckDock)。
+- 上游项目：[theGu218/TuckDock](https://github.com/theGu218/TuckDock)；本 fork：[benanable/TuckDock1](https://github.com/benanable/TuckDock1)。
+- 本项目基于 [MIT License](LICENSE) 开源。随安装包分发的 `README.md` 为纯文本，完整截图请访问 [本 fork 的功能分支](https://github.com/benanable/TuckDock1/tree/local/desktop-features)。
