@@ -26,6 +26,21 @@ internal sealed class StatusWindow : Window
     private readonly TextBlock _sound = DockWindow.Glyph("\uE767", 19);
     private readonly TextBlock _clock = Label();
     private readonly TextBlock _battery = Label();
+    private readonly TextBlock _settingsGlyph = DockWindow.Glyph("\uE713", 17);
+    private readonly System.Windows.Shapes.Ellipse _settingsBadge = new()
+    {
+        Width = 7,
+        Height = 7,
+        Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68)),
+        Stroke = Brushes.White,
+        StrokeThickness = 1,
+        HorizontalAlignment = HorizontalAlignment.Right,
+        VerticalAlignment = VerticalAlignment.Top,
+        Margin = new Thickness(0, 7, -2, 0),
+        Visibility = Visibility.Collapsed,
+        IsHitTestVisible = false,
+    };
+    private readonly Border _settingsButton;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     private static TextBlock Label() => new() { Foreground = Brushes.White, FontSize = 12,
@@ -60,7 +75,12 @@ internal sealed class StatusWindow : Window
         power.Visibility = (Forms.SystemInformation.PowerStatus.BatteryChargeStatus & Forms.BatteryChargeStatus.NoSystemBattery) != 0 ?
             Visibility.Collapsed : Visibility.Visible;
         Add(_clock, L("日历与通知", "Calendar and notifications"), () => ShellActions.Keys(0x5b, 0x4e));
-        Add(DockWindow.Glyph("\uE713", 17), T("tray.settings"), dock.OpenSettings);
+        var settingsHost = new Grid { VerticalAlignment = VerticalAlignment.Stretch };
+        settingsHost.Children.Add(_settingsGlyph);
+        settingsHost.Children.Add(_settingsBadge);
+        _settingsButton = DockWindow.ButtonTile(settingsHost, T("tray.settings"), () => dock.OpenSettings());
+        _settingsButton.Padding = new Thickness(7, 0, 7, 0);
+        row.Children.Add(_settingsButton);
         _frame.Child = row;
         _frame.MouseRightButtonUp += (_, _) => dock.OpenSettings();
         Content = _frame;
@@ -75,7 +95,8 @@ internal sealed class StatusWindow : Window
         _dock.StyleFrame(_frame);
         foreach (Border button in ((StackPanel)_frame.Child).Children)
         {
-            if (button.Child is not TextBlock text) continue;
+            TextBlock? text = button.Child as TextBlock ?? (button == _settingsButton ? _settingsGlyph : null);
+            if (text == null) continue;
             text.Foreground = _dock.IconInk;
             text.Effect = _dock.IconInk == Brushes.White ? new System.Windows.Media.Effects.DropShadowEffect
                 { BlurRadius = 4, ShadowDepth = 1, Opacity = .65 } : null;
@@ -111,5 +132,15 @@ internal sealed class StatusWindow : Window
         int? level = AudioLevel.Read();
         _sound.Text = level switch { -1 => "\uE74F", <= 30 => "\uE993", <= 65 => "\uE994", _ => "\uE995" };
         _sound.ToolTip = level == -1 ? L("已静音", "Muted") : level.HasValue ? level + "%" : L("音量不可用", "Volume unavailable");
+    }
+
+    /// <summary>同步状态区齿轮按钮右上角的新版本小红点与提示。</summary>
+    internal void SetUpdateBadge(string? versionTag)
+    {
+        bool hasUpdate = !string.IsNullOrWhiteSpace(versionTag);
+        _settingsBadge.Visibility = hasUpdate ? Visibility.Visible : Visibility.Collapsed;
+        _settingsButton.ToolTip = hasUpdate
+            ? L($"设置（发现新版本 {versionTag}）", $"Settings (Update {versionTag})")
+            : T("tray.settings");
     }
 }

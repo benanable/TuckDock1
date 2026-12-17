@@ -938,6 +938,9 @@ internal static class TestRunner
         Run("p9 Settings_Presets_MatchAndPreserveCustom", SettingsPresetsMatchAndPreserveCustom);
         Run("p9 Shortcut_BenignSourceArgs_ResolvesToExe", ShortcutBenignSourceArgsResolvesToExe);
         Run("v1.0.1 Startup_IntegrityPolicy", StartupIntegrityPolicy);
+        Run("v1.1.0 Update_InstallKindAndAssets", UpdateInstallKindAndAssets);
+        Run("v1.1.0 Update_Sha256SumsAndNotes", UpdateSha256SumsAndNotes);
+        Run("v1.1.0 Update_PortableScriptEndToEnd", UpdatePortableScriptEndToEnd);
 
         Console.WriteLine();
         Console.WriteLine($"PASSED: {_passed}  FAILED: {_failed}");
@@ -2105,5 +2108,140 @@ internal static class TestRunner
             "读取不到外壳级别时放行且不误报");
         Assert(DesktopIconService.EvaluateStartupIntegrity("unknown(test)", null) == StartupIntegrityAction.Allow,
             "未知级别不应一刀切拦截");
+    }
+
+    private static void UpdateInstallKindAndAssets()
+    {
+        string dir = NewTempDir();
+        try
+        {
+            string exe = Path.Combine(dir, "TuckDock.exe");
+            File.WriteAllText(exe, "old");
+            Assert(UpdateService.DetectInstallKind(exe, null) == InstallKind.Portable, "无卸载器且无注册表命中时识别为便携版");
+            Assert(UpdateService.DetectInstallKind(exe, dir) == InstallKind.Installer, "匹配注册表安装目录时识别为安装版");
+            File.WriteAllText(Path.Combine(dir, "unins000.exe"), "unins");
+            Assert(UpdateService.DetectInstallKind(exe, null) == InstallKind.Installer, "目录含 unins000.exe 时识别为安装版");
+
+            var release = new ReleaseInfo
+            {
+                Tag = "v1.1.0",
+                Assets = new List<UpdateAsset>
+                {
+                    new() { Name = "TuckDock-1.1.0-portable.zip", Url = "https://example.com/p.zip", Size = 100 },
+                    new() { Name = "TuckDock-1.1.0-setup.exe", Url = "https://example.com/s.exe", Size = 200 },
+                    new() { Name = "SHA256SUMS.txt", Url = "https://example.com/sums.txt", Size = 50 },
+                },
+            };
+            var inst = UpdateService.SelectAssets(release, InstallKind.Installer);
+            Assert(inst.Package?.Name == "TuckDock-1.1.0-setup.exe" && inst.Checksums?.Name == "SHA256SUMS.txt", "安装版匹配 setup.exe 与校验清单");
+            var port = UpdateService.SelectAssets(release, InstallKind.Portable);
+            Assert(port.Package?.Name == "TuckDock-1.1.0-portable.zip" && port.Checksums?.Name == "SHA256SUMS.txt", "便携版匹配 portable.zip 与校验清单");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void UpdateSha256SumsAndNotes()
+    {
+        string hashA = new string('a', 64);
+        string hashB = new string('B', 64);
+        string sums = $"\uFEFF{hashA}  TuckDock-1.1.0-portable.zip\r\n{hashB} *TuckDock-1.1.0-setup.exe\r\ninvalid line\r\n";
+        Assert(UpdateService.ParseSha256Sums(sums, "TuckDock-1.1.0-portable.zip") == hashA, "兼容 UTF-8 BOM 解析 portable.zip 哈希");
+        Assert(UpdateService.ParseSha256Sums(sums, "tuckdock-1.1.0-setup.exe") == hashB.ToLowerInvariant(), "忽略大小写与星号前缀并规范为小写");
+        Assert(UpdateService.ParseSha256Sums(sums, "missing.zip") == null, "不存在的文件返回 null");
+
+        string md = "# TuckDock v1.1.0\n\n## 修复\n- **设置不卡死**：修复 [关于页](https://example.com) 崩溃\n- 清理 `old` 代码\n\n**完整对比**：https://example.com/compare";
+        string formatted = UpdateService.FormatReleaseNotes(md);
+        Assert(!formatted.Contains("# TuckDock") && !formatted.Contains("**") && !formatted.Contains("`") && !formatted.Contains("完整对比"),
+            "更新说明应清理 Markdown 符号与对比链接");
+        Assert(formatted.Contains("【修复】") && formatted.Contains("• 设置不卡死：修复 关于页 崩溃"),
+            "更新说明应保留清晰的分组标题与要点条目");
+    }
+
+    private static void UpdatePortableScriptEndToEnd()
+    {
+        string root = NewTempDir();
+        try
+        {
+            // 1. 准备假便携目录（含旧 exe 和用户数据 data/dock.txt）
+            string appDir = Path.Combine(root, "app");
+            string dataDir = Path.Combine(appDir, "data");
+            string workDir = Path.Combine(root, "work");
+            Directory.CreateDirectory(dataDir);
+            Directory.CreateDirectory(workDir);
+
+            string fakeExe = Path.Combine(appDir, "TuckDock.exe");
+            string fakeCfg = Path.Combine(appDir, "TuckDock.exe.config");
+            string userData = Path.Combine(dataDir, "dock.txt");
+            File.WriteAllText(fakeExe, "OLD_BINARY");
+            File.WriteAllText(fakeCfg, "OLD_CONFIG");
+            File.WriteAllText(userData, "USER_PINNED_APPS");
+
+            // 2. 用 System.IO.Compression（经 PowerShell Compress-Archive）制作新版便携包
+            string stage = Path.Combine(root, "stage");
+            Directory.CreateDirectory(stage);
+            File.WriteAllText(Path.Combine(stage, "TuckDock.exe"), "NEW_BINARY_1_1_0");
+            File.WriteAllText(Path.Combine(stage, "TuckDock.exe.config"), "NEW_CONFIG_1_1_0");
+            string zipPath = Path.Combine(workDir, "TuckDock-1.1.0-portable.zip");
+            RunPs($"Compress-Archive -Path '{stage}\\*' -DestinationPath '{zipPath}' -Force");
+
+            // 3. 生成脚本（传入不存在的 PID 以便立刻执行；替换掉最后的 Start-Process 免得尝试执行纯文本假 exe）
+            var plan = new UpdatePlan
+            {
+                Kind = InstallKind.Portable,
+                ProcessId = 999999,
+                PackagePath = zipPath,
+                TargetDir = appDir,
+                TargetExe = fakeExe,
+                WorkDir = workDir,
+            };
+            string script = UpdateService.BuildUpdateScript(plan)
+                .Replace("Start-Process -FilePath $targetExe", "$null = 'skip-launch-in-unit-test'");
+            string scriptPath = Path.Combine(workDir, "apply.ps1");
+            File.WriteAllText(scriptPath, script, new System.Text.UTF8Encoding(true));
+
+            RunPs($"& '{scriptPath}'");
+            Assert(File.ReadAllText(fakeExe) == "NEW_BINARY_1_1_0", "便携更新脚本应将 TuckDock.exe 替换为新版");
+            Assert(File.ReadAllText(fakeCfg) == "NEW_CONFIG_1_1_0", "便携更新脚本应同步替换配置文件");
+            Assert(File.ReadAllText(userData) == "USER_PINNED_APPS", "便携更新绝不得触碰用户数据目录");
+            Assert(!Directory.Exists(workDir), "更新完成后应清理临时工作目录");
+
+            // 4. 损坏 ZIP 场景：验证不破坏现有旧程序
+            string badWork = Path.Combine(root, "badwork");
+            Directory.CreateDirectory(badWork);
+            string badZip = Path.Combine(badWork, "bad.zip");
+            File.WriteAllText(badZip, "NOT_A_ZIP");
+            var badPlan = new UpdatePlan
+            {
+                Kind = InstallKind.Portable,
+                ProcessId = 999999,
+                PackagePath = badZip,
+                TargetDir = appDir,
+                TargetExe = fakeExe,
+                WorkDir = badWork,
+            };
+            string badScript = UpdateService.BuildUpdateScript(badPlan)
+                .Replace("Start-Process -FilePath $targetExe", "$null = 'skip-launch-in-unit-test'");
+            string badScriptPath = Path.Combine(badWork, "apply-bad.ps1");
+            File.WriteAllText(badScriptPath, badScript, new System.Text.UTF8Encoding(true));
+            RunPs($"& '{badScriptPath}'");
+            Assert(File.ReadAllText(fakeExe) == "NEW_BINARY_1_1_0", "损坏压缩包不得覆盖或删除现有程序");
+        }
+        finally { Cleanup(root); }
+    }
+
+    private static void RunPs(string command)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"" + command.Replace("\"", "\\\"") + "\"",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+        };
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        string err = p.StandardError.ReadToEnd();
+        p.WaitForExit(15000);
+        if (p.ExitCode != 0) throw new InvalidOperationException("PS failed: " + err);
     }
 }

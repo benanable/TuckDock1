@@ -41,6 +41,7 @@
     <Compile Include="..\src\Services\Strings.cs" />
     <Compile Include="..\src\Services\VersionCompare.cs" />
     <Compile Include="..\src\Services\UpdateChecker.cs" />
+    <Compile Include="..\src\Services\UpdateService.cs" />
     <Compile Include="..\src\Services\WindowHistory.cs" />
     <Compile Include="..\src\Services\TaskbarWorkArea.cs" />
     <Compile Include="..\src\Models\DockTree.cs" />

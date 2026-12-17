@@ -14,16 +14,18 @@ public class TrayIcon : IDisposable
 {
     private readonly WinForms.NotifyIcon _notifyIcon;
     private readonly DockWindow _dock;
+    private Drawing.Icon _currentIcon;
+    private string? _updateTag;
     private bool _disposed;
 
     public TrayIcon(DockWindow dock)
     {
         _dock = dock;
-
+        _currentIcon = CreateIcon(hasUpdate: false);
 
         _notifyIcon = new WinForms.NotifyIcon
         {
-            Icon = CreateIcon(),
+            Icon = _currentIcon,
             Text = "TuckDock", // 托盘提示文字上限 63 字符
             Visible = true,
         };
@@ -46,6 +48,29 @@ public class TrayIcon : IDisposable
     {
         try { _notifyIcon.ShowBalloonTip(6000, "TuckDock", message, WinForms.ToolTipIcon.Info); }
         catch (Exception ex) { LogService.Warn("无法显示提示通知：" + ex.Message); }
+    }
+
+    /// <summary>同步新版本红点状态：有新版本时在托盘图标右上角绘制红点，并在右键菜单顶部显示入口。</summary>
+    internal void SetUpdateAvailable(string? versionTag)
+    {
+        if (_disposed) return;
+        string? normalized = string.IsNullOrWhiteSpace(versionTag) ? null : versionTag!.Trim();
+        if (string.Equals(_updateTag, normalized, StringComparison.Ordinal)) return;
+        _updateTag = normalized;
+        try
+        {
+            var next = CreateIcon(hasUpdate: _updateTag != null);
+            var prev = _currentIcon;
+            _currentIcon = next;
+            _notifyIcon.Icon = next;
+            prev.Dispose();
+            string tip = _updateTag == null
+                ? "TuckDock"
+                : Strings.L($"TuckDock（有新版本 {_updateTag}）", $"TuckDock (Update {_updateTag})");
+            _notifyIcon.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
+            RebuildMenu();
+        }
+        catch (Exception ex) { LogService.Warn("更新托盘红点失败：" + ex.Message); }
     }
 
     /// <summary>设置保存失败且设置窗口最小化/不在时提示；点击气泡打开设置重试。</summary>
@@ -72,6 +97,16 @@ public class TrayIcon : IDisposable
         var old = _notifyIcon.ContextMenuStrip;
 
         var menu = new WinForms.ContextMenuStrip();
+        if (_updateTag != null)
+        {
+            var updItem = new WinForms.ToolStripMenuItem(
+                Strings.L($"● 发现新版本 {_updateTag}（点击更新）", $"● New version {_updateTag} (Update)"),
+                null,
+                (_, _) => _dock.OpenSettings(6));
+            updItem.ForeColor = Drawing.Color.FromArgb(220, 38, 38);
+            menu.Items.Add(updItem);
+            menu.Items.Add(new WinForms.ToolStripSeparator());
+        }
         menu.Items.Add(Strings.T("tray.showHide"), null, OnToggleDock);
 
         var autoHideItem = new WinForms.ToolStripMenuItem(Strings.T("tray.autohide"))
@@ -143,6 +178,7 @@ public class TrayIcon : IDisposable
         {
             _notifyIcon.Visible = false;
             _notifyIcon.Dispose();
+            _currentIcon.Dispose();
         }
         catch (Exception ex)
         {
@@ -151,10 +187,10 @@ public class TrayIcon : IDisposable
     }
 
     /// <summary>
-    /// 程序内绘制托盘图标：深色圆角 Dock 面板 + 四个亮点。
+    /// 程序内绘制托盘图标：深色圆角 Dock 面板 + 四个亮点；有新版本时右上角叠加小红点。
     /// 不依赖外部 .ico 文件，发布时不用额外带资源。
     /// </summary>
-    private static Drawing.Icon CreateIcon()
+    private static Drawing.Icon CreateIcon(bool hasUpdate)
     {
         using var bitmap = new Drawing.Bitmap(32, 32);
 
@@ -174,6 +210,14 @@ public class TrayIcon : IDisposable
             for (int i = 0; i < 4; i++)
             {
                 g.FillEllipse(dotBrush, 5 + i * 6, 13, 5, 5);
+            }
+
+            if (hasUpdate)
+            {
+                using var ringBrush = new Drawing.SolidBrush(Drawing.Color.White);
+                using var badgeBrush = new Drawing.SolidBrush(Drawing.Color.FromArgb(255, 239, 68, 68));
+                g.FillEllipse(ringBrush, 19, 1, 12, 12);
+                g.FillEllipse(badgeBrush, 20.5f, 2.5f, 9f, 9f);
             }
         }
 

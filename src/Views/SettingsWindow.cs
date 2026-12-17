@@ -25,8 +25,11 @@ public sealed partial class SettingsWindow : Window
     private readonly ScrollViewer _body;
     private readonly Border _notice = new() { Background = Brushes.OldLace, Padding = new Thickness(14, 10, 14, 10) };
     private string _section = "";
-    private string? _updateMessage;
-    private string? _pendingTag;
+    private string? _diagFeedback;
+    private string? _aboutRenderedTag;
+    private System.Windows.Shapes.Ellipse? _aboutNavBadge;
+    private Action? _refreshAboutControls;
+    private readonly Action _onUpdateStateChanged;
     private int _buildGen;
     private bool _building;
     private DispatcherTimer? _renderCoalesce;
@@ -35,11 +38,13 @@ public sealed partial class SettingsWindow : Window
     private readonly SolidColorBrush _ink = SettingsTheme.Ink;
     private readonly SolidColorBrush _blue = SettingsTheme.Accent;
 
-    public SettingsWindow(AppSettings settings, DockWindow dock, Action onChanged)
+    public SettingsWindow(AppSettings settings, DockWindow dock, Action onChanged, int initialPage = 0)
     {
         _prefs = settings;
         _dock = dock;
         _changed = onChanged;
+        _onUpdateStateChanged = () => Dispatcher.BeginInvoke(new Action(HandleUpdateStateChanged));
+        _dock.Updates.StateChanged += _onUpdateStateChanged;
         Width = 740;
         Height = Math.Min(680, SystemParameters.WorkArea.Height - 24);
         MinWidth = 580;
@@ -79,10 +84,12 @@ public sealed partial class SettingsWindow : Window
         Grid.SetColumnSpan(_notice, 2);
         layout.Children.Add(_notice);
         Content = layout;
-        Build(0);
+        Build(Math.Max(0, Math.Min(6, initialPage)));
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         Closed += (_, _) =>
         {
+            _dock.Updates.StateChanged -= _onUpdateStateChanged;
+            _refreshAboutControls = null;
             _renderCoalesce?.Stop();
             _renderCoalesce = null;
         };
@@ -100,9 +107,30 @@ public sealed partial class SettingsWindow : Window
         };
     }
 
+    internal void NavigateTo(int index) => Build(Math.Max(0, Math.Min(6, index)));
     internal void ShowAnimationPage() => Build(3);
     internal void ShowAppsPage() => Build(4);
     internal void ShowDesktopPage() => Build(5);
+    internal void ShowAboutPage() => Build(6);
+
+    private void HandleUpdateStateChanged()
+    {
+        if (!IsLoaded) return;
+        if (_aboutNavBadge != null)
+        {
+            _aboutNavBadge.Visibility = _dock.Updates.HasUpdate ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (_index != 6) return;
+        string? currentTag = _dock.Updates.Latest?.Tag;
+        if (!string.Equals(_aboutRenderedTag, currentTag, StringComparison.Ordinal))
+        {
+            Build(6);
+        }
+        else
+        {
+            _refreshAboutControls?.Invoke();
+        }
+    }
 
     private void Build(int index)
     {
@@ -112,6 +140,8 @@ public sealed partial class SettingsWindow : Window
         {
         _buildGen++;
         _index = index;
+        _aboutNavBadge = null;
+        _refreshAboutControls = null;
         Title = T("settings.title");
         string[] names = { T("settings.general"), T("settings.appearance"), "Dock", L("动画", "Animation"), L("应用管理", "Apps"), L("桌面与任务栏", "Desktop & tray"), L("关于与诊断", "About") };
         string[] glyphs = { "\uE713", "\uE790", "\uE74C", "\uE945", "\uE71D", "\uE7F4", "\uE946" };
@@ -152,6 +182,19 @@ public sealed partial class SettingsWindow : Window
                 FontWeight = active ? FontWeights.SemiBold : FontWeights.Medium,
                 VerticalAlignment = VerticalAlignment.Center,
             });
+            if (i == 6)
+            {
+                _aboutNavBadge = new System.Windows.Shapes.Ellipse
+                {
+                    Width = 7,
+                    Height = 7,
+                    Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68)),
+                    Margin = new Thickness(6, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Visibility = _dock.Updates.HasUpdate ? Visibility.Visible : Visibility.Collapsed,
+                };
+                row.Children.Add(_aboutNavBadge);
+            }
             _nav.Children.Add(DockWindow.ButtonTile(new Border
             {
                 Background = active ? SettingsTheme.NavActiveBg : Brushes.Transparent,
@@ -499,69 +542,224 @@ public sealed partial class SettingsWindow : Window
                 SettingsTheme.StyledButton(L("更新日志", "Changelog"),
                     () => ItemLauncher.Open(new DockItem { Name = "Changelog", Path = "https://github.com/theGu218/TuckDock/blob/main/CHANGELOG.md" }), subtle: true))));
 
-        _page.Children.Add(SettingsTheme.SectionTitle(L("软件更新（手动）", "Software updates (manual)")));
+        var updates = _dock.Updates;
+        _aboutRenderedTag = updates.Latest?.Tag;
+
+        var updateHeader = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(2, 16, 0, 6),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        updateHeader.Children.Add(new TextBlock
+        {
+            Text = L("软件更新", "Software updates"),
+            FontSize = 13.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = _ink,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        if (updates.HasUpdate && updates.Latest != null)
+        {
+            updateHeader.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 7,
+                Height = 7,
+                Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68)),
+                Margin = new Thickness(7, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            updateHeader.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(254, 242, 242)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(254, 202, 202)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(8, 1, 8, 1),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = L($"新版本 {updates.Latest.Tag}", $"New {updates.Latest.Tag}"),
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(220, 38, 38)),
+                },
+            });
+        }
+        _page.Children.Add(updateHeader);
+
         int gen = _buildGen;
-        string initialStatus = _updateMessage ?? (_prefs.LastUpdateCheckUtc == 0
-            ? L("尚未检查更新。", "Never checked.")
-            : L("上次检查：", "Last check: ") + new DateTime(_prefs.LastUpdateCheckUtc, DateTimeKind.Utc).ToLocalTime().ToString("g"));
         var statusText = new TextBlock
         {
-            Text = initialStatus,
             TextWrapping = TextWrapping.Wrap,
             Foreground = SettingsTheme.Muted,
             FontSize = 12.5,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 12, 0),
         };
+        var progressBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Height = 6,
+            Margin = new Thickness(0, 8, 0, 0),
+            Foreground = _blue,
+            Background = new SolidColorBrush(Color.FromRgb(226, 234, 246)),
+            BorderThickness = new Thickness(0),
+            Visibility = Visibility.Collapsed,
+        };
+        var fallbackLink = SettingsTheme.StyledButton(L("网络异常？手动前往发布页", "Open release page manually"), () => {
+            string tag = updates.Latest?.Tag ?? "";
+            string url = tag.Length > 0
+                ? "https://github.com/theGu218/TuckDock/releases/tag/" + tag
+                : "https://github.com/theGu218/TuckDock/releases";
+            ItemLauncher.Open(new DockItem { Name = "Release", Path = url });
+        }, subtle: true);
+        fallbackLink.FontSize = 12;
+        fallbackLink.Padding = new Thickness(10, 3, 10, 3);
+        fallbackLink.HorizontalAlignment = HorizontalAlignment.Left;
+        fallbackLink.Margin = new Thickness(0, 8, 0, 0);
+        fallbackLink.Visibility = Visibility.Collapsed;
 
-        var updateNowBtn = SettingsTheme.StyledButton(L("下载最新版", "Download latest"), () => {
-            if (_pendingTag == null) return;
-            ItemLauncher.Open(new DockItem { Name = "Release", Path = "https://github.com/theGu218/TuckDock/releases/tag/" + _pendingTag });
-        }, primary: true);
-        updateNowBtn.IsEnabled = _pendingTag != null;
-        updateNowBtn.Margin = new Thickness(8, 0, 0, 0);
+        var statusStack = new StackPanel { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        statusStack.Children.Add(statusText);
+        statusStack.Children.Add(progressBar);
+        statusStack.Children.Add(fallbackLink);
 
         var checkBtn = SettingsTheme.StyledButton(L("检查更新", "Check now"), async () => {
-            _updateMessage = L("检查中…", "Checking…");
-            statusText.Text = _updateMessage;
-            updateNowBtn.IsEnabled = false;
-            var releases = await UpdateChecker.FetchAsync();
-            _prefs.LastUpdateCheckUtc = DateTime.UtcNow.Ticks;
-            Save();
-            if (releases == null)
-            {
-                _updateMessage = L("检查失败，请稍后重试。", "Check failed; try again later.");
-                if (_buildGen == gen && IsLoaded) statusText.Text = _updateMessage;
-                return;
-            }
-            var latest = UpdateChecker.SelectLatest(releases, _prefs.UpdateChannel, UpdateChecker.CurrentVersion);
-            _pendingTag = latest?.Tag;
-            _updateMessage = latest == null
-                ? L("已是当前通道最新版本。", "Up to date on this channel.")
-                : L($"发现新版本 {latest.Tag}，点击「下载最新版」手动下载安装。", $"New version {latest.Tag} available for manual download.");
-            if (_buildGen == gen && IsLoaded)
-            {
-                statusText.Text = _updateMessage;
-                updateNowBtn.IsEnabled = latest != null;
-            }
+            _diagFeedback = null;
+            await updates.CheckAsync(_prefs, Save, silent: false);
         });
 
-        var updateBtns = new StackPanel { Orientation = Orientation.Horizontal };
+        var updateNowBtn = SettingsTheme.StyledButton(L("更新到最新版", "Update now"), async () => {
+            if (updates.IsDownloading)
+            {
+                updates.CancelDownload();
+                return;
+            }
+            if (!updates.HasUpdate) return;
+            await updates.DownloadAndApplyAsync(() => _dock.ExitApplication());
+        }, primary: true);
+        updateNowBtn.Margin = new Thickness(8, 0, 0, 0);
+
+        void RefreshAboutControls()
+        {
+            if (_buildGen != gen) return;
+            if (!string.IsNullOrEmpty(_diagFeedback))
+            {
+                statusText.Text = _diagFeedback;
+                statusText.Foreground = SettingsTheme.Muted;
+            }
+            else if (!string.IsNullOrEmpty(updates.ErrorText))
+            {
+                statusText.Text = updates.ErrorText;
+                statusText.Foreground = new SolidColorBrush(Color.FromRgb(200, 40, 40));
+            }
+            else if (!string.IsNullOrEmpty(updates.StatusText))
+            {
+                statusText.Text = updates.StatusText;
+                statusText.Foreground = updates.HasUpdate ? _ink : SettingsTheme.Muted;
+            }
+            else
+            {
+                statusText.Text = _prefs.LastUpdateCheckUtc == 0
+                    ? L("启动后会自动检测更新，也可手动点击检查。", "Checks automatically after startup, or click Check now.")
+                    : L("上次检查：", "Last check: ") + new DateTime(_prefs.LastUpdateCheckUtc, DateTimeKind.Utc).ToLocalTime().ToString("g");
+                statusText.Foreground = SettingsTheme.Muted;
+            }
+
+            progressBar.Visibility = (updates.IsDownloading || updates.IsApplying) ? Visibility.Visible : Visibility.Collapsed;
+            progressBar.IsIndeterminate = updates.IsApplying || (updates.IsDownloading && updates.TotalBytes <= 0);
+            if (!progressBar.IsIndeterminate) progressBar.Value = updates.ProgressPercent;
+
+            fallbackLink.Visibility = !string.IsNullOrEmpty(updates.ErrorText) ? Visibility.Visible : Visibility.Collapsed;
+
+            checkBtn.IsEnabled = !updates.IsChecking && !updates.IsDownloading && !updates.IsApplying;
+            if (updates.IsDownloading)
+            {
+                updateNowBtn.Content = L("取消下载", "Cancel");
+                updateNowBtn.IsEnabled = true;
+            }
+            else if (updates.IsApplying)
+            {
+                updateNowBtn.Content = L("正在应用…", "Applying…");
+                updateNowBtn.IsEnabled = false;
+            }
+            else
+            {
+                updateNowBtn.Content = !string.IsNullOrEmpty(updates.ErrorText) && updates.HasUpdate
+                    ? L("重试更新", "Retry update")
+                    : L("更新到最新版", "Update now");
+                updateNowBtn.IsEnabled = updates.HasUpdate && !updates.IsChecking;
+            }
+        }
+
+        _refreshAboutControls = RefreshAboutControls;
+        RefreshAboutControls();
+
+        var updateBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
         updateBtns.Children.Add(checkBtn);
         updateBtns.Children.Add(updateNowBtn);
 
         var statusRow = new Grid { Margin = new Thickness(14, 10, 14, 10) };
         statusRow.ColumnDefinitions.Add(new ColumnDefinition());
         statusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        statusRow.Children.Add(statusText);
+        statusRow.Children.Add(statusStack);
         Grid.SetColumn(updateBtns, 1);
         statusRow.Children.Add(updateBtns);
 
-        _page.Children.Add(SettingsTheme.Card(
+        var updateCardRows = new List<UIElement>
+        {
             ChoiceRow(L("更新通道", "Update channel"), null,
                 new[] { L("正式版", "Stable"), L("预览版及正式版", "Preview + stable") },
-                _prefs.UpdateChannel, v => _prefs.UpdateChannel = v),
-            statusRow));
+                _prefs.UpdateChannel, v => {
+                    _prefs.UpdateChannel = v;
+                    _ = updates.CheckAsync(_prefs, Save, silent: false);
+                }),
+            statusRow,
+        };
+
+        if (updates.HasUpdate && updates.Latest != null)
+        {
+            var notesHeader = new TextBlock
+            {
+                Text = L($"本次更新内容（{updates.Latest.Tag}）", $"What's new in {updates.Latest.Tag}"),
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = _ink,
+                Margin = new Thickness(0, 0, 0, 6),
+            };
+            var notesScroll = new ScrollViewer
+            {
+                MaxHeight = 165,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Focusable = false,
+                Content = new TextBlock
+                {
+                    Text = UpdateService.FormatReleaseNotes(updates.Latest.Notes),
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 12.5,
+                    LineHeight = 20,
+                    Foreground = SettingsTheme.Ink,
+                },
+            };
+            notesScroll.Resources.Add(typeof(ScrollBar), SettingsTheme.SlimScrollBarStyle);
+
+            var notesBox = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(248, 250, 253)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(226, 236, 248)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 10, 10, 10),
+                Child = notesScroll,
+            };
+            var notesWrap = new StackPanel { Margin = new Thickness(14, 10, 14, 12) };
+            notesWrap.Children.Add(notesHeader);
+            notesWrap.Children.Add(notesBox);
+            updateCardRows.Add(notesWrap);
+        }
+
+        _page.Children.Add(SettingsTheme.Card(updateCardRows.ToArray()));
 
         _page.Children.Add(SettingsTheme.SectionTitle(L("反馈与诊断", "Feedback & diagnostics")));
         var diagBtns = new StackPanel { Orientation = Orientation.Horizontal };
@@ -571,8 +769,8 @@ public sealed partial class SettingsWindow : Window
             try
             {
                 System.Windows.Clipboard.SetText(info);
-                _updateMessage = L("诊断信息已复制，粘贴到 issue 即可。", "Diagnostics copied; paste into the issue.");
-                if (_buildGen == gen && IsLoaded) statusText.Text = _updateMessage;
+                _diagFeedback = L("诊断信息已复制，粘贴到 issue 即可。", "Diagnostics copied; paste into the issue.");
+                RefreshAboutControls();
             }
             catch (Exception ex) { LogService.Warn("复制诊断信息失败：" + ex.Message); }
         }, subtle: true));

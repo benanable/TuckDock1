@@ -455,12 +455,17 @@ public partial class DockWindow : Window
         catch (Exception ex) { Warn(ex.Message); }
     }
 
-    public void OpenSettings()
+    internal UpdateService Updates { get; } = new();
+
+    public void OpenSettings() => OpenSettings(null);
+
+    public void OpenSettings(int? pageIndex)
     {
         if (FindEditor() is { } open)
         {
             // 最小化不等于关闭：先还原再激活，短暂置前保证从托盘/齿轮打开时出现在前台。
             if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
+            if (pageIndex.HasValue) open.NavigateTo(pageIndex.Value);
             open.Activate();
             open.Topmost = true;
             open.Topmost = false;
@@ -469,7 +474,7 @@ public partial class DockWindow : Window
         AutoHide.Suspended = false;
         AutoHide.Expand(false);
         // 非模态：设置打开期间 Dock 仍可操作；单实例由 FindEditor 保证。
-        new SettingsWindow(Settings, this, SettingsChanged ?? RenderDock).Show();
+        new SettingsWindow(Settings, this, SettingsChanged ?? RenderDock, pageIndex ?? 0).Show();
     }
 
     public void ExitApplication()

@@ -128,6 +128,29 @@ internal static class AppHost
                 else DockWindow.Warn(notice);
             };
 
+        // 后台自动检测更新：启动 4 秒后静默检查一次，之后每 12 小时复查一次；
+        // 有新版本时自动点亮系统托盘与状态区齿轮右上角小红点。
+        DispatcherTimer? updateTimer = null;
+        if (!preview && !onceMode)
+        {
+            void SyncUpdateIndicators()
+            {
+                string? tag = window.Updates.Latest?.Tag;
+                tray?.SetUpdateAvailable(tag);
+                window.StatusPanel?.SetUpdateBadge(tag);
+            }
+            window.Updates.StateChanged += () => window.Dispatcher.BeginInvoke(new Action(SyncUpdateIndicators));
+
+            updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            updateTimer.Tick += async (_, _) =>
+            {
+                updateTimer.Interval = TimeSpan.FromHours(12);
+                await window.Updates.CheckAsync(settings, () => window.SavePreferences(Strings.L("软件更新", "Software updates")), silent: true);
+            };
+            window.Loaded += (_, _) => updateTimer.Start();
+            window.Closed += (_, _) => updateTimer.Stop();
+        }
+
         int result = 0;
         if (onceMode && !screenshotMode)
         {
