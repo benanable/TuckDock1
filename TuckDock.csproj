@@ -24,6 +24,7 @@
     <Copyright>MIT</Copyright>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <ApplicationManifest>src\app.manifest</ApplicationManifest>
+    <ApplicationIcon>src\app.ico</ApplicationIcon>
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- Keep output layout predictable for build.ps1 / verify.ps1. -->
@@ -38,6 +39,7 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
     <Reference Include="Microsoft.CSharp" />
+    <Reference Include="Microsoft.VisualBasic" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Net.Http" />
   </ItemGroup>
