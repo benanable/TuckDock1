@@ -1,5 +1,13 @@
 # 验证记录
 
+## 2026-12-17 · v1.1.0 正式版验证（设置卡死修复 + 后台自动更新与一键升级）
+
+- **块 1（设置卡死崩溃修复）**：提交 `d5e0599` — [CI Run 50057493883](https://github.com/theGu218/TuckDock/actions/runs/50057493883) `completed / success`
+  - **先红后绿**：`probe/settings-modal.ps1` 新增关于页反复重建与失焦再激活回归断言；修复前复现 `FAIL About page survives repeated rebuilds without visual parent crash` 并激活卡死超时，修复后 **15/15 PASS (`MODAL OK`)**，`probe/settings.ps1` **10/10 PASS**。
+- **块 2（后台自动更新 + 四处小红点 + 更新内容展示 + 应用内一键更新）**：提交 `482c882` — [CI Run 50058714649](https://github.com/theGu218/TuckDock/actions/runs/50058714649) `completed / success`
+  - **单元测试**：`PASSED: 127  FAILED: 0`（新增 `Update_InstallKindAndAssets`、`Update_Sha256SumsAndNotes`、`Update_PortableScriptEndToEnd`，真实运行便携版更新脚本验证替换、保留用户数据目录、临时目录清理与损坏包回滚保护）。
+  - **视觉自审**：自渲染带模拟新版本红点的「关于与诊断」更新内容卡片及状态区齿轮小红点，目视确认布局、红点对齐与滚动框无误。
+
 ## 2026-12-17 · v1.0.1 补丁验证（放行 High 运行级别 + asInvoker 清单）
 
 - **修复提交**：`93fcb73` — [CI Run 50054683303](https://github.com/theGu218/TuckDock/actions/runs/50054683303) `completed / success`

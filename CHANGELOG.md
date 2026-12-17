@@ -7,6 +7,17 @@
 
 ## [未发布]
 
+## [1.1.0](https://github.com/theGu218/TuckDock/releases/tag/v1.1.0) - 2026-12-17
+
+### 修复
+
+- **修复设置窗口卡死无响应并关闭的问题**：消除「关于与诊断」页跨重建复用控件字段导致的 WPF 逻辑父冲突异常（`InvalidOperationException`）；收敛窗口重新激活时的重建范围（仅对会受外部影响的通用/应用管理/桌面与任务栏页按需刷新），并在关闭窗口时清理渲染定时器。
+
+### 新增
+
+- **后台自动更新检测与四处小红点提醒**：启动后静默检测最新版本（之后每 12 小时复查一次）；发现新版本时自动在**系统托盘图标右上角**（菜单顶部同步增加直达入口）、**右下角状态区齿轮右上角**、**设置侧栏「关于与诊断」**以及**「软件更新」标题旁**亮起小红点。
+- **更新内容展示与应用内一键更新**：在「设置 → 关于与诊断」直接展示本次发布的更新说明；点击**「更新到最新版」**即可在应用内带进度条下载、严格核对 `SHA256SUMS.txt` 哈希并优雅退出完成覆盖升级与自动重启（自动区分安装版静默升级与便携版备份覆盖/失败回滚，绝不触碰用户数据），同时支持随时取消下载与网络异常重试/兜底链接。
+
 ## [1.0.1](https://github.com/theGu218/TuckDock/releases/tag/v1.0.1) - 2026-12-17
 
 ### 修复
@@ -151,7 +162,8 @@
 
 早期开发记录保留在 Git 历史中。
 
-[未发布]: https://github.com/theGu218/TuckDock/compare/v1.0.1...HEAD
+[未发布]: https://github.com/theGu218/TuckDock/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/theGu218/TuckDock/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/theGu218/TuckDock/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/theGu218/TuckDock/compare/v0.2.0-preview.8...v1.0.0
 [0.1.0]: https://github.com/theGu218/TuckDock/tree/v0.1.0
