@@ -1,5 +1,7 @@
 # TuckDock
 
+<p align="center"><img src="src/app.png" alt="TuckDock 图标" width="112"></p>
+
 面向 Windows 10 / 11 的轻量化桌面悬浮应用栏（Dock）与独立状态区。  
 基于 WPF / .NET Framework 4.8 构建，**零第三方运行依赖**、绿色安全、可随时一键恢复系统桌面与任务栏。
 
