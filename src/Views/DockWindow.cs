@@ -45,8 +45,6 @@ public partial class DockWindow : Window
         IsHitTestVisible = !_preview;
         _config = new DockConfigService(previewDirectory);
         _store = new ShortcutStore(_config.DataDirectory, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-        _collectedShortcuts = new CollectedShortcutMap(_config.DataDirectory);
-        _collectedShortcuts.Load();
         _items = _config.Load();
         Icons = new IconVisibilityController(_config.DataDirectory);
         Taskbar = new TaskbarVisibilityController(_config.DataDirectory, _nativeTray.Prepare);
@@ -118,7 +116,6 @@ public partial class DockWindow : Window
             ClosePreview();
             _foreground?.Dispose();
             if (!_preview) Microsoft.Win32.SystemEvents.UserPreferenceChanged -= ThemeChanged;
-            StopDesktopWatch();
             _sync.Stop();
             if (_feedback != null) _feedback.IsOpen = false;
             AutoHide.Dispose();
@@ -276,12 +273,11 @@ public partial class DockWindow : Window
         AutoHide.PositionAtBottom();
     }
 
-    internal static MenuItem Option(ContextMenu menu, string label, Action action)
+    internal static void Option(ContextMenu menu, string label, Action action)
     {
         var entry = new MenuItem { Header = label };
         entry.Click += (_, _) => action();
         menu.Items.Add(entry);
-        return entry;
     }
 
     internal void ShowMenu(ContextMenu menu, FrameworkElement target)
@@ -290,9 +286,8 @@ public partial class DockWindow : Window
         _menu = true;
         menu.Placement = PlacementMode.MousePoint;
         menu.PlacementTarget = target;
-        menu.Closed += (_, _) => { _menu = false; EndMenuWatch(); };
+        menu.Closed += (_, _) => _menu = false;
         menu.IsOpen = true;
-        BeginMenuWatch(menu);
     }
 
     private void MainMenu()
